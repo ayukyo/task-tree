@@ -10,7 +10,7 @@
 
 ## 1. 当前状态与计划原则
 
-**当前状态（M2 候选 `0.1.0rc1`，待宿主验收与发布）：** M0 文档与仓库基线已提交；M1 领域内核与持久化闭环已交付，提交 `9a2ced2` 上的四组合 CI（Windows/Linux × Python 3.10/3.14）[实际通过](https://github.com/ayukyo/task-tree/actions/runs/49981079561)。M2 的 MCP stdio 适配（官方 SDK `mcp 2.3.0`）、17 个 P0 工具、独立 SKILL 与参考文档、协议/契约测试已实装；本地完整套件 87 个用例在 WSL2 Linux + CPython 3.10.12 通过，Windows CPython 3.15.0 上的内核/CLI/并发测试通过（该受限沙箱不能运行需要 loopback 的异步 MCP 测试）。真实 Agent 宿主双会话验收、本轮候选提交的远端 CI 与新版本发布检查尚未完成，因此不关闭 M2。维护者已授权按暂定许可证、语言与分发基线继续开发、测试、提交、推送（m00228），公开发布前仍可按需求文档第 8 节调整。
+**当前状态（M2 候选 `0.1.0rc1`，待宿主验收与发布）：** M0 文档与仓库基线已提交；M1 领域内核与持久化闭环已交付，提交 `9a2ced2` 上的四组合 CI（Windows/Linux × Python 3.10/3.14）[实际通过](https://github.com/ayukyo/task-tree/actions/runs/49981079561)。M2 的 MCP stdio 适配（官方 SDK `mcp 2.3.0`）、17 个 P0 工具、独立 SKILL 与参考文档、协议/契约测试已实装；本地完整套件 87 个用例在 WSL2 Linux + CPython 3.10.12 通过，Windows CPython 3.15.0 上的 79 项非 MCP 测试通过（该受限沙箱不能运行需要 loopback 的异步 MCP 测试），候选提交 `40cc74a` 的四组远端 CI[全部通过](https://github.com/ayukyo/task-tree/actions/runs/49988195084)。真实 Agent 宿主双会话验收与新版本发布检查尚未完成，因此不关闭 M2。维护者已授权按暂定许可证、语言与分发基线继续开发、测试、提交、推送（m00228），公开发布前仍可按需求文档第 8 节调整。
 
 计划原则：
 
@@ -80,7 +80,7 @@
 
 **目标：** 把内核包装成 Agent 可用的 MCP stdio 服务，提供独立 SKILL，并在真实宿主、真实双会话场景中完成“读树 → 认领 → 执行记录 → 沉淀 → 完成”。
 
-**当前进展（`0.1.0rc1`）：** 范围 1–3 与 4 的通用说明已落地：`task-tree mcp`、17 个 P0 工具、结构化成功/错误信封、actor/workspace 服务端解析、`skills/task-tree/` 三份文件及 `docs/compat.md`。自动化覆盖 17 工具 schema、真实 stdio 子进程握手/调用、错误与凭证保护、跨工具闭环、SKILL 链接与覆盖。尚未完成：真实宿主（至少两家）双会话验收、各宿主精确版本的配置与证据、候选提交的远端 CI，以及范围 6 的 `v0.1.0` 发布整理；因此 M2 仍为进行中。
+**当前进展（`0.1.0rc1`）：** 范围 1–3 与 4 的通用说明已落地：`task-tree mcp`、17 个 P0 工具、结构化成功/错误信封、actor/workspace 服务端解析、`skills/task-tree/` 三份文件及 `docs/compat.md`。自动化覆盖 17 工具 schema、真实 stdio 子进程握手/调用、错误与凭证保护、跨工具闭环、SKILL 链接与覆盖；候选提交 `40cc74a` 的四组 Linux/Windows CI 已通过。尚未完成：真实宿主（至少两家）双会话验收、各宿主精确版本的配置与证据，以及范围 6 的 `v0.1.0` 发布整理；因此 M2 仍为进行中。
 
 **范围**
 

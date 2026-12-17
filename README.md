@@ -44,7 +44,7 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**M1 内核已交付；M2 的 MCP Server、17 个 P0 工具与独立 SKILL 已实装（候选版本 `0.1.0rc1`）。** 已提供 `task-tree init`、`task-tree version` 与 `task-tree mcp`。真实宿主中的双会话验收和本轮远端 CI 结果尚待补齐，因此暂不把 M2 标为完成、也不宣称某家宿主已验证。
+**M1 内核已交付；M2 的 MCP Server、17 个 P0 工具与独立 SKILL 已实装（候选版本 `0.1.0rc1`）。** 已提供 `task-tree init`、`task-tree version` 与 `task-tree mcp`。候选提交 `40cc74a` 的四组 Linux/Windows CI 与 WSL 完整测试已通过；真实宿主中的双会话验收仍待补齐，因此暂不把 M2 标为完成、也不宣称某家宿主已验证。
 
 - [x] 需求文档、架构设计草案、开发计划
 - [x] 仓库基线：README、许可证、贡献指南、Agent 说明、忽略规则

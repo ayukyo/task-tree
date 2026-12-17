@@ -25,8 +25,8 @@
 | --- | --- | --- |
 | Windows + CPython 3.15.0 + `.venv` | 内核、CLI、并发测试通过 | MCP 异步协议测试未在该受限沙箱完成：沙箱阻止 loopback，`asyncio.run` 在事件循环初始化处阻塞。 |
 | WSL2 Linux + CPython 3.10.12 | 完整套件通过（87 个用例） | 含 MCP 真实 stdio 子进程与 SKILL 契约测试。 |
-| GitHub Actions `ubuntu-latest` × Python 3.10/3.14 | 待本轮推送确认 | 工作流已配置；未得到成功结论前不标记通过。 |
-| GitHub Actions `windows-latest` × Python 3.10/3.14 | 待本轮推送确认 | 同上；普通 Windows runner 预计支持 loopback，但以实际结果为准。 |
+| GitHub Actions `ubuntu-latest` × Python 3.10/3.14 | 完整套件通过 | [候选提交 `40cc74a` 的 CI run](https://github.com/ayukyo/task-tree/actions/runs/49988195084) 中两个 Linux job 成功。 |
+| GitHub Actions `windows-latest` × Python 3.10/3.14 | 完整套件通过 | 同一 [CI run](https://github.com/ayukyo/task-tree/actions/runs/49988195084) 中两个 Windows job 成功，含 MCP/stdio 自动化测试。 |
 
 ## 4. 维护规则
 

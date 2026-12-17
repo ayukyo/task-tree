@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)与 [v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)、[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)与 [v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。
 
 ## 1. 结论摘要
 
@@ -173,6 +173,16 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | GitHub Actions 发布提交 `a16b333` | 四组 **全部通过** | [CI run 50109589786](https://github.com/ayukyo/task-tree/actions/runs/50109589786)；Ubuntu/Windows × Python 3.10/3.14。功能提交 `1b5cd79` 没有独立 run，不单独宣称其 CI。 |
 | annotated tag `v0.5.0` 发布流水线 | 构建/安装冒烟 **成功**；PyPI job **skipped** | [Release run 50110105836](https://github.com/ayukyo/task-tree/actions/runs/50110105836)；clean venv 与 `uvx --from <wheel>` 冒烟成功，PyPI 仍未上传。 |
 | 维护者本机全局宿主（Windows CLI → WSL2 MCP） | **安装与只读读取通过（有边界）** | 从 tag 干净导出构建 wheel，WSL2 `uv tool install --force` 安装 `0.5.0`；完整 SKILL 同步到 Claude/Codex 用户级目录。Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 均实际调用只读 `tree_overview {}` 与 `leaf_list {"status":"in_progress","limit":5}`，两次结果均 `ok=true`、`meta.version=0.5.0`，返回同一真实项目、9 个可见节点与 1 个进行中的叶子。未验证自动触发、写路径、并发、租约接手或恢复。 |
+
+### 0.6.0（只读工作区诊断）
+
+`v0.6.0` 新增 CLI-only 只读诊断 `task-tree doctor [path] [--json]`，不增加 MCP 工具（仍为 21 个）、不改变 schema（v3）、领域写入、租约语义或宿主支持结论。自动化、发布与本机宿主同步结果记录在[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。
+
+| 环境 | 结果 | 范围与说明 |
+| --- | --- | --- |
+| WSL2 Ubuntu + CPython 3.10.12；Windows CPython 3.15.0（本机受限沙箱） | **150 passed** / **140 passed（非 MCP）**；Ruff、格式、`uv lock --check` 通过 | `0.6.0` 本地回归；新增 `doctor` 的只读打开、健康/旧 schema/损坏/未初始化/不迁移不改数据/CLI 退出码覆盖。Windows 排除 `tests/test_mcp.py`，不宣称该环境执行了 MCP 测试。 |
+| 全新 venv 安装本地候选 wheel | **通过（安装与协议冒烟）** | `task-tree --version` 返回 `0.6.0`；`scripts/smoke_installed.py --expected-version 0.6.0` 验证 21 工具与真实 MCP stdio；安装版 `doctor --json` 对真实项目报告 healthy，前后数据库 SHA-256 相同。 |
+| 远端 CI、标签发布与本机全局宿主同步 | **待发布后补齐** | 不能由本地候选结果外推；实际运行记录、标签产物、安装路径与宿主只读验证将在完成后补入本表。 |
 
 ## 4. 维护规则
 

@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.5（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.6（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`，其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -297,3 +297,9 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 `v0.5.0` 新增第 21 个 MCP 工具 `leaf_list`，面向协调者与 Agent 的“接下来能做什么”查询：支持按 `effective_status`（`open`/`in_progress`/`blocked`/`done`/`dropped`）、当前有效认领人 `claimed_by`、分支及其后代的 `branch_id` 筛选，三组条件按 AND 组合；按创建顺序返回稳定分页，`limit` 默认 50、最大 200。状态与活动认领在读取时由当前租约派生，过期认领不再算进行中或归属该 actor。只返回叶子摘要、归档标记与 `active_claim.actor`/`expires_at`，不暴露 `claim_id`/fence，也不返回文档、事件或历史。默认隐藏归档子树且以归档分支为筛选起点时返回 `ARCHIVED`，`include_archived=true` 才可读。它不改变数据库 schema（仍为 v3）、既有工具字段、认领或完成规则，也不提供叶子依赖或批量写操作。
 
 `leaf_list` 由 `tests/test_leaf_list.py` 的内核测试和 `tests/test_mcp.py` 的 21 工具清单、调用及错误路径测试覆盖；`0.5.0` 版本回归为 WSL2 完整套件 **137 passed**、Windows 非 MCP **127 passed**，Ruff、格式与锁文件检查通过。发布提交 `a16b333` 的四组 CI 与标签触发 Release 的构建/安装冒烟已通过（PyPI job skipped），维护者已从稳定标签同步到本机 Claude Code 与 Codex 并验证只读 `tree_overview`/`leaf_list` 调用；完整结果、版本与边界见[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)。其余未交付项和宿主支持边界不变。
+
+### 9.5 v0.6.0 实装与验收状态（2026-12-18）
+
+`v0.6.0` 新增只读 CLI 诊断入口 `task-tree doctor [path] [--json]`，让维护者与排障 Agent 在启动 MCP 或重新打开任务前核验已有工作区。它只读检查目录、数据库、schema、SQLite 完整性、外键与项目主干，并报告分支、叶子、归档节点计数；不初始化、不迁移、不修复、不修改任务或认领。旧 schema 给出 warning，高于支持版本或无 schema 为 error；healthy/warning 退出 0，有 error 退出 1。它是 CLI-only 辅助能力，MCP 工具面保持 21 个、schema 仍为 v3，既有字段、状态机与写路径不变；active WAL 下只读连接可能由 SQLite 更新共享内存边车，因此不宣称文件系统层面绝对零副作用，但任务数据库内容不变。
+
+该能力由 `tests/test_doctor.py` 覆盖健康/空目录/未初始化/旧 schema/无 schema/损坏库/不一致摘要/只读不初始化不迁移/不改变任务数据/CLI 退出码与 JSON 形状；`0.6.0` 本地回归为 WSL2 完整套件 **150 passed**、Windows 非 MCP **140 passed**，Ruff、格式与锁文件检查通过。本地 wheel 的安装/MCP 冒烟与用安装版对真实项目执行 `doctor --json` 均通过，运维库前后 SHA-256 相同；远端 CI、标签发布与本机宿主同步结果待发布后补入[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。其余未交付项和宿主支持边界不变。

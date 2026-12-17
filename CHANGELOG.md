@@ -2,7 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
-## [Unreleased]
+## [0.6.0] - 2026-12-18
+
+### 新增
+
+- **只读工作区诊断 `task-tree doctor [path] [--json]`**：CLI-only 排障入口，直接以 SQLite 只读连接检查已有工作区的目录、数据库、schema、`integrity_check`、外键和唯一项目主干，并报告分支、叶子、归档节点计数。旧 schema 是 warning，高于支持版本或无 schema 是 error；健康/warning 退出 0，有 error 退出 1。它不初始化、不迁移、不修复、不写任务或认领；MCP 工具面保持 21 个、schema 仍为 v3，既有字段、状态机和写路径不变。活动 WAL 下只读连接可能更新 SQLite 共享内存边车，不承诺文件系统零副作用，任务库内容不变。
+
+### 验证
+
+- 新增 `tests/test_doctor.py`（11 个测试，含 CLI 子进程内部测试）；覆盖健康库、缺失工作区、未初始化、旧 schema、无 schema、过高 schema、损坏库、完整性与项目异常、只读连接不创建/迁移且任务数据不变、CLI 文本/JSON 输出与退出码。`0.6.0` 本地回归为 WSL2 完整套件 **150 passed**、Windows 排除 `tests/test_mcp.py` 后 **140 passed**，Ruff、格式与 `uv lock --check` 通过。
+- 本地候选 wheel 安装到全新 WSL2 venv 后通过带版本断言的 21 工具 MCP stdio 冒烟；安装版对真实项目执行 `doctor --json` 返回 `ok=true/status=healthy`、6 项检查通过、schema v3、8 分支/10 叶子/1 归档节点，前后任务库 SHA-256 相同。候选产物摘要及通过真实 CLI/MCP 的安装验证见[v0.6.0 发布验证记录](docs/evidence/v0.6.0-release-verification.md)。
+- 远端 CI、annotated tag `v0.6.0` 的构建/安装冒烟以及从标签同步 Claude Code/Codex 的结果，待实际完成后补入上述证据与本记录；不把本地准备写成远端或宿主已通过。
 
 ### 文档
 

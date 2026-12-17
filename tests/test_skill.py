@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
+from task_tree import __version__
 from task_tree.mcp_server import build_server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,3 +117,23 @@ def test_skill_documents_terminal_search() -> None:
     assert "不认领" in tools
     assert "不初始化" in tools
     assert "不是 MCP 工具" in tools
+
+
+def test_success_response_examples_match_runtime_version() -> None:
+    versions: set[str] = set()
+    for reference in (SKILL_DIR / "references").glob("*.md"):
+        text = reference.read_text(encoding="utf-8")
+        for block in re.findall(r"```json\n(.*?)\n```", text, flags=re.DOTALL):
+            payload = json.loads(block)
+            if not isinstance(payload, dict):
+                continue
+            meta = payload.get("meta")
+            if (
+                payload.get("ok") is True
+                and isinstance(meta, dict)
+                and meta.get("server") == "task-tree"
+                and isinstance(meta.get("version"), str)
+            ):
+                versions.add(meta["version"])
+    assert versions
+    assert versions == {__version__}

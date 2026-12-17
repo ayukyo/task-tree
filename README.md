@@ -44,7 +44,9 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.9.0：新增终端只读知识检索 `task-tree search <query> [path]`。** 终端用户无需离开命令行即可在节点标题/说明、当前文档修订、产出与沉淀摘要中做不区分大小写的 Unicode 检索，获取有界摘要、结果类型/所属节点与稳定分页游标；默认每页 20 条、最多 50 条，支持 `--cursor`、`--include-archived`、`--json`，归档节点或文档默认不返回。它复用 `TaskTree.search`，只查询，不认领、不写任务或事件，输出不含凭据；缺库返回 `NOT_FOUND` 且不初始化数据库。MCP 工具面保持 21 个、不新增工具，schema 仍为 v3、既有领域行为与写路径不变。只读 `search` 的 11 项 CLI 测试与技能文档防回归测试先失败后通过；本地 WSL2 完整套件 **182 passed**、Windows 非 MCP **172 passed**，Ruff、格式与 `uv lock --check` 通过；发布与双宿主同步结果见[v0.9.0 发布验证记录](docs/evidence/v0.9.0-release-verification.md)。
+**v0.9.1：补齐技能参考的成功响应示例版本契约。** `v0.9.0` 发布后确认 `skills/task-tree/references/tools.md` 的通用成功示例仍写 `0.8.0`，与运行时 `0.9.0` 不一致。本补丁把示例更新为 `0.9.1`，并在 `tests/test_skill.py` 新增契约测试：解析 `references/*.md` 中所有 `ok: true` 且 `meta.server="task-tree"` 的 JSON 示例，要求其版本集合等于运行时 `task_tree.__version__`；先复现 `{'0.8.0'} != {'0.9.0'}` 的失败，再修复示例与版本号使其通过。该测试不依赖已发布 wheel，也不新增 doctest 依赖。MCP 工具仍为 21 个、schema 仍为 v3，领域行为、CLI 与写路径不变。`0.9.1` 本地回归为 WSL2 完整套件 **183 passed**、Windows 非 MCP **173 passed**，Ruff、格式与 `uv lock --check` 通过；发布与双宿主同步结果见[v0.9.1 发布验证记录](docs/evidence/v0.9.1-release-verification.md)。
+
+**v0.9.0（历史版本）：新增终端只读知识检索 `task-tree search <query> [path]`。** 终端用户无需离开命令行即可在节点标题/说明、当前文档修订、产出与沉淀摘要中做不区分大小写的 Unicode 检索，获取有界摘要、结果类型/所属节点与稳定分页游标；默认每页 20 条、最多 50 条，支持 `--cursor`、`--include-archived`、`--json`，归档节点或文档默认不返回。它复用 `TaskTree.search`，只查询，不认领、不写任务或事件，输出不含凭据；缺库返回 `NOT_FOUND` 且不初始化数据库。MCP 工具面保持 21 个、不新增工具，schema 仍为 v3、既有领域行为与写路径不变。只读 `search` 的 11 项 CLI 测试与技能文档防回归测试先失败后通过；本地 WSL2 完整套件 **182 passed**、Windows 非 MCP **172 passed**，Ruff、格式与 `uv lock --check` 通过；发布与双宿主同步结果见[v0.9.0 发布验证记录](docs/evidence/v0.9.0-release-verification.md)。
 
 **v0.8.0（历史版本）：新增终端只读树总览 `task-tree overview [path]`。** 此前终端用户只能看 `leaves` 队列，或用 `doctor` 检查健康，无法像 MCP 宿主那样从主干阅读有界树骨架与活动认领人。本版新增 CLI-only `overview`，复用 `tree_overview` 的 `--max-depth`、`--limit`、`--cursor`、`--include-archived`、`--dormant-after-days` 与 `--json`，默认按真实父子关系输出人读树，JSON 复用领域字段并加 `command`/`version`/`workspace`；它只查询，不认领、不写任务或事件，输出不含凭据。MCP 工具面保持 21 个、不新增工具，schema 仍为 v3、既有领域行为与写路径不变。只读 `overview` 的 10 项 CLI 测试与技能文档防回归测试先失败后通过；本地回归与标签发布、双宿主同步结果见[v0.8.0 发布验证记录](docs/evidence/v0.8.0-release-verification.md)。
 
@@ -83,15 +85,15 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ### 1. 安装并初始化工作区
 
-**从 Git 标签安装（当前 `v0.9.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.9.0"`，不能省略为 `uvx --from task-tree`。
+**从 Git 标签安装（当前 `v0.9.1`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.9.1"`，不能省略为 `uvx --from task-tree`。
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.9.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.9.1" task-tree
 task-tree --version
 task-tree init ~/work/my-project --actor alice --json
 ```
 
-若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.9.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status in_progress --json`；检索已有知识可运行 `task-tree search "发布" ~/work/my-project --limit 10`（或 `--json`）；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
+若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.9.1" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status in_progress --json`；检索已有知识可运行 `task-tree search "发布" ~/work/my-project --limit 10`（或 `--json`）；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
 
 **从源码安装（开发与贡献）：**
 
@@ -203,6 +205,7 @@ uv tool run ruff format --check .
 | [v0.7.1 发布验证记录](docs/evidence/v0.7.1-release-verification.md) | 宿主可见技能文档补齐、防回归测试、补丁发布与 Claude Code/Codex 真实只读复测。 |
 | [v0.8.0 发布验证记录](docs/evidence/v0.8.0-release-verification.md) | 终端只读树总览 `overview` 的自动化、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 技能同步与真实只读验证。 |
 | [v0.9.0 发布验证记录](docs/evidence/v0.9.0-release-verification.md) | 终端只读知识检索 `search` 的自动化、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 技能同步与真实只读验证。 |
+| [v0.9.1 发布验证记录](docs/evidence/v0.9.1-release-verification.md) | 技能参考响应示例版本契约的测试先行、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与该示例的读取验证。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |

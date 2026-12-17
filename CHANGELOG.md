@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.9.1] - 2026-12-18
+
+### 修复
+
+- **技能参考成功响应示例版本漂移**：`v0.9.0` 发布证据披露 `skills/task-tree/references/tools.md` 的通用成功响应示例仍写 `meta.version: 0.8.0`，与运行时 `0.9.0` 不一致。现改为当前版本 `0.9.1`，包版本同步升至 `0.9.1`。没有新增 MCP 工具、schema、CLI 或领域行为；MCP 工具面仍 21 个，schema 仍 v3，写路径不变。
+
+### 验证
+
+- `tests/test_skill.py` 新增成功响应版本契约测试，解析 `references/*.md` 中所有 `ok: true` 且 `meta.server="task-tree"` 的 JSON 示例，要求 `meta.version` 与 `task_tree.__version__` 一致。测试先行真实失败（旧示例 `0.8.0` 对运行时 `0.9.0`），同步版本号与示例后通过；开发环境完整套件 WSL2 **183 passed**、Windows 非 MCP **173 passed**，Ruff、格式与 `uv lock --check` 通过。
+- 标签 wheel/sdist 摘要、隔离安装与真实 MCP stdio 冒烟、远端 CI/Release、WSL2 全局安装，以及本机 Claude Code/Codex 用户级技能同步与示例读取验证见[v0.9.1 发布验证记录](docs/evidence/v0.9.1-release-verification.md)。PyPI 上传仍 skipped。
+
 ## [0.9.0] - 2026-12-18
 
 ### 新增

@@ -2,12 +2,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.1（M1 数据模型、事件与错误码已同步实装；M2 接口层仍为草案） |
+| 文档状态 | 草案 v0.1；M1 数据模型、事件与错误码、M2 的 17 个 MCP 工具与 SKILL 文件已同步实装（`0.1.0rc1`） |
 | 更新日期 | 2026-12-17 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 协议（第 8 节）仍是 M2 草案，实现时可在不破坏需求与不变量的前提下调整，并同步更新本文档。当前可运行的安装、测试与 Python 用法见[开发与测试说明](development.md)。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按当前版本落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。真实宿主验收仍在进行，状态见[兼容性记录](compat.md)。当前可运行的安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
@@ -60,7 +60,7 @@ flowchart LR
 | --- | --- | --- |
 | 语言 | Python ≥ 3.10 | 团队熟悉；`sqlite3`、`datetime`、`json`、`uuid` 等足够实现内核；MCP 有官方 Python SDK。 |
 | 核心依赖 | 仅标准库 | 领域逻辑可脱离 MCP 单测；避免 ORM 隐藏事务与并发语义，直接使用参数化 SQL。 |
-| MCP 层 | 官方 Python MCP SDK，stdio 传输 | 只做薄适配；锁定兼容版本，按协议规范校验工具 schema。 |
+| MCP 层 | 官方 Python MCP SDK `mcp 2.3.0`，stdio 传输；配套 `pydantic 2.14.4` | 只做薄适配；版本锁定在 `uv.lock`，测试覆盖工具 schema、结构化信封与真实 stdio 握手。 |
 | 存储 | SQLite 3，WAL 模式 | 单文件、随工作区、跨平台、支持多进程并发读写；写入由事务串行化。 |
 | 打包与分发 | `pyproject.toml` + `uv`/`uvx`；PyPI 发布放 M4 | 发布后可用 `uvx --from task-tree task-tree mcp` 启动。 |
 | 测试 | `pytest`（开发依赖） | 单元、事务/并发、迁移、MCP 协议 smoke、跨平台 CI。 |
@@ -284,43 +284,44 @@ COMMIT
 
 MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isError: true` 的 JSON 内容），不通过解析人类可读文案判断错误类型；未知内部错误返回通用错误并记录日志，不泄露文件路径或堆栈给模型。
 
-## 7. MCP 工具面草案
+## 7. MCP 工具面（已实装）
 
-工具名与参数在 M2 定稿；以下为 P0 范围（共 17 个），原则是“一个工具对应一个清楚的领域动作”。不把数据库表直接暴露为增删改查。
+入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 17 个。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
 
-| 类别 | 工具（草案） | 作用与要点 | 优先级 |
-| --- | --- | --- | --- |
-| 读取 | `tree_overview` | 项目与树骨架、叶子状态摘要；有界，标明截断与继续读取方式。 | P0 |
-| 读取 | `node_get` | 单节点详情：元数据、有效状态、子节点摘要、文档列表及当前修订、认领、最近产出/沉淀引用。 | P0 |
-| 读取 | `doc_get` | 读取文档最新或指定历史修订全文。 | P0 |
-| 结构 | `branch_add` | 在分支/主干下添加子分支。 | P0 |
-| 结构 | `leaf_add` | 在分支/主干下添加叶子；标题必填，来源可选（临时/文档@修订#锚点）。 | P0 |
-| 结构 | `leaf_edit` | 修改叶子标题、说明、完成标准；携带 `revision` 做 CAS。 | P0 |
-| 结构 | `leaf_promote` | 叶子原地升格为分支；确认无有效认领。 | P0 |
-| 状态 | `leaf_block` | 待做叶子标记阻塞并填写原因。 | P0 |
-| 状态 | `leaf_reopen` | 解除阻塞，或显式重新打开完成/放弃的叶子，回到 `open`。 | P0 |
-| 文档 | `doc_create` | 在未归档节点上新建文档（修订 1）：主干/分支可用 `material` 或 `summary`，叶子仅 `material`。 | P0 |
-| 文档 | `doc_revise` | 基于基准修订生成新修订；支持修订说明。 | P0 |
-| 认领 | `leaf_claim` | 原子认领叶子，返回 `claim_id`、`fence`、`expires_at`；可指定租期。 | P0 |
-| 认领 | `leaf_renew` | 有效持有者续租。 | P0 |
-| 认领 | `leaf_release` | 有效持有者主动释放。 | P0 |
-| 认领 | `leaf_finish` | 有效持有者完成任务或放弃，结束认领。 | P0 |
-| 知识 | `output_add` | 有效持有者为叶子追加产出（类型、标题、摘要、引用）。 | P0 |
-| 知识 | `sediment_add` | 把叶子产出或文档修订的结论沉淀到分支/主干，附必填摘要与来源。 | P0 |
-| 检索/治理 | `search`、`branch_archive`、`branch_restore`、`export_tree` | 搜索、归档恢复、导出快照。 | P1 |
-| 依赖 | 预留依赖声明/查询工具 | 与 FR-TREE-08 一起在 P1 设计。 | P1 |
+| 类别 | 工具 | 已实装作用与要点 |
+| --- | --- | --- |
+| 读取 | `tree_overview` | 项目身份、schema 版本、骨架与叶子状态计数；`max_depth` 1–10（默认 2）、`limit` 1–500（默认 100）、`cursor`。 |
+| 读取 | `node_get` | 节点元数据、有效状态、认领摘要（仅 actor/expires_at）与子节点/文档/产出/沉淀分页列表；不含文档正文。 |
+| 读取 | `doc_get` | 读取最新或指定修订的标题、正文、哈希与元数据；归档节点文档默认拒绝，可显式 `include_archived`。 |
+| 结构 | `branch_add` | 在主干或分支下添加子分支。 |
+| 结构 | `leaf_add` | 在分支下添加叶子（内核也接受主干，优先分支）；默认 `origin="adhoc"`，或 `origin="document"` 并固定文档/修订与可选锚点。 |
+| 结构 | `leaf_edit` | 以 `revision` 对 `open` 叶子做标题/说明/完成标准 CAS 编辑；字段省略不变，`done_criteria` 用空字符串清除。 |
+| 结构 | `leaf_promote` | 把终止态叶子原地升格为分支；保留历史与文档/产出/沉淀来源。 |
+| 状态 | `leaf_block` | 未认领的 `open` 叶子标记阻塞并填写原因。 |
+| 状态 | `leaf_reopen` | 无活动认领的 `blocked`/`done`/`dropped` 叶子恢复为 `open`；不改变 `promoted`。 |
+| 文档 | `doc_create` | 在未归档主干/分支/节点上建修订 1：主干/分支可建多篇 `material` 或唯一 `summary`，叶子只能建 `material`。 |
+| 文档 | `doc_revise` | 以 `base_revision` 做 CAS，提交完整新标题与正文；旧修订不可变，未变更内容拒绝。 |
+| 认领 | `leaf_claim` | 原子认领 `open` 叶子（默认租期 1800 秒，范围 60–86400），返回 `claim_id`、`fence`、`expires_at`。 |
+| 认领 | `leaf_renew` | 仅当前有效持有者续租；不会自动续租。 |
+| 认领 | `leaf_release` | 有效持有者主动释放，叶子回到 `open`，不视为完成。 |
+| 认领 | `leaf_finish` | 有效持有者以 `done` 或 `dropped` 结束认领，并写可选结论文本。 |
+| 知识 | `output_add` | 有效持有者为叶子追加产出（`kind`、标题、可选摘要与引用）；不改变叶子状态。 |
+| 知识 | `sediment_add` | 把来源叶子/已升格分支的产出或文档修订的结论沉淀到主干或分支，必填摘要且来源二选一；不自动改文档。 |
 
-工具返回约定（草案）：
+后续 P1 能力（搜索、归档/恢复、导出）不在本版本工具面内。
 
-- 成功结果使用稳定字段的 JSON（`structuredContent` 优先，同时提供简短文本摘要供不支持结构化输出的客户端）；列表接口返回 `truncated` 与 `next_cursor`/明确继续读取方式，不把“被截断”伪装成完整结果。
-- `tree_overview` 默认只返回有限深度/数量与叶子状态计数；长文档正文只在 `doc_get` 返回；`node_get` 的列表有上限。
-- 服务启动参数/环境变量（暂定）：`--workspace PATH` 或 `TASK_TREE_WORKSPACE`，`--actor LABEL` 或 `TASK_TREE_ACTOR`；workspace 默认当前目录。actor 由服务端写入所有变更，工具参数不接受替代 actor。
-- 未配置 actor 时，每个服务进程自动生成一个在该进程内稳定的临时标签（如 `agent-<短随机串>`），并在首次工具结果或初始化提示中明确标注为临时身份；同一进程内的所有调用共用该标签，不冒充固定参与者。
-- MCP `initialize` 返回服务名与版本；`tree_overview`（或专用信息接口）报协议/schema 版本，便于排障。具体 MCP 协议版本与 SDK 版本在 M2 锁定并记录。
+工具返回与错误约定（已实装）：
 
-## 8. SKILL 使用协议草案
+- 成功结果同时写入 MCP `structuredContent` 与 JSON 文本内容：`{"ok": true, "data": <领域返回>, "meta": {"server": "task-tree", "version": "<包版本>", "actor": "<实际 actor>", "temporary_actor": <bool>, "schema_version": <int|null>}}`，`isError` 为假。失败同样是 JSON：`{"ok": false, "error": {"code", "message", "hint"?, "details"?}, "meta": ...}`，`isError` 为真；调用方按 `error.code` 分支。
+- 领域 `TaskTreeError` 保留稳定 `code` 与受控 `message/hint/details`；schema 校验失败、未知工具、多余的工具参数统一映射为 `INVALID_ARGUMENT`（未知工具为 `NOT_FOUND`），多余 actor/workspace 等参数会被拒绝并提示身份由服务端配置。未初始化的工作区返回 `NOT_FOUND` 并提示运行 `task-tree init`。未预期异常记录在服务端日志，只向模型返回通用 `INTERNAL_ERROR`，不泄露堆栈、绝对路径或凭证。
+- 有界读取：`tree_overview` 按深度与节点数裁剪；`node_get` 的 `children/docs/outputs/sediments` 分别是 `{items, truncated, next_cursor}`；归档文档/节点默认隐藏。调用方须根据 `truncated`/`next_cursor` 决定继续读取，不能把截断页当全量。
+- 服务端启动配置：`--workspace PATH`（其次 `TASK_TREE_WORKSPACE`，最后当前目录），`--actor LABEL`（其次 `TASK_TREE_ACTOR`）。未配置 actor 时生成该进程内稳定的临时标签 `agent-<6 位十六进制>`，在初始化说明、服务端日志与每次结果 `meta` 中标注 `temporary_actor: true`。工具 schema 不接受 actor/workspace 覆盖。
+- MCP `initialize` 报告服务名 `task-tree` 与包版本；`meta.schema_version` 在数据库打开成功后报告当前 schema 版本（v2），未打开时为 `null`。工具注解：读取工具 `readOnlyHint=true`、`idempotentHint=true`；写入工具 `readOnlyHint=false`、`destructiveHint=false`、`idempotentHint=false`、`openWorldHint=false`。
+- 传输与 SDK 版本：官方 Python MCP SDK `mcp 2.3.0`、pydantic `2.14.4`；协议握手由 SDK 处理，自动化测试用官方客户端进行真实 stdio 子进程握手与调用。兼容性实测见 [兼容性记录](compat.md)。
 
-SKILL 是独立发布的指令包，核心文件为 `skills/task-tree/SKILL.md`，可附带参考文档（例如工具速查、故障恢复）。它**不实现业务逻辑**，只规定 Agent 的工作方式：
+## 8. SKILL 使用协议（已落地）
+
+SKILL 是独立发布的指令包，核心文件为 [`skills/task-tree/SKILL.md`](../skills/task-tree/SKILL.md)，附带 [`references/tools.md`](../skills/task-tree/references/tools.md)（17 工具参数与信封速查）与 [`references/recovery.md`](../skills/task-tree/references/recovery.md)（按错误码的恢复流程）。它**不实现业务逻辑**，只规定 Agent 的工作方式：
 
 1. **判断是否适用**：用户提到任务树；工作区已有 `.task-tree/`；需要把长期项目拆成可协作任务与可沉淀知识时使用。普通一次性问答不强行使用。未初始化时先询问/引导用户运行 `task-tree init`，不擅自创建。
 2. **先读树，再行动**：调用 `tree_overview`，阅读主干共性资料、目标分支摘要与相关文档；节点详情按需 `node_get`/`doc_get`。只读自己需要的部分，避免把整棵树灌入上下文。
@@ -329,15 +330,15 @@ SKILL 是独立发布的指令包，核心文件为 `skills/task-tree/SKILL.md`�
 5. **执行任务**：实际工作在宿主提供的工具中完成；遵守宿主权限、仓库规范与用户约束。任务树不替 Agent 修改代码，也不授权其访问外部系统。
 6. **长任务续租**：在租期到期前 `leaf_renew`；不要假设服务端会自动续租。收到 `CLAIM_EXPIRED`/`FENCE_STALE` 时立即停止交付性写入，重新读取叶子；不要用旧凭证重试或覆盖他人工作。
 7. **记录产出**：把关键结论、文件位置、提交/PR 链接、测试证据用 `output_add` 记录到当前叶子；链接与摘要不足以替代在宿主中真正完成工作。
-8. **沉淀**：识别可复用结论，向所属分支追加沉淀（`sediment_add`，写清摘要与来源）；是否修改分支摘要或上提到主干由用户/维护者决定；得到授权后通过 `doc_revise` 提出新修订，绝不覆盖主干资料。完成叶子不等于自动修改分支知识。
+8. **沉淀**：识别可复用结论，向所属主干或分支追加沉淀（`sediment_add`，写清摘要与来源）；主干摘要文档由维护者授权后用 `doc_create(role="summary")` 首次创建、之后用 `doc_revise` 更新；普通分支摘要同理。完成叶子不等于自动修改分支或主干知识，沉淀本身不修改任何文档。
 9. **完成或释放**：成果记录并沉淀后，`leaf_finish(done)`；不再继续时 `leaf_finish(dropped)` 或 `leaf_release`。不得用完成状态掩盖未做的任务，也不得把分支标记为完成。
 10. **报告**：向用户简洁汇报叶子 ID、状态、产出、沉淀与任何未决阻塞；把树当作项目共享现实，而不是隐藏的内部推理草稿。
 
-SKILL 的规则与内核强制点要区分：例如“先读树干”是行为规范，内核无法也不应强制；独占认领与令牌校验是内核必须强制，SKILL 不能宣称仅凭提示词即可防并发冲突。
+SKILL 的规则与内核强制点要区分：例如“先读主干”是行为规范，内核无法也不应强制；独占认领与令牌校验由内核强制，SKILL 不能宣称仅凭提示词即可防并发冲突。当前自动化只验证 SKILL 文件契约（frontmatter、体量、链接、17 工具与错误码覆盖），真实宿主是否按 SKILL 正确行动属于尚未完成的 M2 验收。
 
-## 9. 计划仓库结构与模块边界
+## 9. 仓库结构与模块边界
 
-M1 已实装 `src/task_tree/`（`__init__.py`、`cli.py`、`errors.py`、`limits.py`、`store.py`、`core/`）与 `tests/`；`skills/task-tree/` 与 `mcp_server.py` 是 M2 规划，`examples/` 在后续里程碑加入：
+`src/task_tree/`（`__init__.py`、`cli.py`、`mcp_server.py`、`errors.py`、`limits.py`、`store.py`、`core/`）、`tests/` 与 `skills/task-tree/` 已实装；`examples/` 与宿主插件/一键分发属于后续工作：
 
 ```text
 task-tree/
@@ -345,17 +346,17 @@ task-tree/
 ├── docs/                         # 产品需求、架构、计划等长期文档
 ├── skills/
 │   └── task-tree/
-│       ├── SKILL.md              # 薄使用协议（M2）
-│       └── references/           # 工具速查、恢复流程（M2）
+│       ├── SKILL.md              # 薄使用协议（已实装）
+│       └── references/           # tools.md、recovery.md
 ├── src/
 │   └── task_tree/
 │       ├── core/                 # 领域模型、服务、不变量（不依赖 MCP）
 │       ├── store.py              # SQLite 连接、事务、迁移
-│       ├── mcp_server.py         # 薄 MCP 适配（M2）
-│       └── cli.py                # task-tree init / mcp / export...
+│       ├── mcp_server.py         # 薄 MCP 适配（已实装，17 工具）
+│       └── cli.py                # task-tree init / mcp / version
 ├── tests/                        # 单元、并发、迁移、协议测试
-├── pyproject.toml
-└── examples/                     # 多会话/宿主接入示例（后续）
+├── pyproject.toml / uv.lock
+└── CHANGELOG.md
 ```
 
 依赖方向：`cli`/`mcp_server` → `core` → `store`（通过接口或参数注入），禁止反向依赖；`core` 不认识 MCP 类型或宿主名称。`.task-tree/` 是运行时数据，不属于发布包。
@@ -370,18 +371,18 @@ task-tree/
 
 ### 10.2 宿主接入形态
 
-| 宿主类别 | MCP 接入 | SKILL 接入 | 验证策略 |
+| 宿主类别 | MCP 接入方式（通用） | SKILL 接入方式（通用） | 当前验证状态 |
 | --- | --- | --- | --- |
-| Claude Code | 通过 MCP 配置指向 `task-tree mcp`；后续探索插件同时分发 skill 与 MCP。 | 放入技能目录或经插件安装。 | M2 实测配置与双会话流程；记录版本。 |
-| Codex | 加入 MCP server 配置；技能放入其技能发现目录/项目。 | 项目或用户技能目录。 | M2 实测并记录。 |
-| DSH | 通过配置式插件/bundle 接入 MCP stdio；按 DSH 技能机制提供 SKILL。 | DSH 技能/预设。 | M2 实测并记录。 |
-| 其他宿主 | 只要支持 MCP stdio 与 Agent 指令/技能机制即可接入。 | 可读取 SKILL 的指令文件或手动遵循流程。 | 未实测前标注“未验证”。 |
+| Claude Code | 将其配置为启动 `task-tree mcp` 的 stdio server。 | 放入其技能/项目指令发现位置，或让 Agent 直接读取 SKILL。 | 未验证；见 [compat.md](compat.md)。 |
+| Codex | 在 MCP server 配置中注册 `task-tree mcp`。 | 放入技能发现位置或项目指令。 | 未验证。 |
+| DSH | 通过配置式插件/bundle 接入 MCP stdio。 | 按 DSH 技能机制提供 SKILL。 | 未验证。 |
+| 其他宿主 | 只要支持 MCP stdio 即可接入；协议层已用官方客户端自动验证。 | 能读取 SKILL 指令文件，或由用户手动按流程操作。 | 未验证。 |
 
 具体配置片段、目录位置与是否需要重启等细节，必须由对应宿主版本实测后写入 README/指南；当前文档不虚构可用命令。MCP 与 SKILL 是两个独立发布物，宿主可只用其一，但完整体验需要两者。
 
 ### 10.3 分发路线
 
-- **v0.1**：源码/本地安装运行；`uvx --from task-tree task-tree mcp` 是发布后的目标启动方式；README 给出各宿主最小配置。
+- **v0.1**：源码/本地安装运行，README 给出通用 stdio 配置与 SKILL 目录。尚未发布到 PyPI；`uvx --from task-tree task-tree mcp` 是发布后的目标启动方式，当前不可用。
 - **M4**：PyPI 可信发布、版本标签与变更日志；评估 MCP Registry（发布 `server.json` 元数据，实际运行仍由宿主拉取包）、MCPB 单文件打包（含 Node 启动器）以及 pip/npm 替代分发。注册表命名空间、验证方式与包大小在动手前再核实，避免提前承诺。
 - **Skills 分发**：`skills/task-tree/` 可作为独立目录/压缩包/插件资源分发；不依赖特定宿主的私有格式作为真源。
 

@@ -19,13 +19,13 @@
 - **生长**：随时添加子分支、叶子、文档与产出；追加便宜、冲突小。
 - **沉淀**：把已完成叶子的成果吸收回分支或主干；文档修订不可变、可追溯，摘要持续更新。
 
-这里的“分支”不是 Git 分支，“沉淀”不是代码合并。task-tree 不感知 PR，也不要求代码工程存在；代码提交、PR 链接只是叶子产出的一种外部引用，任务是否完成由知识是否记录、沉淀来决定。
+这里的“分支”不是 Git 分支，“沉淀”不是代码合并。task-tree 不感知 PR，也不要求代码工程存在；代码提交、PR 链接只是叶子产出的一种外部引用，任务是否完成由知识是否记录、沉淀来决定。一个项目可以在主干摘要里引用多个 Git 工程，而不需要把它们纳入同一个仓库。
 
 ## 为什么适合多 Agent 协作
 
 - **一个内核，两种接口**：MCP Server 提供可执行能力；独立 SKILL 告诉 Agent 何时使用、如何读树、认领、交付与沉淀。
 - **不同会话可并行**：认领只作用于叶子，不锁整棵树或分支；每个叶子同一时刻只有一个有效执行者，租约到期后可由他人接手，旧执行者会被 fencing token 拒绝写入。
-- **不绑定宿主或流程**：面向 Claude Code、Codex、DeepSeek Harness（DSH）等支持 MCP 与 SKILL 的 Agent 工具；独立于 ICODE，不要求特定工单或研发流程。
+- **不绑定宿主或流程**：面向支持 MCP stdio 与 SKILL/指令文件的 Agent 工具；独立于 ICODE，不要求特定工单、代码托管或研发流程。宿主接入验证状态见[兼容性记录](docs/compat.md)。
 - **本地优先**：状态保存在工作区本地 SQLite 数据库，多个宿主进程直接共享；无守护进程、无云依赖。
 
 > 信任边界：v0 面向同一工作区内相互信任的协作者。actor 是归属标签，claim 凭证与 fencing token 用于并发协调，不是强身份认证或防恶意用户的权限机制。
@@ -44,44 +44,97 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**M1 领域内核已落地（`0.1.0.dev0`）**：Python 包与最小 CLI 已可安装运行，提供本地 SQLite 任务树、文档修订 CAS、叶子认领/租约/fencing、产出、沉淀与升格。MCP Server、独立 SKILL 与多宿主接入属于 M2，尚未提供 `task-tree mcp` 命令。
+**M1 内核已交付；M2 的 MCP Server、17 个 P0 工具与独立 SKILL 已实装（候选版本 `0.1.0rc1`）。** 已提供 `task-tree init`、`task-tree version` 与 `task-tree mcp`。真实宿主中的双会话验收和本轮远端 CI 结果尚待补齐，因此暂不把 M2 标为完成、也不宣称某家宿主已验证。
 
 - [x] 需求文档、架构设计草案、开发计划
 - [x] 仓库基线：README、许可证、贡献指南、Agent 说明、忽略规则
 - [x] M1：领域内核与持久化闭环（多进程并发认领、租约/fencing、文档修订 CAS、产出/沉淀/升格）
-- [ ] 推送后由 GitHub Actions 验证 Windows/Linux × Python 3.10/3.14 的 CI 矩阵
-- [ ] M2：MCP Server、SKILL、多宿主接入与 v0.1.0
+- [x] M2 实现：官方 Python MCP SDK stdio 适配、结构化的成功/错误信封、SKILL 与参考文档、本地自动化测试
+- [ ] M2 验收：多宿主双会话实测记录与发布 `v0.1.0`
 - [ ] M3：搜索、归档、导出与自举使用（v0.2）
 - [ ] M4：分发与按需增强
 
-部分决策仍为暂定（Apache-2.0、Python ≥ 3.10 等），见需求文档的“开放问题与暂定决议”；首次公开发布前可调整。
+## 快速开始
 
-### 快速体验（当前已可用）
+### 1. 安装并初始化工作区
+
+Windows PowerShell：
 
 ```powershell
+git clone https://github.com/ayukyo/task-tree.git
+Set-Location task-tree
 uv venv --python 3.12
 uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
-.\.venv\Scripts\task-tree.exe --version
 .\.venv\Scripts\task-tree.exe init D:\work\my-project --actor alice --json
-.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-完整的环境要求、测试矩阵、Python 门面示例与构建冒烟见 [开发与测试说明](docs/development.md)。当前仅提供 `task-tree init`、`task-tree version` 与 Python 门面 `TaskTree`；其余命令为后续里程碑规划。
+Linux / macOS：
+
+```bash
+git clone https://github.com/ayukyo/task-tree.git
+cd task-tree
+uv venv --python 3.12
+uv pip install --python .venv/bin/python -e ".[dev]"
+.venv/bin/task-tree init ~/work/my-project --actor alice --json
+```
+
+`init` 会在目标工作区创建 `.task-tree/tree.db` 与主干节点。详细安装方式、Python 门面示例和构建冒烟见[开发与测试说明](docs/development.md)。
+
+### 2. 让 Agent 宿主启动 MCP Server
+
+`task-tree mcp` 是 **stdio** 服务，由宿主作为子进程启动，不要直接在交互终端里运行。下面是通用 stdio 配置形状，具体配置文件位置与字段名以宿主版本文档为准：
+
+```json
+{
+  "mcpServers": {
+    "task-tree": {
+      "command": "D:\\work\\task-tree\\.venv\\Scripts\\task-tree.exe",
+      "args": ["mcp", "--workspace", "D:\\work\\my-project", "--actor", "alice"]
+    }
+  }
+}
+```
+
+Linux / macOS 将 `command` 换成本项目的 `.venv/bin/task-tree`。`--workspace` 省略时依次读取 `TASK_TREE_WORKSPACE`、当前目录；`--actor` 省略时依次读取 `TASK_TREE_ACTOR`，仍没有则生成进程内临时标签 `agent-*`，并在工具结果 `meta` 中标记 `temporary_actor: true`。每个会话如需被人类识别，建议配置不同的稳定 actor。
+
+接入前请确认正在使用的宿主版本能启动 stdio MCP；当前仓库的[兼容性记录](docs/compat.md)会如实列出已实测与未实测的宿主，不把配置示意当作验证结论。
+
+### 3. 安装 SKILL
+
+[skills/task-tree](skills/task-tree/SKILL.md) 是独立目录（`SKILL.md` + `references/`）。将它复制或链接到宿主的技能发现位置（项目级或用户级），或仅把 `SKILL.md` 作为项目指令交给 Agent 阅读；具体目录与启用方式随宿主版本而异。SKILL 只定义工作方式，所有持久化与并发规则仍由 MCP Server 强制。
+
+### 4. 运行检查
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+uv tool run ruff check .
+uv tool run ruff format --check .
+```
+
+## 当前能力与限制
+
+- **17 个 P0 MCP 工具**：读取（`tree_overview`、`node_get`、`doc_get`）；结构（`branch_add`、`leaf_add`、`leaf_edit`、`leaf_promote`）；状态（`leaf_block`、`leaf_reopen`）；文档（`doc_create`、`doc_revise`）；认领（`leaf_claim`、`leaf_renew`、`leaf_release`、`leaf_finish`）；知识（`output_add`、`sediment_add`）。参数、结果信封和错误码见 [SKILL 工具参考](skills/task-tree/references/tools.md)。
+- **只做本地单机协作**：每个工作区一个 SQLite 数据库，同一机器上的多个 MCP 进程可共享；没有 HTTP 服务、账号体系或跨机同步。
+- **结构化错误**：领域错误以 `{"ok": false, "error": {"code": ...}, "meta": ...}` 返回，`isError` 为真；调用方按 `error.code` 分支，不解析文案。
+- **尚未实装**：全文搜索、分支归档/恢复、导出/导入、幂等键、叶子依赖、写范围提示、宿主插件/单文件分发。它们属于 M3/M4，不在当前版本中。
 
 ## 文档导航
 
 | 文档 | 内容 |
 | --- | --- |
 | [需求文档](docs/requirements.md) | 定位、目标与非目标、核心概念与不变量、分级功能需求、非功能需求、MVP 验收口径。 |
-| [架构设计草案](docs/architecture.md) | 组件分层、数据模型、认领/租约/fencing 并发协议、修订 CAS、MCP 工具面与 SKILL 协议草案、安全与分发。 |
+| [架构设计](docs/architecture.md) | 组件分层、数据模型、认领/租约/fencing 并发协议、修订 CAS、已实装 MCP 工具面与 SKILL 协议。 |
 | [开发计划](docs/development-plan.md) | M0–M4 里程碑、退出标准、测试策略、风险、需求追踪与完成定义。 |
-| [开发与测试说明](docs/development.md) | 已实装 M1 的安装、测试、CLI/Python 用法、构建冒烟与 CI 说明。 |
+| [开发与测试说明](docs/development.md) | 环境、测试、CLI/Python 用法、MCP 配置、构建冒烟与 CI 说明。 |
+| [兼容性记录](docs/compat.md) | 实际验证过的宿主、版本、场景与证据；未验证项明确标注。 |
+| [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
+| [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |
 
 ## 参与贡献
 
-现在最需要的是对需求边界、概念模型与 M1 实现的反馈，以及真实使用场景和反例。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)；在本仓库中工作的 AI Agent 请先阅读 [AGENTS.md](AGENTS.md)。
+最需要的反馈是真实多会话使用场景、宿主接入差异、并发与恢复反例，以及 M1/M2 边界内的缺陷报告。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)；在本仓库中工作的 AI Agent 请先阅读 [AGENTS.md](AGENTS.md)。
 
 ## 许可证
 
-暂定采用 [Apache License 2.0](LICENSE)，版权声明写为 “task-tree contributors”；该选择在首次公开发布前仍可调整。
+采用 [Apache License 2.0](LICENSE)，版权声明为 “task-tree contributors”。

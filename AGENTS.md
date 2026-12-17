@@ -1,6 +1,6 @@
 # AGENTS.md — 在本仓库工作的 AI Agent 指南
 
-本文件告诉 AI Agent **如何参与开发 task-tree 仓库本身**，不规定 task-tree 如何被业务项目使用（那属于 `skills/task-tree/SKILL.md`，将在 M2 提供）。
+本文件告诉 AI Agent **如何参与开发 task-tree 仓库本身**，不规定 task-tree 如何被业务项目使用（那属于 [`skills/task-tree/SKILL.md`](skills/task-tree/SKILL.md)）。
 
 ## 先读什么
 
@@ -8,7 +8,7 @@
 
 1. [README.md](README.md)：项目定位与当前状态。
 2. [docs/requirements.md](docs/requirements.md)：概念、非目标、不变量、需求编号与暂定决议。
-3. [docs/architecture.md](docs/architecture.md)：分层、数据模型、并发协议与工具面草案。
+3. [docs/architecture.md](docs/architecture.md)：分层、数据模型、并发协议、已实装工具面与 SKILL 协议。
 4. [docs/development-plan.md](docs/development-plan.md)：当前里程碑、退出标准、测试策略与完成定义。
 5. [docs/development.md](docs/development.md)：已实装环境的安装、测试、CLI/Python 用法与 CI。
 6. [CONTRIBUTING.md](CONTRIBUTING.md)：贡献流程与边界。
@@ -17,9 +17,9 @@
 
 ## 当前阶段（2026-12-17）
 
-- 仓库处于 **M1 已实装、M2 待开发**：领域内核 `task_tree.core`、SQLite 迁移与完整性触发器、`task-tree init/version` CLI 可用；MCP Server 与独立 SKILL 尚未提供。
-- 不要编造或展示未实现的命令、安装步骤、测试结果或宿主支持结论。真实命令以 README 与[开发与测试说明](docs/development.md)为准；M2 的 `task-tree mcp`、`skills/task-tree/` 在落地前只能标为规划。
-- 下一步是 M2：在 `core` 之上实现薄 MCP stdio 适配与 17 个 P0 工具，编写独立 SKILL，并完成真实协议/多客户端验证。开始前确认需求文档第 8 节中尚待定的接口级决策，别把草案写成现状。
+- 仓库处于 **M1 已交付、M2 候选 `0.1.0rc1` 已实装**：领域内核 `task_tree.core`、SQLite 迁移与触发器、`task-tree init/version/mcp` CLI、17 个 P0 MCP 工具与独立 SKILL 已提供。
+- 不要编造或展示未实现的命令、安装步骤、测试结果或宿主支持结论。真实命令以 README 与[开发与测试说明](docs/development.md)为准；M2 的真实 Agent 宿主双会话验收尚未完成，宿主状态以[兼容性记录](docs/compat.md)为准，不得把协议测试通过写成宿主已验证。
+- 下一步重点是完成至少两家宿主的真实双会话验收、核对候选提交的远端 CI、修复暴露的问题并发布 `v0.1.0`；之后进入 M3 自举与 P1 能力。验收前不要声称 M2 已关闭。
 
 ## 不可破坏的核心约束
 
@@ -54,7 +54,7 @@
 
 ## 工程形态与验证
 
-- 已实装：Python ≥ 3.10；内核仅标准库 + `sqlite3`；打包 `pyproject.toml` + `uv`，`hatchling` 构建；入口 `src/task_tree/cli.py`。
-- 已实装目录：`src/task_tree/`、`tests/`。规划中目录：`skills/task-tree/`（M2）、`examples/`（后续）。
-- 测试与检查：`pytest -q`、`ruff check .`、`ruff format --check .`；开发/测试依赖在 `[project.optional-dependencies].dev`，用 `uv.lock` 锁定。CI 工作流在 `.github/workflows/ci.yml` 覆盖 Windows/Linux × Python 3.10/3.14，实际结果以远端运行记录为准。
-- 提交前至少运行 `.venv\Scripts\python.exe -m pytest -q` 与 `uv tool run ruff check .` / `ruff format --check .`；未实跑的宿主或平台不得宣称通过。
+- 已实装：Python ≥ 3.10；内核仅标准库 + `sqlite3`；MCP 适配依赖 `mcp>=2.3.0` 与 `pydantic>=2.10,<3`；打包 `pyproject.toml` + `uv`，`hatchling` 构建；入口 `src/task_tree/cli.py`、`src/task_tree/mcp_server.py`、`src/task_tree/core/`、`skills/task-tree/`、`tests/`。规划中目录：`examples/`、宿主插件/分发封装（后续）。
+- 测试与检查：`pytest -q`、`ruff check .`、`ruff format --check .`；开发/测试依赖在 `[project.optional-dependencies].dev`，运行与开发版本用 `uv.lock` 锁定。CI 工作流在 `.github/workflows/ci.yml` 覆盖 Windows/Linux × Python 3.10/3.14，实际结果以远端运行记录为准。
+- 本机受限 Windows 沙箱若禁止 loopback，异步 MCP/stdio 测试会卡在 asyncio 事件循环初始化；在 WSL/Linux 或正常 Windows 运行完整套件，不要宣称在该沙箱中已通过 MCP 测试。其余内核/CLI 测试可原生运行。
+- 提交前至少运行完整 `pytest -q` 与 `ruff check .` / `ruff format --check .`；未实跑的宿主或平台不得宣称通过。

@@ -125,7 +125,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | 全新 venv 安装 `task_tree-0.3.0-py3-none-any.whl` | **通过** | 隔离环境安装后 `task-tree --version` 返回 `0.3.0`；`scripts/smoke_installed.py --expected-version 0.3.0` 通过真实 MCP stdio 握手、20 工具校验、分支写入回读；另以独立缓存 `uvx --from <wheel>` 包装入口运行同一冒烟通过。是安装/协议冒烟，不是宿主验收。 |
 | Windows CPython 3.15.0（本机受限沙箱） | **123 项非 MCP 测试通过**；Ruff 通过 | 排除 `tests/test_mcp.py` 后运行；loopback 受限不是产品失败，不宣称 Windows 本机执行了 MCP 测试。 |
 | GitHub Actions：`ubuntu-latest` / `windows-latest` × Python 3.10 / 3.14 | 四组 job **全部通过** | 实现提交 `fc07846` 的 [CI run](https://github.com/ayukyo/task-tree/actions/runs/50076483322)，包含发布契约、MCP/stdio 与既有全部自动化。 |
-| Git 标签安装（`uv tool install` / `uvx`） | **语法先于 v0.2.0 验证；v0.3.0 标签结果见分发证据** | `uv tool install --from "git+...@v0.2.0" task-tree` 与 `uvx --from "...@v0.2.0" task-tree --version` 实测可用；`v0.3.0` 标签构建/发布流水线结果见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。 |
+| Git 标签安装（`uv tool install` / `uvx`） | **通过（`task-tree 0.3.0`）** | Windows 本机隔离缓存下，`uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree --version` 与 `uv tool install --force --from "git+...@v0.3.0" task-tree` 后执行安装入口均返回 `task-tree 0.3.0`；[标签 Release run 50078223314](https://github.com/ayukyo/task-tree/actions/runs/50078223314) 的构建/分发物冒烟 job 成功，PyPI job skipped。 |
 | PyPI 可信发布（OIDC） | **未执行 / 开关默认关闭** | 仓库变量 `PYPI_PUBLISH_ENABLED` 与 PyPI Trusted Publisher 未配置；没有凭证、密码或长期 token，不外推为已发布 PyPI。`uvx --from task-tree` 当前不可用。 |
 
 当前可用安装渠道为源码、annotated Git 标签的 `uv tool install`/`uvx --from git+...` 与本地构建 wheel；MCPB、MCP Registry、宿主插件与 PyPI 实际上传未交付。

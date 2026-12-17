@@ -24,6 +24,7 @@
 - 本地 Windows + CPython 3.15.0 受限沙箱：排除需要 loopback 的 `tests/test_mcp.py` 后 **123 passed**；Ruff 检查与格式检查通过。
 - 工作流经 `actionlint` 检查通过；本地模拟发布流程得到 `task_tree-0.3.0-py3-none-any.whl` 与 sdist，在全新 venv 与独立缓存/环境的 `uvx` 中分别通过带版本断言的 CLI + MCP stdio 冒烟。
 - 实现提交 `fc07846` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50076483322)（Ubuntu/Windows × Python 3.10/3.14）。
+- annotated tag `v0.3.0` 已推送并触发 [Release run 50078223314](https://github.com/ayukyo/task-tree/actions/runs/50078223314)：构建、分发物安装与 CLI/MCP stdio 冒烟 job 成功，PyPI 发布 job 按开关默认跳过；公开标签的 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree --version` 与隔离安装后的 `task-tree --version` 均返回 `task-tree 0.3.0`；文档提交 `7b79247` 的四组 CI 也全部通过。
 
 ### 已知限制
 

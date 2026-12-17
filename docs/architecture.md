@@ -2,12 +2,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.1；M1 数据模型、事件与错误码、M2 的 17 个 MCP 工具与 SKILL 文件已同步实装（`0.1.0rc1`） |
+| 文档状态 | 草案 v0.1；M1 数据模型、事件与错误码、M2 的 17 个 MCP 工具与 SKILL 文件已同步实装并随 `0.1.0` 发布 |
 | 更新日期 | 2026-12-17 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按当前版本落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。真实宿主验收仍在进行，状态见[兼容性记录](compat.md)。当前可运行的安装、测试与 Python 用法见[开发与测试说明](development.md)。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按当前版本落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.1.0` 的真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)。当前可运行的安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
@@ -334,7 +334,7 @@ SKILL 是独立发布的指令包，核心文件为 [`skills/task-tree/SKILL.md`
 9. **完成或释放**：成果记录并沉淀后，`leaf_finish(done)`；不再继续时 `leaf_finish(dropped)` 或 `leaf_release`。不得用完成状态掩盖未做的任务，也不得把分支标记为完成。
 10. **报告**：向用户简洁汇报叶子 ID、状态、产出、沉淀与任何未决阻塞；把树当作项目共享现实，而不是隐藏的内部推理草稿。
 
-SKILL 的规则与内核强制点要区分：例如“先读主干”是行为规范，内核无法也不应强制；独占认领与令牌校验由内核强制，SKILL 不能宣称仅凭提示词即可防并发冲突。当前自动化只验证 SKILL 文件契约（frontmatter、体量、链接、17 工具与错误码覆盖），真实宿主是否按 SKILL 正确行动属于尚未完成的 M2 验收。
+SKILL 的规则与内核强制点要区分：例如“先读主干”是行为规范，内核无法也不应强制；独占认领与令牌校验由内核强制，SKILL 不能宣称仅凭提示词即可防并发冲突。自动化持续验证 SKILL 文件契约（frontmatter、体量、链接、17 工具与错误码覆盖）。`v0.1.0` 的 M2 验收已在 Cursor CLI 与 Codex CLI 上记录真实多会话行为；覆盖范围与 Cursor 上受配额限制而未验证的原会话恢复子场景以[兼容性记录](compat.md)为准，不外推到其它宿主。
 
 ## 9. 仓库结构与模块边界
 
@@ -373,12 +373,13 @@ task-tree/
 
 | 宿主类别 | MCP 接入方式（通用） | SKILL 接入方式（通用） | 当前验证状态 |
 | --- | --- | --- | --- |
+| Cursor CLI `2026.11.22-e9042b2` | Windows 上由 `wsl.exe` 启动 WSL2 中的 `task_tree mcp`；项目 `.cursor/mcp.json`。 | 工作区 `.cursor/skills/task-tree/` 放完整目录。 | **已验证（有边界）**：独立交付、跨宿主并发、短租约到期被接手与旧凭证拒绝；原会话恢复尝试受周配额限制未完成。见 [compat.md](compat.md)。 |
+| Codex CLI `0.167.0-alpha.3.2` | Windows 上通过 `-c mcp_servers.task-tree.*` 启动 `wsl.exe` + WSL2 `task_tree mcp`。 | 工作区 `.agents/skills/task-tree/` 放完整目录。 | **已验证**：独立交付、跨宿主并发、接手过期租约、旧凭证拒绝，以及恢复原会话后停止盲写。见 [compat.md](compat.md)。 |
 | Claude Code | 将其配置为启动 `task-tree mcp` 的 stdio server。 | 放入其技能/项目指令发现位置，或让 Agent 直接读取 SKILL。 | 未验证；见 [compat.md](compat.md)。 |
-| Codex | 在 MCP server 配置中注册 `task-tree mcp`。 | 放入技能发现位置或项目指令。 | 未验证。 |
 | DSH | 通过配置式插件/bundle 接入 MCP stdio。 | 按 DSH 技能机制提供 SKILL。 | 未验证。 |
 | 其他宿主 | 只要支持 MCP stdio 即可接入；协议层已用官方客户端自动验证。 | 能读取 SKILL 指令文件，或由用户手动按流程操作。 | 未验证。 |
 
-具体配置片段、目录位置与是否需要重启等细节，必须由对应宿主版本实测后写入 README/指南；当前文档不虚构可用命令。MCP 与 SKILL 是两个独立发布物，宿主可只用其一，但完整体验需要两者。
+已验证的配置结构与证据位置见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)。其它宿主或平台的具体配置片段、目录位置与是否需要重启等细节，必须由对应版本实测后写入指南；当前文档不虚构已验证结论。MCP 与 SKILL 是两个独立发布物，宿主可只用其一，但完整体验需要两者。
 
 ### 10.3 分发路线
 

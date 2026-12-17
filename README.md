@@ -44,14 +44,14 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**M1 内核已交付；M2 的 MCP Server、17 个 P0 工具与独立 SKILL 已实装（候选版本 `0.1.0rc1`）。** 已提供 `task-tree init`、`task-tree version` 与 `task-tree mcp`。候选提交 `40cc74a` 的四组 Linux/Windows CI 与 WSL 完整测试已通过；真实宿主中的双会话验收仍待补齐，因此暂不把 M2 标为完成、也不宣称某家宿主已验证。
+**v0.1.0 已发布：[M1 内核与 M2 的 MCP Server、17 个 P0 工具、独立 SKILL 均已交付。](https://github.com/ayukyo/task-tree/releases/tag/v0.1.0)** 已提供 `task-tree init`、`task-tree version` 与 `task-tree mcp`。同日，在同一隔离工作区使用 **Cursor CLI 与 Codex CLI** 完成了真实多会话验收：两家都覆盖独立交付与并发冲突，Codex 完整覆盖租约接手、旧凭证拒绝及恢复原会话后的停止盲写；Cursor 的原会话恢复尝试受周配额限制，覆盖边界见[兼容性记录](docs/compat.md)。**Claude Code 与 DeepSeek Harness 尚未实测。**
 
 - [x] 需求文档、架构设计草案、开发计划
 - [x] 仓库基线：README、许可证、贡献指南、Agent 说明、忽略规则
 - [x] M1：领域内核与持久化闭环（多进程并发认领、租约/fencing、文档修订 CAS、产出/沉淀/升格）
 - [x] M2 实现：官方 Python MCP SDK stdio 适配、结构化的成功/错误信封、SKILL 与参考文档、本地自动化测试
-- [ ] M2 验收：多宿主双会话实测记录与发布 `v0.1.0`
-- [ ] M3：搜索、归档、导出与自举使用（v0.2）
+- [x] M2 验收：Cursor CLI 与 Codex CLI 真实多会话实测记录、发布 `v0.1.0`
+- [ ] M3（下一阶段）：搜索、归档、导出与自举使用（v0.2）
 - [ ] M4：分发与按需增强
 
 ## 快速开始
@@ -97,11 +97,11 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 
 Linux / macOS 将 `command` 换成本项目的 `.venv/bin/task-tree`。`--workspace` 省略时依次读取 `TASK_TREE_WORKSPACE`、当前目录；`--actor` 省略时依次读取 `TASK_TREE_ACTOR`，仍没有则生成进程内临时标签 `agent-*`，并在工具结果 `meta` 中标记 `temporary_actor: true`。每个会话如需被人类识别，建议配置不同的稳定 actor。
 
-接入前请确认正在使用的宿主版本能启动 stdio MCP；当前仓库的[兼容性记录](docs/compat.md)会如实列出已实测与未实测的宿主，不把配置示意当作验证结论。
+接入前请确认正在使用的宿主版本能启动 stdio MCP；当前仓库的[兼容性记录](docs/compat.md)会如实列出已实测与未实测的宿主，不把配置示意当作验证结论。`v0.1.0` 实际验收通过的 Windows 宿主路径是 **Cursor CLI / Codex CLI 从 Windows 启动 `wsl.exe`，由 WSL2 Python 运行 MCP Server**；具体配置、技能放置目录与覆盖边界见[开发与测试说明第 5 节](docs/development.md#5-在-agent-宿主中接入-mcp-与-skill)。
 
 ### 3. 安装 SKILL
 
-[skills/task-tree](skills/task-tree/SKILL.md) 是独立目录（`SKILL.md` + `references/`）。将它复制或链接到宿主的技能发现位置（项目级或用户级），或仅把 `SKILL.md` 作为项目指令交给 Agent 阅读；具体目录与启用方式随宿主版本而异。SKILL 只定义工作方式，所有持久化与并发规则仍由 MCP Server 强制。
+[skills/task-tree](skills/task-tree/SKILL.md) 是独立目录（`SKILL.md` + `references/`）。将它复制或链接到宿主的技能发现位置（项目级或用户级），或仅把 `SKILL.md` 作为项目指令交给 Agent 阅读；具体目录与启用方式随宿主版本而异。本轮实测中，完整目录放在 Cursor 的 `.cursor/skills/task-tree/` 与 Codex 的 `.agents/skills/task-tree/` 后均被真实会话读取；SKILL 只定义工作方式，所有持久化与并发规则仍由 MCP Server 强制。
 
 ### 4. 运行检查
 
@@ -114,6 +114,7 @@ uv tool run ruff format --check .
 ## 当前能力与限制
 
 - **17 个 P0 MCP 工具**：读取（`tree_overview`、`node_get`、`doc_get`）；结构（`branch_add`、`leaf_add`、`leaf_edit`、`leaf_promote`）；状态（`leaf_block`、`leaf_reopen`）；文档（`doc_create`、`doc_revise`）；认领（`leaf_claim`、`leaf_renew`、`leaf_release`、`leaf_finish`）；知识（`output_add`、`sediment_add`）。参数、结果信封和错误码见 [SKILL 工具参考](skills/task-tree/references/tools.md)。
+- **真实宿主覆盖**：`v0.1.0` 在 Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2` 上完成多会话验收；已验证路径为 Windows 宿主 + WSL2 MCP Server。覆盖细节、未验证宿主与原始记录摘要见[兼容性记录](docs/compat.md)和[验收证据](docs/evidence/v0.1.0-host-acceptance.md)。
 - **只做本地单机协作**：每个工作区一个 SQLite 数据库，同一机器上的多个 MCP 进程可共享；没有 HTTP 服务、账号体系或跨机同步。
 - **结构化错误**：领域错误以 `{"ok": false, "error": {"code": ...}, "meta": ...}` 返回，`isError` 为真；调用方按 `error.code` 分支，不解析文案。
 - **尚未实装**：全文搜索、分支归档/恢复、导出/导入、幂等键、叶子依赖、写范围提示、宿主插件/单文件分发。它们属于 M3/M4，不在当前版本中。
@@ -127,13 +128,14 @@ uv tool run ruff format --check .
 | [开发计划](docs/development-plan.md) | M0–M4 里程碑、退出标准、测试策略、风险、需求追踪与完成定义。 |
 | [开发与测试说明](docs/development.md) | 环境、测试、CLI/Python 用法、MCP 配置、构建冒烟与 CI 说明。 |
 | [兼容性记录](docs/compat.md) | 实际验证过的宿主、版本、场景与证据；未验证项明确标注。 |
+| [v0.1.0 验收证据](docs/evidence/v0.1.0-host-acceptance.md) | 真实宿主验收的环境、叶子/认领/产出 ID、场景边界与原始记录清单。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |
 
 ## 参与贡献
 
-最需要的反馈是真实多会话使用场景、宿主接入差异、并发与恢复反例，以及 M1/M2 边界内的缺陷报告。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)；在本仓库中工作的 AI Agent 请先阅读 [AGENTS.md](AGENTS.md)。
+最需要的反馈是真实多会话使用场景、宿主接入差异、并发与恢复反例，以及当前版本中的缺陷报告。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)；在本仓库中工作的 AI Agent 请先阅读 [AGENTS.md](AGENTS.md)。
 
 ## 许可证
 

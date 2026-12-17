@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：M1 领域内核已交付；M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL 已实装，包版本为 `0.1.0rc1`。真实宿主双会话验收与发布 `v0.1.0` 尚待完成。
+> 当前实现进度：M1 领域内核与 M2 的 MCP stdio 适配、17 个 P0 工具、独立 SKILL 均已交付，包版本为 `0.1.0`。真实宿主验收结果与未验证边界见[兼容性记录](compat.md)，原始记录摘要见[验收证据](evidence/v0.1.0-host-acceptance.md)。
 
 ## 1. 环境要求
 
@@ -12,7 +12,7 @@
 - 开发/测试依赖：`pytest`、`ruff`
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-截至本版本，本地直接验证过的组合包括：Windows + CPython 3.15.0 的内核、CLI 与并发测试；WSL Linux + CPython 3.10.12 的完整测试套件（含 MCP stdio 协议测试）。跨平台 CI 矩阵配置为 Windows/Linux × Python 3.10/3.14，远端结果以 GitHub Actions 与 [兼容性记录](compat.md) 为准。
+截至本版本，本地直接验证过的组合包括：Windows + CPython 3.15.0 的内核、CLI 与并发测试；WSL Linux + CPython 3.10.12 的完整测试套件（含 MCP stdio 协议测试）。跨平台 CI 矩阵配置为 Windows/Linux × Python 3.10/3.14，远端结果以 GitHub Actions 与 [兼容性记录](compat.md) 为准。真实 Cursor CLI / Codex CLI 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
 
 ## 2. 获取代码与安装开发环境
 
@@ -78,6 +78,8 @@ uv tool run ruff format --check .
 
 某些受限 Windows 沙箱禁止 loopback 连接。此时 CPython 的 `asyncio.run(asyncio.sleep(0))` 会卡在 Windows `_fallback_socketpair`，与 task-tree 代码无关；受影响的是 `tests/test_mcp.py` 中的异步/stdio 用例。遇到这种情况请在 WSL/Linux 或正常 Windows 环境运行完整测试，不要将环境卡死误判为内核失败。普通内核/CLI 测试不依赖 asyncio，可直接在 Windows 运行。
 
+`v0.1.0` 发布前，完整套件在同一 WSL2 环境重跑为 **87 passed**；远端四组 CI 结果见[兼容性记录](compat.md#3-自动化协议客户端与平台记录)。
+
 ### 测试覆盖概览
 
 当前测试共 87 个用例（`pytest` 收集口径）：
@@ -137,7 +139,9 @@ Linux / macOS 将 `command` 改为 `/path/to/task-tree/.venv/bin/task-tree`。�
 
 每个需要参与协作的会话使用同一工作区路径、各自独立的 actor，并由宿主启动独立 MCP 进程。它们共享同一 SQLite 数据库，不共享 `claim_id`/`fence`；接手者必须自行读树并重新认领。
 
-SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL.md` 与 `references/tools.md`、`references/recovery.md`。将整个目录复制或链接到宿主的技能发现位置，或让 Agent 直接读取它；不同宿主的目录、字段与启用步骤不同，实际验证状态统一记录在 [兼容性记录](compat.md)。
+已实测的 Windows 宿主 + WSL2 接入形态（Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2`）：宿主在 Windows 上启动 `wsl.exe`，由 WSL2 中的 Python 解释器执行 `-m task_tree mcp --workspace /mnt/d/... --actor ...`。Cursor 的项目级配置模板与完整注意事项见[兼容性记录](compat.md#已验证的启动结构)；Codex 本轮以命令行 `-c mcp_servers.task-tree.command/args` 传入等价结构，没有单独验证写入用户配置文件后的加载。不要把配置示例当作其它宿主或 Windows 原生进程已经验证的证据。
+
+SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL.md` 与 `references/tools.md`、`references/recovery.md`。将整个目录复制或链接到宿主的技能发现位置，或让 Agent 直接读取它；不同宿主的目录、字段与启用步骤不同。真实验收中完整目录分别放到工作区的 `.cursor/skills/task-tree/`（Cursor）与 `.agents/skills/task-tree/`（Codex）后被会话使用；实际验证状态与边界统一记录在 [兼容性记录](compat.md)。
 
 ## 6. 在 Python 中直接使用领域内核
 
@@ -203,4 +207,4 @@ uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 ## 9. 文档与实现状态
 
 - 需求与架构文档保留“草案”措辞的是产品/协议层面的设计；M1 字段、错误码与 M2 的 17 工具、信封格式、SKILL 文件均已同步到架构文档第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与 [工具参考](../skills/task-tree/references/tools.md) 为准。
-- 当前包版本 `0.1.0rc1`：M2 代码与本地自动化测试已完成，多宿主端到端实测与 `v0.1.0` 发布检查尚未完成。
+- 当前包版本 `0.1.0`：M2 已交付；Cursor CLI 与 Codex CLI 的真实多会话验收记录见[兼容性记录](compat.md)，Claude Code 与 DSH 未验证。下一阶段 M3 的范围以[开发计划](development-plan.md)为准，不把规划中的搜索、归档、导出或幂等键当作已可用功能。

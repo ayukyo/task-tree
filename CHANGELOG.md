@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [Unreleased]
+
+### 文档与维护
+
+- **共享主干摘要发布后保鲜**：真实项目树的主干摘要在 `v0.12.0` 发布后仍把 `v0.3.0`、20 个工具和活动认领增强写成现状。维护者已通过 `doc_revise` 以 CAS 基准修订 3 更新到修订 4，保留全部旧修订；只读 `doc` 与 `revisions` 核对最新/旧修订号、SHA-256、正文与历史顺序，读取前后数据库摘要不变。AGENTS、CONTRIBUTING、开发说明与开发计划补充发布收尾约定，并新增文档契约测试锁定四处入口；不改运行时、MCP 工具面（21 个）、schema v3、包版本或 PyPI 状态，不重装宿主。详见[v0.12.0 共享主干摘要维护记录](docs/evidence/v0.12.0-trunk-summary-refresh.md)。
+- 维护后本地回归为 WSL2 完整 **199 passed**、Windows 排除 `tests/test_mcp.py` 后 **189 passed**；`v0.12.0` 发布时的 198/188 记录保留在历史证据中。
+
 ## [0.12.0] - 2026-12-18
 
 ### 新增

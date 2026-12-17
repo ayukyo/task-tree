@@ -12,7 +12,7 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.12.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **188** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **198** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与 `uv lock --check` 通过。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与 `v0.6.0` 至 `v0.12.0` 的 Claude Code/Codex 用户级只读验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.12.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **189** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录、SKILL 契约、文档治理契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **199** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与 `uv lock --check` 通过。这里的 189/199 是发布后补充共享主干摘要治理契约的维护回归；`v0.12.0` 发布时的 188/198 保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与 `v0.6.0` 至 `v0.12.0` 的 Claude Code/Codex 用户级只读验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
@@ -94,7 +94,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-18 `v0.12.0` 发布准备，当前测试共 **198 个用例**（`pytest` 收集口径；WSL2 完整套件 198 passed，Windows 排除 `tests/test_mcp.py` 后 188 passed）。`tests/test_cli_revisions.py`（4 个用例）锁定 `revisions` 的修订号倒序分页、字段白名单（不含正文）、归档默认拒绝/显式包含、参数与缺库错误、只读人读输出与业务数据不变；`tests/test_skill.py` 的 `test_skill_documents_terminal_revision_listing` 锁定技能与参考中对该 CLI 的说明，先失败后通过。原有 `tests/test_cli_doc.py`（3 个用例）继续锁定 `doc` 读取，`test_skill_documents_terminal_doc_reader` 保留。`v0.10.0` 的节点上下文与更早的终端知识检索、树总览、终端工作队列测试仍保留：
+截至 2026-12-18 共享主干摘要维护后，当前测试共 **199 个用例**（`pytest` 收集口径；WSL2 完整套件 199 passed，Windows 排除 `tests/test_mcp.py` 后 189 passed）。`tests/test_cli_revisions.py`（4 个用例）锁定 `revisions` 的修订号倒序分页、字段白名单（不含正文）、归档默认拒绝/显式包含、参数与缺库错误、只读人读输出与业务数据不变；`tests/test_skill.py` 的 `test_skill_documents_terminal_revision_listing` 锁定技能与参考中对该 CLI 的说明，先失败后通过。原有 `tests/test_cli_doc.py`（3 个用例）继续锁定 `doc` 读取，`test_skill_documents_terminal_doc_reader` 保留。`v0.10.0` 的节点上下文与更早的终端知识检索、树总览、终端工作队列测试仍保留：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -114,7 +114,7 @@ uv tool run ruff format --check .
 | `tests/test_cli_doc.py` | CLI `doc` 终端只读文档正文：最新与指定历史修订、完整正文/元数据/SHA-256/可选备注、归档默认拒绝与 `--include-archived` 显式包含、未知文档/非法 ID/修订号错误信封、环境变量路径、缺库不初始化与只读不改业务数据 |
 | `tests/test_mcp.py` | 21 个工具的注册与 schema（含搜索、归档/恢复、叶子工作队列）、逐工具的只读/幂等/破坏性注解映射与关键说明、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
 | `tests/test_leaf_list.py` | `leaf_list` 的有效状态/认领读取时派生、actor 精确过滤、分支自身与后代范围、AND 过滤、稳定创建顺序与分页、归档默认隐藏与显式包含、错误码与凭据不泄漏 |
-| `tests/test_docs_contract.py` | `AGENTS.md`、README、docs 入口的当前稳定版与本包版本一致；登记的 MCP 工具数与 `_register_tools` 实际注册的 `@server.tool(name=...)` 数量一致且无重复；不导入 MCP SDK，不锁历史发布测试计数或细节。 |
+| `tests/test_docs_contract.py` | `AGENTS.md`、README、docs 入口的当前稳定版与本包版本一致；登记的 MCP 工具数与 `_register_tools` 实际注册的 `@server.tool(name=...)` 数量一致且无重复；发布收尾的共享主干摘要保鲜约定存在于 AGENTS、CONTRIBUTING、开发说明与开发计划，AGENTS 明示 `doc_revise`、`base_revision`、保留旧修订与不回改发布标签；不导入 MCP SDK，不锁历史发布测试计数或细节。 |
 | `tests/test_m3_features.py` | 搜索的中文/Unicode 命中、类型、有界片段、归档过滤与分页；归档隐藏/恢复边界、有效认领拒绝与事务回滚；休眠阈值与全子树活动汇总；来源更新提示；幂等重放/冲突/并发重试/失败不占键/凭据失效后的重放/记录不可改删；v2→v3 向前迁移与 v3 新高版本拒绝 |
 | `tests/test_snapshot.py` | JSON 导出摘要与重复导出一致性、全套数据与历史恢复（含活动认领凭证、fence 延续、升格来源、归档状态、旧修订/事件/幂等记录）、恢复后归档边界（归档叶子认领返回 `NOT_CLAIMABLE`、归档父分支下新增叶子返回 `ARCHIVED`）、篡改与非法快照拒绝且不污染目标、非覆盖已有工作区与 CLI 文件写出原子性 |
 | `tests/test_release_contract.py` | 发布/CI 工作流静态契约：第三方 `uses` 固定完整 commit SHA；CI 保留 Ubuntu/Windows × Python 3.10/3.14 与既定测试、Ruff 步骤；发布工作流保留标签/手动触发、只读默认权限、构建与干净环境/`uvx` 冒烟步骤、构建产物上传、受仓库变量保护的 OIDC 发布 job、最小权限且无密码/长期令牌 |
@@ -208,6 +208,7 @@ SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL
 3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.12.0" task-tree`；若网络不允许直连而本地已有同版本发布产物，可从标签干净导出后构建或使用已核对的产物，但必须核对版本、来源与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
 4. 用宿主自己的 CLI 添加**用户级** stdio MCP。Windows 宿主可指向 `wsl.exe` 与 WSL2 中持久安装的可执行文件；不要传 `--workspace`，让各项目会话读取宿主当前工作目录所属的 `.task-tree/tree.db`，并用不同 actor 区分宿主。
 5. 分别从真实项目目录启动 Claude Code 与 Codex，调用只读 `tree_overview`（`{}`）、`leaf_list`（如 `{"status":"in_progress","limit":5}`）、`search`（如 `{"query":"发布","limit":3}`）或 `show`（如 `{"node_id":"trunk"}`），核对返回的版本、项目、节点数量与叶子/检索/节点上下文摘要。该核对只证明安装、连接和读取；写路径、并发及跨会话能力仍按兼容性记录单独验收。
+6. 发布收尾还要核对真实任务树的共享主干摘要：先用 `task-tree doc <document_id> [path]` 与 `task-tree revisions <document_id> [path]` 查最新正文、历史与版本事实；若摘要仍把旧稳定版当现状，不要直接改库或覆盖旧修订。获授权维护者以刚读到的 `base_revision` 调用 `TaskTree.doc_revise` 写入新修订，遇到并发冲突应重新读取后合并事实再试；随后用只读 `doc` 分别读取最新与旧修订、用 `revisions` 核对顺序与元数据，并在当轮证据记录旧/新修订号、SHA-256 与真实读取结果。`doc`/`revisions` 自身不写库；`doc_revise` 是有意写入，不能用“读取前后 DB 哈希不变”描述它。这里只保鲜任务树资料，不升版本、不重装宿主或改写已发布标签。
 
 2026-12-18 的 `v0.8.0` / `v0.9.0` 全局安装经验：每个版本都从 annotated tag 干净导出并构建 wheel；`v0.8.0` 在 WSL2 安装并同步到 Claude Code/Codex 后，两宿主真实只读 `tree_overview` 成功；`v0.9.0` 更新到相同两个用户级入口并验证 `search` 返回 `meta.version=0.9.0` 与实际命中。一次安装只证明该标签的落位、发现、连接与当轮只读读取，不证明自动触发、写路径或并发；每个版本的产物摘要、技能哈希、调用记录与边界见[v0.8.0 发布验证记录](evidence/v0.8.0-release-verification.md)和[v0.9.0 发布验证记录](evidence/v0.9.0-release-verification.md)。更早的 `v0.5.0` 安装记录仍见[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)。
 

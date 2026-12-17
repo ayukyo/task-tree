@@ -30,7 +30,8 @@
 24. [v0.10.0 发布验证记录](evidence/v0.10.0-release-verification.md) —— 终端只读 `show` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 技能同步与只读节点上下文验证。
 25. [v0.11.0 发布验证记录](evidence/v0.11.0-release-verification.md) —— 终端只读 `doc` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 技能同步与只读文档正文验证。
 26. [v0.12.0 发布验证记录](evidence/v0.12.0-release-verification.md) —— 终端只读 `revisions` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 技能同步与只读验证。
-26. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+27. [v0.12.0 共享主干摘要维护记录](evidence/v0.12.0-trunk-summary-refresh.md) —— 发布后维护视角：发现真实任务树主干摘要停留在 `v0.3.0`，通过显式 CAS 保留历史地更新，并用只读正文/历史/旧修订回查及文档契约测试固化约定；不改运行时或版本。
+28. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -64,6 +65,7 @@
 | [v0.11.0-release-verification.md](evidence/v0.11.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-18 `v0.11.0` 终端只读文档正文 `doc` 的测试先行、本地回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与真实只读验证；不扩大宿主支持范围。 |
 | [SKILL.md](../skills/task-tree/SKILL.md) | 生效，随工具面同步 | 面向 Agent 的任务树使用协议；`references/` 提供工具速查与恢复。 |
 | [v0.12.0-release-verification.md](evidence/v0.12.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-18 `v0.12.0` 终端只读修订目录 `revisions` 的测试先行、本地回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与真实只读验证；不扩大宿主支持范围。 |
+| [v0.12.0-trunk-summary-refresh.md](evidence/v0.12.0-trunk-summary-refresh.md) | 已完成的发布后知识维护与契约记录 | 2026-12-18 真实任务树主干摘要从 `v0.3.0` 旧基线更新为 `v0.12.0`；记录 CAS 修订 3→4、旧修订保留、只读回查、文档契约红绿与“不改运行时/无需重装”边界。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0`、`0.4.1`、`0.5.0`、`0.6.0`、`0.7.0`、`0.7.1`、`0.8.0`、`0.9.0`、`0.9.1`、`0.10.0`、`0.11.0`、`0.12.0` 发布记录、开发过程与已知限制。 |
 
 ## 维护约定

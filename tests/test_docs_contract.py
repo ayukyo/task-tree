@@ -103,3 +103,18 @@ def test_agents_and_entry_docs_report_registered_mcp_tool_count() -> None:
         assert int(match.group(1)) == len(tool_names), (
             f"{path} 记录 {match.group(1)} 个 MCP 工具，实际注册 {len(tool_names)} 个"
         )
+
+
+def test_release_close_checks_and_refreshes_shared_trunk_summary() -> None:
+    governing_docs = {
+        "AGENTS.md": _read("AGENTS.md"),
+        "CONTRIBUTING.md": _read("CONTRIBUTING.md"),
+        "docs/development.md": _read("docs/development.md"),
+        "docs/development-plan.md": _read("docs/development-plan.md"),
+    }
+    for path, text in governing_docs.items():
+        assert "共享主干摘要" in text, f"{path} 未记录稳定发布后的共享主干摘要维护"
+
+    agents = governing_docs["AGENTS.md"]
+    assert "doc_revise" in agents and "base_revision" in agents
+    assert "保留旧修订" in agents and "不回改已发布标签" in agents

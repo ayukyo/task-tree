@@ -26,6 +26,8 @@
 
 **`v0.4.1` 已发布（2026-12-18，自迭代契约校准）：** 用真实 MCP 客户端检查工具面时发现，`branch_archive`/`branch_restore` 对已归档/已恢复目标重复调用不产生新写入，却仍带保守的 `idempotentHint=false`；`leaf_promote` 单向不可降级并清空叶子专属字段，却仍声明非破坏。本版只修正这些注解与说明：前者设 `idempotentHint=true`，后者设 `destructiveHint=true`，其余写工具不变；工具数 20、schema v3、领域行为与已有字段不变。实现提交 `0df4f5d`、说明与 SKILL 提交 `046974a`；回归为 WSL 完整套件 133 passed、Windows 非 MCP 124 passed，Ruff、格式与锁文件检查通过，本地 wheel 在全新 WSL2 venv 中经真实 CLI + MCP stdio 冒烟。构建摘要、契约覆盖与发布边界见[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)。
 
+**`v0.4.1` 远端与全局宿主验证（2026-12-18）：** 公开后实测：`046974a`（说明/SKILL 提交，含 `0df4f5d` 代码）[CI run 50100471547](https://github.com/ayukyo/task-tree/actions/runs/50100471547) 与发布提交 `1a48369` 的[CI run 50101778061](https://github.com/ayukyo/task-tree/actions/runs/50101778061) 四组均通过；按 `head_sha=0df4f5d` 无独立 run。annotated tag `v0.4.1` 的[Release run 50101817454](https://github.com/ayukyo/task-tree/actions/runs/50101817454) 构建/安装冒烟成功，PyPI job skipped（仍未上传）。维护者随后从该 tag 干净导出并构建 wheel，在 WSL2 用 `uv tool install --force` 安装 29 个包并确认 `task-tree 0.4.1`；完整 SKILL 从同一标签替换 `~/.claude/skills/task-tree` 与 `~/.agents/skills/task-tree`，保留用户级 MCP 注册。Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 最终各一次真实只读 `tree_overview` 返回同一项目与 7 个可见节点、`meta.version=0.4.1`；Codex 首次传入不支持的 `project_root` 失败，未计通过，新会话用 `{}` 重试成功。这只是安装落位与只读读取，不是自动触发、写路径或并发验收；标签构建摘要、技能哈希、会话与边界见[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)。
+
 计划原则：
 
 - **先打通可靠内核，再接宿主。** 并发与持久化语义不放进 MCP handler 或提示词里碰运气。
@@ -42,7 +44,7 @@
 | M1 | 内部基线 | 领域内核与持久化闭环 | 无 MCP 情况下，核心 P0 语义与并发保证通过测试 | 已交付验证（CI 成功） |
 | M2 | v0.1.0 | MCP Server、SKILL 与多宿主接入 | Agent 可经 MCP + SKILL 完成真实双会话协作闭环 | 已交付并发布；Cursor 与 Codex 实测，覆盖边界见兼容性记录 |
 | M3 | v0.2.0 | 长期使用与知识沉淀增强 | 搜索/归档/休眠/幂等与导出等 P1 能力就绪；task-tree 自举验证 | 已交付并发布：20 工具、schema v3、快照导出/导入、128 项本地自动化、四组 CI、Codex 双会话自举复测；Cursor M3 复测受配额阻断未验证；`v0.3.0` 发布后 Claude Code 与 DSH 各完成一次 M3 单会话补测 |
-| M4 | v0.3.0+ | 分发、生态与按需增强 | 便捷安装分发；远程/依赖/写范围等由反馈决定 | 第一切片（可信分发与安装验证）已作为 `v0.3.0` 交付；`v0.4.0` 已发布总览活动认领人增量；`v0.4.1` 已发布工具安全注解契约校准；PyPI 实际上传、叶子依赖、写范围、宿主插件/注册表等其余候选未开始，待反馈逐项评审 |
+| M4 | v0.3.0+ | 分发、生态与按需增强 | 便捷安装分发；远程/依赖/写范围等由反馈决定 | 第一切片（可信分发与安装验证）已作为 `v0.3.0` 交付；`v0.4.0` 已发布总览活动认领人增量；`v0.4.1` 已发布工具安全注解契约校准并完成远端 CI、标签发布与维护者本机全局只读验证，二者见本页 §1 的发布与全局验证记录；PyPI 实际上传、叶子依赖、写范围、宿主插件/注册表等其余候选未开始，待反馈逐项评审 |
 
 ## 3. 里程碑详情
 

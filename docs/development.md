@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：`v0.1.0` 交付了 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL；`v0.2.0` 交付了 M3 的搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，MCP 共 20 个工具、schema v3；`v0.3.0` 交付 M4 的分发基线：固定版本 SHA 的发布工作流、标签驱动的 sdist/wheel 构建、干净 venv 与 `uvx` 的 CLI/MCP stdio 冒烟，以及默认受开关保护的 PyPI Trusted Publishing 配置（尚未配置启用，未上传 PyPI）；`v0.4.0` 在 `tree_overview` 的节点条目新增只读 `active_claim`，让协调者直接看见有效叶子认领的执行者与过期时间，且不暴露认领凭据。**`v0.4.1`** 校准工具安全注解：`branch_archive`/`branch_restore` 声明幂等，`leaf_promote` 声明破坏性并明确单向与字段清理，其余写工具保持保守默认；工具面仍为 20 个、schema 仍为 v3，不改领域行为或已有字段。`v0.3.0` 发布后另补录了 Claude Code 与 DSH 各一次 M3 单会话真实验收，见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)；宿主验收历史与仍未验证的边界见[兼容性记录](compat.md)。
+> 当前实现进度：`v0.1.0` 交付了 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL；`v0.2.0` 交付了 M3 的搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，MCP 共 20 个工具、schema v3；`v0.3.0` 交付 M4 的分发基线：固定版本 SHA 的发布工作流、标签驱动的 sdist/wheel 构建、干净 venv 与 `uvx` 的 CLI/MCP stdio 冒烟，以及默认受开关保护的 PyPI Trusted Publishing 配置（尚未配置启用，未上传 PyPI）；`v0.4.0` 在 `tree_overview` 的节点条目新增只读 `active_claim`，让协调者直接看见有效叶子认领的执行者与过期时间，且不暴露认领凭据。**`v0.4.1`** 校准工具安全注解：`branch_archive`/`branch_restore` 声明幂等，`leaf_promote` 声明破坏性并明确单向与字段清理，其余写工具保持保守默认；工具面仍为 20 个、schema 仍为 v3，不改领域行为或已有字段。`v0.4.1` 的远端 CI（`046974a`、`1a48369` 各四组通过）、标签发布流水线（构建/冒烟成功、PyPI skipped）及维护者本机从该 tag 安装并完成 Claude Code `2.1.330` / Codex CLI `0.178.0-alpha.5` 只读调用见[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)与[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)。`v0.3.0` 发布后另补录了 Claude Code 与 DSH 各一次 M3 单会话真实验收，见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)；宿主验收历史与仍未验证的边界见[兼容性记录](compat.md)。
 
 ## 1. 环境要求
 
@@ -177,7 +177,9 @@ SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL
 4. 用宿主自己的 CLI 添加**用户级** stdio MCP。Windows 宿主可指向 `wsl.exe` 与 WSL2 中持久安装的可执行文件；不要传 `--workspace`，让各项目会话读取宿主当前工作目录所属的 `.task-tree/tree.db`，并用不同 actor 区分宿主。
 5. 分别从真实项目目录启动 Claude Code 与 Codex，调用至少一个只读工具（如 `tree_overview`），核对返回的项目与节点数量。该核对只证明安装、连接和读取；写路径、并发及跨会话能力仍按兼容性记录单独验收。
 
-2026-12-18 已把本机全局宿主从 `v0.3.0` 同步到稳定 `task-tree 0.4.0`：从 annotated tag 干净导出并构建 wheel，`uv tool install --force` 安装到 WSL2，Claude Code 与 Codex 两处全局技能目录同步为标签中的三个文件，既有用户级 MCP 注册保持指向该 WSL2 入口。实测 Claude Code `2.1.346` 与 Codex CLI `0.177.4` 各一次只读 `tree_overview` 均返回同一真实项目、5 个可见节点与 `meta.version=0.4.0`。产物/技能摘要、调用、边界与“每个稳定里程碑再同步”的约定见[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)；这次没有测试全局技能自动触发、写路径或并发。`v0.3.0` 的历史安装记录仍见[v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md)。
+2026-12-18 已把本机全局宿主从 `v0.3.0` 同步到稳定 `task-tree 0.4.1`：从 annotated tag 干净导出后重新构建 wheel（摘要不同于发布前工作树产物），`uv tool install --force` 安装 29 个包并确认 `/home/orbbec/.local/bin/task-tree --version` 为 `task-tree 0.4.1`；Claude Code 与 Codex 两处全局技能目录替换为该标签归档的三个文件，既有用户级 MCP 注册保持指向 WSL2 入口。Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 最终各一次真实只读 `tree_overview` 均返回同一项目 `eb7b6e23-807e-49e0-a961-a2f8f44e7ac8`、7 个可见节点与 `meta.version=0.4.1`；Codex 首次因传入不支持的 `project_root` 失败，未计通过，新会话以 `{}` 重试成功。产物/技能摘要、日志、失败与边界见[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)。这次只验证标签安装、连接与只读读取，没有测试全局技能自动触发、写路径或并发；`v0.4.0` 的历史安装记录仍见[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)。
+
+2026-12-18 此前已把本机全局宿主从 `v0.3.0` 同步到稳定 `task-tree 0.4.0`：从 annotated tag 干净导出并构建 wheel，`uv tool install --force` 安装到 WSL2，Claude Code 与 Codex 两处全局技能目录同步为标签中的三个文件，既有用户级 MCP 注册保持指向该 WSL2 入口。实测 Claude Code `2.1.346` 与 Codex CLI `0.177.4` 各一次只读 `tree_overview` 均返回同一真实项目、5 个可见节点与 `meta.version=0.4.0`。产物/技能摘要、调用、边界与“每个稳定里程碑再同步”的约定见[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)；这次没有测试全局技能自动触发、写路径或并发。`v0.3.0` 的历史安装记录仍见[v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md)。
 
 ## 6. 在 Python 中直接使用领域内核
 

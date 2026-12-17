@@ -16,6 +16,8 @@
 - `tests/test_mcp.py` 逐工具校验只读、幂等、破坏性与 open-world 注解映射，检查 `leaf_promote`/`branch_restore` 的关键说明，并在 MCP 场景中实际重复归档/恢复以确认第二次调用不改变结果；既有 M3 测试继续验证重复调用不产生新事件。
 - `0.4.1` 版本回归：WSL2 Ubuntu + CPython 3.10.12 完整套件 **133 passed**（含真实 stdio MCP）；Windows + CPython 3.15.0 排除 `tests/test_mcp.py` 后 **124 passed**；`uv lock --check`、Ruff 检查与格式检查通过。本地构建的 `task_tree-0.4.1-py3-none-any.whl` 在全新 WSL2 虚拟环境安装后，通过带版本断言的 CLI + MCP stdio 冒烟。本地 wheel/sdist 摘要与冒烟细节见[v0.4.1 发布验证记录](docs/evidence/v0.4.1-release-verification.md)。
 - 技能正文在加入升格警告后首次触发既有的 12000 字节上限（实测 12015 字节），压缩为 11940 字节后重跑全部通过；没有放宽测试上限。
+- **远端与标签发布验证**：`046974a`（说明/SKILL 提交，包含 `0df4f5d` 的实现代码）的[四组 CI run 50100471547](https://github.com/ayukyo/task-tree/actions/runs/50100471547) 与发布提交 `1a48369` 的[四组 CI run 50101778061](https://github.com/ayukyo/task-tree/actions/runs/50101778061) 全部成功；`0df4f5d` 没有独立 run，不单独宣称。annotated tag `v0.4.1` 的[Release run 50101817454](https://github.com/ayukyo/task-tree/actions/runs/50101817454) 完成测试、wheel/sdist 构建、全新 venv 与临时 `uvx` 的 CLI/MCP 冒烟；PyPI job 按开关 skipped，仍未上传。详见[v0.4.1 发布验证记录](docs/evidence/v0.4.1-release-verification.md)。
+- **本机全局宿主同步（有边界）**：从标签 `v0.4.1` 干净导出构建后，在 WSL2 用 `uv tool install --force` 持久安装 `0.4.1`（29 个依赖包），把该标签完整三个 SKILL 文件同步到 Claude Code 与 Codex 用户级目录，保留既有用户级 MCP 注册，并备份旧配置。真实 Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 最终各一次只读 `tree_overview` 返回同一真实项目、7 个可见节点与 `meta.version=0.4.1`；Codex 首次传入不支持的 `project_root` 失败，未计通过，新会话用 `{}` 重试成功。此证据仅覆盖安装、连接与只读读取，不涵盖全局技能自动触发、写路径、并发或恢复；详见[v0.4.1 全局宿主安装验证](docs/evidence/v0.4.1-global-host-install.md)。
 
 ### 文档
 

@@ -44,7 +44,9 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.4.1 已发布（2026-12-18）：MCP 工具的幂等与破坏性提示更准确。** `branch_archive` 与 `branch_restore` 对已归档/已恢复的目标重复调用不会产生新写入，因此声明 `idempotentHint=true`；`leaf_promote` 单向、不可降级，并且会清空完成标准与来源关联等叶子专属字段，因此声明 `destructiveHint=true`；其余写工具保持 `destructiveHint=false`、`idempotentHint=false` 的保守默认。工具总数仍为 20、schema 仍为 v3，领域行为、参数、已有字段与返回信封不变。**注解只是给宿主的提示，不是授权或权限边界。** 本地回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff、格式与锁文件检查通过，wheel 在全新 WSL2 虚拟环境通过真实 CLI + MCP stdio 冒烟；产物摘要、修复记录与发布证据见[v0.4.1 发布验证记录](docs/evidence/v0.4.1-release-verification.md)。
+**v0.4.1 已发布（2026-12-18）：MCP 工具的幂等与破坏性提示更准确。** `branch_archive` 与 `branch_restore` 对已归档/已恢复的目标重复调用不会产生新写入，因此声明 `idempotentHint=true`；`leaf_promote` 单向、不可降级，并且会清空完成标准与来源关联等叶子专属字段，因此声明 `destructiveHint=true`；其余写工具保持 `destructiveHint=false`、`idempotentHint=false` 的保守默认。工具总数仍为 20、schema 仍为 v3，领域行为、参数、已有字段与返回信封不变。**注解只是给宿主的提示，不是授权或权限边界。** 本地回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff、格式与锁文件检查通过，wheel 在全新 WSL2 虚拟环境通过真实 CLI + MCP stdio 冒烟；产物摘要、修复记录与发布证据见[v0.4.1 发布验证记录](docs/evidence/v0.4.1-release-verification.md)。提交 `046974a` 与发布提交 `1a48369` 的各四组远端 CI 均通过；annotated tag `v0.4.1` 的[标签发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50101817454)构建/安装冒烟成功，PyPI job 按开关跳过。
+
+**维护者本机全局宿主安装（`v0.4.1`）：** 已从 annotated tag `v0.4.1` 干净导出并构建 wheel，在 WSL2 用 `uv tool install --force` 安装 `task-tree 0.4.1`；该标签导出的完整 SKILL 已同步到用户级 `~/.claude/skills/task-tree` 与 `~/.agents/skills/task-tree`，既有用户级 `task-tree` stdio MCP 注册保留并指向该 WSL2 入口。真实 Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 最终各一次只读 `tree_overview` 返回同一真实项目、7 个可见节点与 `meta.version=0.4.1`。Codex 首次调用因模型传入不支持的 `project_root` 失败，未计通过；新会话以 `{}` 重试成功。**这是标签安装与只读读取验证，不是全局技能自动触发、写路径或多会话验收。** 产物/技能摘要、失败与成功调用、会话和边界见[v0.4.1 全局宿主安装验证](docs/evidence/v0.4.1-global-host-install.md)。
 
 **v0.4.0（历史版本）：** `tree_overview` 的每个节点条目新增只读 `active_claim`：当前有效的叶子认领显示执行者与过期时间，其他节点为 `null`，不暴露认领凭据；续租后更新，过期、释放或完成后清除。协调者不再需要逐叶调用 `node_get` 才能看清占用情况。本版保持 20 个 MCP 工具、schema v3、既有字段和任务语义不变；本地回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff 与锁文件检查通过，本地 wheel 在全新虚拟环境通过真实 CLI + MCP stdio 冒烟。`v0.4.0` 以 annotated tag 发布，[四组远端 CI](https://github.com/ayukyo/task-tree/actions/runs/50096143806) 与[标签发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50096167455)均已成功（构建/安装冒烟通过，PyPI job 按开关跳过）；证据见[v0.4.0 发布验证记录](docs/evidence/v0.4.0-release-verification.md)。
 
@@ -179,6 +181,10 @@ uv tool run ruff format --check .
 | [v0.3.0 分发与安装验证记录](docs/evidence/v0.3.0-distribution-verification.md) | 发布工作流、干净 venv 与 `uvx` 的 CLI/MCP 冒烟、自动化与远端 CI 证据。 |
 | [v0.3.0 M3 真实宿主补测证据](docs/evidence/v0.3.0-m3-host-retest.md) | Claude Code 与 DSH 各一次 M3 单会话实测：环境、数据库回查、快照往返、边界与原始日志哈希。 |
 | [v0.3.0 全局宿主安装验证](docs/evidence/v0.3.0-global-host-install.md) | 稳定标签安装到维护者本机 Claude Code 与 Codex 的全局 SKILL/MCP：产物摘要、只读实测与边界。 |
+| [v0.4.0 发布验证记录](docs/evidence/v0.4.0-release-verification.md) | `tree_overview.active_claim` 增量的自动化、构建摘要、远端 CI、标签发布结果与边界。 |
+| [v0.4.0 全局宿主安装验证](docs/evidence/v0.4.0-global-host-install.md) | 稳定 `v0.4.0` 同步到本机 WSL2 与两套宿主的产物/技能摘要、只读实测与边界。 |
+| [v0.4.1 发布验证记录](docs/evidence/v0.4.1-release-verification.md) | 工具安全注解契约校准的本地回归、工作树构建摘要、远端 CI 与标签发布结果。 |
+| [v0.4.1 全局宿主安装验证](docs/evidence/v0.4.1-global-host-install.md) | 从稳定标签构建安装 `0.4.1`、同步两处全局 SKILL、真实只读调用（含 Codex 首次失败）与边界。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |

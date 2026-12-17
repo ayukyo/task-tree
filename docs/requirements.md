@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.5（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.5（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -242,6 +242,7 @@ task-tree 用一个**持续生长的项目知识—任务树**来承载这些内
 | OD-08 | M3 增强技能的实装顺序 | 先交付可独立验证的搜索、归档/恢复、休眠/来源提示与追加写入幂等（schema v3、20 工具）；随后交付 CLI/Python 快照导出与导入，再完成真实自举复测与发布。 | 已按两个切片完成并随 `v0.2.0` 交付。 |
 | OD-09 | 导出/导入的格式与边界 | JSON 快照 v1 整库、可校验、含历史与活动凭证，可导入到全新工作区；Markdown 只读不可导入；导出/导入仅 CLI/Python，不进入 MCP 工具面，不做覆盖、合并、实时热备份或远端同步。 | 已实装并通过自动化与 Codex 会话复测，随 `v0.2.0` 交付。 |
 | OD-10 | M4 分发基线的发布通道与安全边界 | 第三方 Actions 固定完整 commit SHA；版本标签触发测试、构建、干净 venv 与 `uvx` 的 CLI/MCP 冒烟；PyPI 上传采用 OIDC Trusted Publishing，仅在 tag 且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时执行，默认不配置、不上传；不新增密码或长期令牌。 | `v0.3.0` 已实装并验证构建/冒烟；PyPI 开关保持关闭，真实上传与 `uvx --from task-tree` 待另行配置验证。 |
+| OD-11 | MCP 工具安全注解的声明边界 | 只按已有真实行为声明：`branch_archive`/`branch_restore` 对已归档/已恢复目标重复调用无新写入，声明 `idempotentHint=true`；`leaf_promote` 单向且会清空叶子专属字段，声明 `destructiveHint=true`。其余写工具保持保守默认，不把注解当访问授权或权限边界。 | `v0.4.1` 已实装并由工具清单、重复归档/恢复与升格专项自动化覆盖。 |
 
 **M3 复盘后的其余开放决议：** OD-03 维持运行时数据库与含凭证快照默认不入 Git，公开仓库只提交证据摘要；OD-04 叶子依赖仍推迟到 M4，只在出现真实多叶互阻反馈时引入内核依赖模型；OD-05 分支写范围声明仍为 M4 提示能力候选，当前不是权限系统；OD-06 保持离线快照与本地 SQLite，不新增远端服务或实时合并；OD-07 actor 继续是协作标签，fencing 不是身份认证。两次 Codex 自举未提供需要在本版扩张这些能力的证据。
 
@@ -280,3 +281,9 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 `v0.4.0` 根据用 task-tree 治理自身仓库时的真实需要，在 `tree_overview` 的每个节点条目新增只读 `active_claim`：当前仍有效且未释放的叶子认领返回 `{actor, expires_at}`，其他节点为 `null`；与 `node_get` 一致，不暴露 `claim_id`/fence。认领后总览显示执行者，续租后过期时间更新，过期、释放或完成后清除。它让协调者不必逐叶调用 `node_get` 就能看见谁正在执行；不改 MCP 工具数（20）、schema（v3）、已有字段或任务语义。
 
 功能实现提交 `66e126d` 的四组远端 CI 已通过；`0.4.0` 版本回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**、Ruff 与锁文件检查通过，本地 wheel 在全新 WSL2 虚拟环境通过 CLI + MCP stdio 冒烟。发布提交 `c0e5b3e` 的四组远端 CI 与 annotated tag `v0.4.0` 的发布流水线构建/安装冒烟均成功，PyPI job 按开关跳过；维护者本机 WSL2 与 Claude Code/Codex 用户级全局技能/MCP 已同步到 `0.4.0`，两套宿主各一次只读 `tree_overview` 返回 `meta.version=0.4.0` 与同一项目 5 个可见节点。详见 [v0.4.0 发布验证记录](evidence/v0.4.0-release-verification.md)与 [v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)。本版没有增加叶子依赖、写范围提示或新的宿主支持结论；Cursor 的 M3 能力、Claude Code/DSH 的多会话边界及 PyPI 未上传状态均保持不变。
+
+### 9.3 v0.4.1 实装与验收状态（2026-12-18）
+
+`v0.4.1` 不新增需求或工具，只让 MCP 工具安全注解更准确地描述现有行为。`branch_archive` 对已归档分支、`branch_restore` 对已恢复分支重复调用时不产生新写入，声明 `idempotentHint=true`；`leaf_promote` 没有降级工具，会清空完成标准、阻塞原因、来源等叶子专属字段并保留节点 ID、历史、文档与产出，声明 `destructiveHint=true`。其余写工具延续 `destructiveHint=false`、`idempotentHint=false` 的保守默认。注解只作为宿主提示，不是访问授权、权限边界或数据丢失兜底（见[工具安全注解说明](architecture.md)）。
+
+`0.4.1` 版本回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff、格式与锁文件检查通过，wheel 在全新 WSL2 虚拟环境通过真实 CLI + MCP stdio 冒烟；工具注解的精确集合、`leaf_promote` 字段变化与重复归档/恢复行为均由自动化覆盖。详见[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)。本版不增加叶子依赖、写范围提示或新的宿主支持结论；Cursor 的 M3 能力、Claude Code/DSH 的多会话边界及 PyPI 未上传状态均保持不变。

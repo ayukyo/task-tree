@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-18
+
+### 变更
+
+- **校准 MCP 工具安全注解**：`branch_archive` 与 `branch_restore` 对已归档/已恢复的目标重复调用不会产生新写入，声明 `idempotentHint=true`；`leaf_promote` 是没有降级工具、会清空完成标准与来源关联等叶子专属字段的单向转换，声明 `destructiveHint=true`；其余写工具维持 `destructiveHint=false`、`idempotentHint=false` 的保守默认。读取工具仍为只读且幂等，工具总数仍为 20、schema 仍为 v3，领域行为、参数与返回信封不变。
+- **说清迁移后果与重试语义**：`leaf_promote` 的工具说明、SKILL 与工具参考明确单向不可逆以及被清空的叶子字段；`branch_restore` 说明对已恢复分支重复调用为 no-op。注解只是宿主提示，不是授权或权限边界。
+
+### 验证
+
+- `tests/test_mcp.py` 逐工具校验只读、幂等、破坏性与 open-world 注解映射，检查 `leaf_promote`/`branch_restore` 的关键说明，并在 MCP 场景中实际重复归档/恢复以确认第二次调用不改变结果；既有 M3 测试继续验证重复调用不产生新事件。
+- `0.4.1` 版本回归：WSL2 Ubuntu + CPython 3.10.12 完整套件 **133 passed**（含真实 stdio MCP）；Windows + CPython 3.15.0 排除 `tests/test_mcp.py` 后 **124 passed**；`uv lock --check`、Ruff 检查与格式检查通过。本地构建的 `task_tree-0.4.1-py3-none-any.whl` 在全新 WSL2 虚拟环境安装后，通过带版本断言的 CLI + MCP stdio 冒烟。本地 wheel/sdist 摘要与冒烟细节见[v0.4.1 发布验证记录](docs/evidence/v0.4.1-release-verification.md)。
+- 技能正文在加入升格警告后首次触发既有的 12000 字节上限（实测 12015 字节），压缩为 11940 字节后重跑全部通过；没有放宽测试上限。
+
+### 文档
+
+- 同步架构中的注解规则与升格字段清理说明、开发测试说明、SKILL、工具参考以及 v0.4.1 版本与发布验证记录。历史版本证据保持原样，不把 `v0.4.0` 的测试、CI 或宿主结果改写成本版结果。
+
 ## [0.4.0] - 2026-12-18
 
 ### 新增

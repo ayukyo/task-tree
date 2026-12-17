@@ -44,7 +44,9 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.4.0 已发布（2026-12-18）：树总览可直接看出谁在叶子任务上执行。** `tree_overview` 的每个节点条目新增只读 `active_claim`：当前有效的叶子认领显示执行者与过期时间，其他节点为 `null`，不暴露认领凭据；续租后更新，过期、释放或完成后清除。协调者不再需要逐叶调用 `node_get` 才能看清占用情况。本版保持 20 个 MCP 工具、schema v3、既有字段和任务语义不变；本地回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff 与锁文件检查通过，本地 wheel 在全新虚拟环境通过真实 CLI + MCP stdio 冒烟。`v0.4.0` 以 annotated tag 发布，[四组远端 CI](https://github.com/ayukyo/task-tree/actions/runs/50096143806) 与[标签发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50096167455)均已成功（构建/安装冒烟通过，PyPI job 按开关跳过）；证据见[v0.4.0 发布验证记录](docs/evidence/v0.4.0-release-verification.md)。
+**v0.4.1 已发布（2026-12-18）：MCP 工具的幂等与破坏性提示更准确。** `branch_archive` 与 `branch_restore` 对已归档/已恢复的目标重复调用不会产生新写入，因此声明 `idempotentHint=true`；`leaf_promote` 单向、不可降级，并且会清空完成标准与来源关联等叶子专属字段，因此声明 `destructiveHint=true`；其余写工具保持 `destructiveHint=false`、`idempotentHint=false` 的保守默认。工具总数仍为 20、schema 仍为 v3，领域行为、参数、已有字段与返回信封不变。**注解只是给宿主的提示，不是授权或权限边界。** 本地回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff、格式与锁文件检查通过，wheel 在全新 WSL2 虚拟环境通过真实 CLI + MCP stdio 冒烟；产物摘要、修复记录与发布证据见[v0.4.1 发布验证记录](docs/evidence/v0.4.1-release-verification.md)。
+
+**v0.4.0（历史版本）：** `tree_overview` 的每个节点条目新增只读 `active_claim`：当前有效的叶子认领显示执行者与过期时间，其他节点为 `null`，不暴露认领凭据；续租后更新，过期、释放或完成后清除。协调者不再需要逐叶调用 `node_get` 才能看清占用情况。本版保持 20 个 MCP 工具、schema v3、既有字段和任务语义不变；本地回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff 与锁文件检查通过，本地 wheel 在全新虚拟环境通过真实 CLI + MCP stdio 冒烟。`v0.4.0` 以 annotated tag 发布，[四组远端 CI](https://github.com/ayukyo/task-tree/actions/runs/50096143806) 与[标签发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50096167455)均已成功（构建/安装冒烟通过，PyPI job 按开关跳过）；证据见[v0.4.0 发布验证记录](docs/evidence/v0.4.0-release-verification.md)。
 
 **v0.3.0（历史版本）：M4 的首个“可信分发与安装验证”切片已交付。** 版本标签会触发 `release.yml`：先在 Python 3.10 上运行完整测试与 Ruff，再构建 sdist/wheel，把 wheel 装进全新虚拟环境并通过 CLI 与真实 MCP stdio 会话完成“初始化 → 列 20 个工具 → 建分支写入 → 回读”冒烟，同时用 `uvx --from <wheel>` 的临时环境重跑同一冒烟。所有第三方 Actions 固定 commit SHA；PyPI 可信发布（OIDC，无长期 token）已配置为 tag 上由仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 显式开启的独立 job。**当前尚未配置 PyPI Trusted Publisher 并保持开关关闭，所以 PyPI 上还没有 `task-tree` 包，真实上传未执行。** `v0.3.0` 标签的[发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50078223314)构建/冒烟成功，PyPI job 按开关跳过；公开标签的 `uvx` 与隔离 `uv tool install` 均返回 `task-tree 0.3.0`。可通过 Git 标签直接安装运行（见下方快速开始）。本切片发布实现没有新增 MCP 工具、没有修改 schema 或任务语义，也没有新增宿主验收；自动化结果为 WSL 完整套件 132 项、Windows 非 MCP 123 项，证据见 [v0.3.0 分发与安装验证记录](docs/evidence/v0.3.0-distribution-verification.md)。
 
@@ -71,15 +73,15 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ### 1. 安装并初始化工作区
 
-**从 Git 标签安装（当前 `v0.4.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。以下命令已在 WSL2 Ubuntu + uv 0.13.0 验证；`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.4.0"`，不能省略为 `uvx --from task-tree`。
+**从 Git 标签安装（当前 `v0.4.1`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。以下命令已在 WSL2 Ubuntu + uv 0.13.0 验证；`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.4.1"`，不能省略为 `uvx --from task-tree`。
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.4.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.4.1" task-tree
 task-tree --version
 task-tree init ~/work/my-project --actor alice --json
 ```
 
-若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.4.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。
+若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.4.1" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。
 
 **从源码安装（开发与贡献）：**
 

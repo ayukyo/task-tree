@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)与 [v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)与 [v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)。
 
 ## 1. 结论摘要
 
@@ -150,6 +150,15 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | GitHub Actions 发布提交 `c0e5b3e` | 四组 job **全部通过** | Ubuntu/Windows × Python 3.10/3.14；[CI run 50096143806](https://github.com/ayukyo/task-tree/actions/runs/50096143806)。 |
 | 标签 `v0.4.0` 发布流水线 | 构建/安装冒烟 **成功**；PyPI job **skipped** | [Release run 50096167455](https://github.com/ayukyo/task-tree/actions/runs/50096167455)；clean venv 与 `uvx --from <wheel>` 冒烟通过，PyPI 仍未上传。 |
 | 维护者本机全局宿主（Windows CLI → WSL2 MCP） | **安装与只读读取通过（有边界）** | WSL2 `uv tool` 安装标签构建的 wheel，版本 `0.4.0`；Claude Code `2.1.346` 与 Codex CLI `0.177.4` 各一次只读 `tree_overview` 均返回同一项目和 `meta.version=0.4.0`。未验证自动触发、写路径、并发或恢复。 |
+
+### 0.4.1（正式发布：MCP 工具安全注解校准）
+
+`v0.4.1` 只校准 MCP 工具安全注解与说明，不增加或删除工具（仍为 20 个）、不改变 schema（v3）、领域行为、宿主交互或支持结论。自动化与构建结果见[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)。
+
+| 环境 | 结果 | 范围与说明 |
+| --- | --- | --- |
+| WSL2 Ubuntu + CPython 3.10.12；Windows CPython 3.15.0（本机受限沙箱） | **133 passed** / **124 passed（非 MCP）**；Ruff、格式、`uv lock --check` 通过 | `0.4.1` 版本回归；扩展工具注解精确映射、`leaf_promote` 字段变化与重复归档/恢复契约。Windows 排除 `tests/test_mcp.py`，不宣称该环境执行了 MCP 测试。 |
+| 全新 venv 安装 `task_tree-0.4.1-py3-none-any.whl` | **通过（安装与协议冒烟）** | `task-tree --version` 返回 `0.4.1`；`scripts/smoke_installed.py --expected-version 0.4.1` 通过真实 MCP stdio 握手、20 工具校验、分支写入回读；不是宿主验收。 |
 
 ## 4. 维护规则
 

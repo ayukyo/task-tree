@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：`v0.1.0` 交付了 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL；`v0.2.0` 交付了 M3 的搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，MCP 共 20 个工具、schema v3；`v0.3.0` 交付 M4 的分发基线：固定版本 SHA 的发布工作流、标签驱动的 sdist/wheel 构建、干净 venv 与 `uvx` 的 CLI/MCP stdio 冒烟，以及默认受开关保护的 PyPI Trusted Publishing 配置（尚未配置启用，未上传 PyPI）。**`v0.4.0`** 在 `tree_overview` 的节点条目新增只读 `active_claim`，让协调者直接看见有效叶子认领的执行者与过期时间，且不暴露认领凭据；工具面仍为 20 个、schema 仍为 v3，不改已有字段或任务语义。`v0.3.0` 发布后另补录了 Claude Code 与 DSH 各一次 M3 单会话真实验收，见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)；宿主验收历史与仍未验证的边界见[兼容性记录](compat.md)。
+> 当前实现进度：`v0.1.0` 交付了 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL；`v0.2.0` 交付了 M3 的搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，MCP 共 20 个工具、schema v3；`v0.3.0` 交付 M4 的分发基线：固定版本 SHA 的发布工作流、标签驱动的 sdist/wheel 构建、干净 venv 与 `uvx` 的 CLI/MCP stdio 冒烟，以及默认受开关保护的 PyPI Trusted Publishing 配置（尚未配置启用，未上传 PyPI）；`v0.4.0` 在 `tree_overview` 的节点条目新增只读 `active_claim`，让协调者直接看见有效叶子认领的执行者与过期时间，且不暴露认领凭据。**`v0.4.1`** 校准工具安全注解：`branch_archive`/`branch_restore` 声明幂等，`leaf_promote` 声明破坏性并明确单向与字段清理，其余写工具保持保守默认；工具面仍为 20 个、schema 仍为 v3，不改领域行为或已有字段。`v0.3.0` 发布后另补录了 Claude Code 与 DSH 各一次 M3 单会话真实验收，见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)；宿主验收历史与仍未验证的边界见[兼容性记录](compat.md)。
 
 ## 1. 环境要求
 
@@ -12,18 +12,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.4.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **124** 个非 MCP 用例（内核、CLI、并发、快照、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **133** 个用例（含 MCP stdio 协议测试）；两侧 Ruff 与 `uv lock --check` 通过。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。功能实现提交 `66e126d` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测沿用同一 WSL2 MCP 接入方式。
+本地在 `0.4.1` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **124** 个非 MCP 用例（内核、CLI、并发、快照、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **133** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与 `uv lock --check` 通过。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.4.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.4.0"`；Git 标签安装与版本/CLI/`uvx` 路径已在 WSL2 Ubuntu + uv 0.13.0 实测：
+当前可从 `v0.4.1` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.4.1"`；Git 标签安装、版本与 `uvx` 路径保持与 `v0.4.0` 相同的分发配置（见[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.4.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.4.1" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.4.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.4.1" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -172,8 +172,8 @@ SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL
 需要让每个项目会话都能直接使用 task-tree 时，把**已带稳定标签**的版本安装为用户级环境，而不是指向开发工作树：
 
 1. 确认该标签对应已通过自动化、有发布证据且版本号清晰的里程碑；工作树、候选标签和临时构建产物不替换稳定安装。
-2. 从标签导出完整技能目录，例如 `git archive --format=zip v0.4.0 skills/task-tree`，解压后把整个 `skills/task-tree` 放到宿主的用户级技能目录。本机实测位置是 Claude Code 的 `~/.claude/skills/task-tree` 与 Codex 的 `~/.agents/skills/task-tree`；只复制 `SKILL.md` 会丢失工具与恢复参考。
-3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.4.0" task-tree`；若网络不允许直连而本地已有同版本发布产物，可从标签干净导出后构建或使用已核对的产物，但必须核对版本、来源与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
+2. 从标签导出完整技能目录，例如 `git archive --format=zip v0.4.1 skills/task-tree`，解压后把整个 `skills/task-tree` 放到宿主的用户级技能目录。本机实测位置是 Claude Code 的 `~/.claude/skills/task-tree` 与 Codex 的 `~/.agents/skills/task-tree`；只复制 `SKILL.md` 会丢失工具与恢复参考。
+3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.4.1" task-tree`；若网络不允许直连而本地已有同版本发布产物，可从标签干净导出后构建或使用已核对的产物，但必须核对版本、来源与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
 4. 用宿主自己的 CLI 添加**用户级** stdio MCP。Windows 宿主可指向 `wsl.exe` 与 WSL2 中持久安装的可执行文件；不要传 `--workspace`，让各项目会话读取宿主当前工作目录所属的 `.task-tree/tree.db`，并用不同 actor 区分宿主。
 5. 分别从真实项目目录启动 Claude Code 与 Codex，调用至少一个只读工具（如 `tree_overview`），核对返回的项目与节点数量。该核对只证明安装、连接和读取；写路径、并发及跨会话能力仍按兼容性记录单独验收。
 
@@ -262,4 +262,4 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、20 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前发布版本 `0.3.0`：在 `0.2.0` 的 20 工具、schema v3 与 M3 能力之上，新增 M4 分发基线与安装验证，工具面/数据语义未变。M3 的搜索/归档/幂等与 JSON/Markdown 快照导出/导入仍由本地 WSL 完整自动化、Windows 非 MCP 回归与四组远端 CI 覆盖；`v0.3.0` 发布后，Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各补做一次真实 M3 单会话验收（Claude Code 覆盖检索、幂等、快照导出/恢复/拒绝；DSH 覆盖检索、归档/恢复、幂等），证据见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。Cursor 的 M3 复测仍被周配额阻断；两款补测宿主均未完成多会话并发/租约/原会话恢复验收，不据此写“已支持”。后续范围以[开发计划](development-plan.md)为准，不把规划中的 PyPI 实际发布、叶子依赖、宿主插件等能力当作已可用功能。
+- 当前发布版本 `0.4.1`：在 `0.4.0` 的 20 工具、schema v3 与树总览活动认领人之上，只校准 MCP 工具安全注解与说明，工具面/数据语义/已有字段未变。M3 的搜索/归档/幂等与快照仍由本地 WSL 自动化、Windows 非 MCP 回归及远端 CI 覆盖；`v0.3.0` 发布后，Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各补做一次真实 M3 单会话验收（Claude Code 覆盖检索、幂等、快照导出/恢复/拒绝；DSH 覆盖检索、归档/恢复、幂等），证据见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。Cursor 的 M3 复测仍被周配额阻断；两款补测宿主均未完成多会话并发/租约/原会话恢复验收，不据此写“已支持”。后续范围以[开发计划](development-plan.md)为准，不把规划中的 PyPI 实际发布、叶子依赖、宿主插件等能力当作已可用功能。

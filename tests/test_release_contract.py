@@ -1,0 +1,106 @@
+"""Static release-chain contracts for GitHub Actions workflows."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / ".github" / "workflows"
+
+
+def _load(name: str) -> dict[str, Any]:
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def _on(workflow: dict[str, Any]) -> dict[str, Any] | list[Any] | str:
+    # PyYAML implements YAML 1.1 and reads an unquoted ``on`` key as boolean true.
+    return workflow.get("on", workflow.get(True))  # type: ignore[arg-type]
+
+
+def _action_uses(workflow: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
+    found: list[tuple[str, str, dict[str, Any]]] = []
+    for job_name, job in workflow["jobs"].items():
+        for step in job["steps"]:
+            if "uses" in step:
+                found.append((job_name, step["uses"], step))
+    return found
+
+
+def test_all_workflow_actions_are_pinned_to_full_commit_shas() -> None:
+    workflows = sorted(WORKFLOWS.glob("*.yml"))
+    assert {path.name for path in workflows} >= {"ci.yml", "release.yml"}
+    for path in workflows:
+        for job_name, uses, _step in _action_uses(_load(path.name)):
+            assert re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", uses), (path.name, job_name, uses)
+
+
+def test_ci_keeps_the_four_host_python_cells() -> None:
+    workflow = _load("ci.yml")
+    job = workflow["jobs"]["test"]
+    matrix = job["strategy"]["matrix"]
+    assert matrix["os"] == ["ubuntu-latest", "windows-latest"]
+    assert matrix["python-version"] == ["3.10", "3.14"]
+    run_text = "\n".join(str(step.get("run", "")) for step in job["steps"])
+    assert "python -m pytest -q" in run_text
+    assert 'python -m pip install -e ".[dev]"' in run_text
+    assert workflow["permissions"] == {"contents": "read"}
+
+
+def test_release_build_is_tag_driven_and_smokes_clean_installs() -> None:
+    workflow = _load("release.yml")
+    triggers = _on(workflow)
+    assert isinstance(triggers, dict)
+    assert triggers["push"]["tags"] == ["v*"]
+    assert "workflow_dispatch" in triggers
+    assert workflow["permissions"] == {"contents": "read"}
+
+    build = workflow["jobs"]["build"]
+    assert build["runs-on"] == "ubuntu-latest"
+    assert "id-token" not in build.get("permissions", {})
+    steps = build["steps"]
+    run_text = "\n".join(str(step.get("run", "")) for step in steps)
+    assert "uv sync --frozen --extra dev --python 3.10" in run_text
+    assert "uv run --no-sync pytest -q" in run_text
+    assert "uv build --out-dir dist" in run_text
+    assert "uv venv --python 3.10 /tmp/task-tree-wheel" in run_text
+    assert "dist/*.whl" in run_text
+    assert "scripts/smoke_installed.py" in run_text
+    assert "exec uvx --from" in run_text
+    assert "uvx-cache" in run_text
+    uploads = [step for _job, uses, step in _action_uses(workflow) if "upload-artifact@" in uses]
+    assert len(uploads) == 1
+    assert uploads[0]["with"]["if-no-files-found"] == "error"
+    assert uploads[0]["with"]["path"] == "dist/"
+
+
+def test_pypi_publish_requires_tag_flag_environment_and_trusted_publishing() -> None:
+    workflow = _load("release.yml")
+    publish = workflow["jobs"]["publish"]
+    assert publish["needs"] == "build"
+    condition = publish["if"]
+    assert "startsWith(github.ref, 'refs/tags/v')" in condition
+    assert "vars.PYPI_PUBLISH_ENABLED == 'true'" in condition
+    assert publish["environment"]["name"] == "pypi"
+    assert publish["environment"]["url"] == "https://pypi.org/p/task-tree"
+    assert publish["permissions"] == {"contents": "read", "id-token": "write"}
+
+    actions = {uses.split("@", 1)[0]: step for _job, uses, step in _action_uses(workflow)}
+    publish_step = actions["pypa/gh-action-pypi-publish"]
+    assert publish_step["with"] == {
+        "packages-dir": "dist/",
+        "attestations": True,
+        "print-hash": True,
+    }
+    assert "actions/download-artifact" in actions
+    assert actions["actions/download-artifact"]["with"] == {
+        "name": "python-package-distributions",
+        "path": "dist/",
+    }
+
+    raw = (WORKFLOWS / "release.yml").read_text(encoding="utf-8").lower()
+    for forbidden in ("password", "secrets.", "api-token", "api_token", "pypi_token"):
+        assert forbidden not in raw

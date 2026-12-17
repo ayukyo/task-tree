@@ -28,8 +28,15 @@ dependencies = [
     "pydantic>=2.10,<3",
 ]
 
+[project.urls]
+Homepage = "https://github.com/ayukyo/task-tree"
+Repository = "https://github.com/ayukyo/task-tree"
+Issues = "https://github.com/ayukyo/task-tree/issues"
+Documentation = "https://github.com/ayukyo/task-tree#readme"
+Changelog = "https://github.com/ayukyo/task-tree/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.6"]
+dev = ["pytest>=8.0", "pyyaml>=6.0", "ruff>=0.6"]
 
 [project.scripts]
 task-tree = "task_tree.cli:main"

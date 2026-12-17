@@ -2,12 +2,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.6；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，工具面 20 个、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 增加只读 `active_claim`；`v0.4.1` 校准工具安全注解；`v0.5.0` 新增只读 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`，MCP 工具面保持，共 21 个工具（schema 未变） |
+| 文档状态 | 实现说明 v0.7；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，工具面 20 个、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 增加只读 `active_claim`；`v0.4.1` 校准工具安全注解；`v0.5.0` 新增只读 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增 CLI 终端工作队列 `leaves`，MCP 工具面保持，共 21 个工具（schema 未变） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.3.0` 补齐第 10.3 节的分发流水线、安装冒烟与默认关闭的 PyPI 可信发布配置；`v0.4.0` 仅在 `tree_overview` 的节点条目增加由现有有效认领派生的只读 `active_claim`（`actor`、`expires_at`）；`v0.4.1` 只校准工具安全注解与说明文字；`v0.5.0` 只新增读取侧的 `leaf_list` 工作队列；`v0.6.0` 只新增 CLI 侧的只读诊断 `doctor`（第 6.10 节），不新增 MCP 工具、表、状态或写路径。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断；`v0.3.0` 发布后 Claude Code 与 DSH 各补录一次 M3 单会话实测（未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。安装、测试与 Python 用法见[开发与测试说明](development.md)。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.3.0` 补齐第 10.3 节的分发流水线、安装冒烟与默认关闭的 PyPI 可信发布配置；`v0.4.0` 仅在 `tree_overview` 的节点条目增加由现有有效认领派生的只读 `active_claim`（`actor`、`expires_at`）；`v0.4.1` 只校准工具安全注解与说明文字；`v0.5.0` 只新增读取侧的 `leaf_list` 工作队列；`v0.6.0` 只新增 CLI 侧的只读诊断 `doctor`（第 6.10 节）；`v0.7.0` 只新增 CLI 侧的终端工作队列视图 `leaves`（第 6.11 节），复用 `leaf_list` 而不新增 MCP 工具、表、状态或写路径。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断；`v0.3.0` 发布后 Claude Code 与 DSH 各补录一次 M3 单会话实测（未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
@@ -329,6 +329,12 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 - `task-tree doctor [path] [--json]` 面向维护者与排障 Agent，在正常运行 `TaskTree.open` 或 MCP 之前核验已有工作区。它刻意不通过会初始化、自动迁移的 `TaskTree`/`Database` 入口，而是直接以 `mode=ro`、`query_only` 与只读事务打开现有 SQLite；没有 `-wal`/`-shm`/`-journal` 边车时使用 `immutable=1` 防止在静止 WAL 库上新建空边车。存在活动 WAL 时仍走普通只读连接以读取最新已提交帧。
 - 检查项为 `workspace`、`database`、`schema`、`integrity`（`PRAGMA integrity_check`）、`foreign_keys`（`PRAGMA foreign_key_check`）和 `project`（唯一项目行、主干存在且为 root branch）；还从 `nodes` 读取分支、叶子与归档节点总数。报告含 `read_only=true`、`supported_schema_version`、可获得的 `schema_version`、`checks`、`summary`、`status=healthy|warning|unhealthy` 与 `ok`。旧 schema 是 warning，当前 schema 是 ok，高于支持版本或无 schema 是 error；warning 或 healthy 退出 0，存在 error 时退出 1。
 - `path` 省略时依次使用 `TASK_TREE_WORKSPACE` 或当前目录。目录或数据库缺失时只报告错误，不会创建目录、初始化数据库或触发迁移；它不执行修复、备份、解锁或业务写入。`--json` 输出单对象，人类可读模式逐项显示 `OK/WARN/ERR`、提示与汇总。doctor 是运维辅助入口，不是新的领域工具或健康保障；active WAL 下只读连接仍可能由 SQLite 更新共享内存边车，不承诺文件系统零副作用，但任务数据库内容不变。
+
+### 6.11 终端工作队列视图（v0.7.0，仅 CLI）
+
+- `task-tree leaves [path]` 是第 6.9 节 `leaf_list` 的终端适配层，不重复实现状态派生或过滤：状态、认领人、分支子树、归档边界与稳定分页均来自同一领域调用。默认人读输出仅显示有限行：项目与 schema、筛选条件、已显示/总匹配数、每个叶子的 ID、有效状态、归档标记、当前有效认领人/到期时间、标题，存在阻塞时再显示原因；被截断时给出 `next cursor`。
+- `--json` 输出机器可读对象：`command="leaves"`、CLI `version`、解析后的 `workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`truncated`、`next_cursor`；领域参数错误沿用 `{"ok": false, "error": {...}}` 信封与退出码 1。`--status`、`--claimed-by`、`--branch`、`--include-archived` 与 `leaf_list` 同义；`--limit` 默认 50、范围 1–200。`path` 省略时读取 `TASK_TREE_WORKSPACE`，再回退当前目录。
+- 它打开已有数据库时会走正常迁移检查，目录或数据库不存在时返回 `NOT_FOUND` 而不初始化；命令只查询，不认领、不续租、不追加任务或事件。它不提供 `--claim`/`--finish` 等写操作，也不是 `doctor` 的全只读连接；并发写入期间的跨页结果与 `leaf_list` 一样不保证同一快照，输出与 JSON 均不包含 `claim_id`/fence。
 
 ## 7. MCP 工具面（已实装）
 

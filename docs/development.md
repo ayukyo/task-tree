@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.6.0`** 新增只读 CLI 诊断 `task-tree doctor [path] [--json]`，核验已有工作区的目录、数据库、schema、SQLite 完整性、外键与项目主干并统计节点；旧 schema 为 warning，有错误退出 1。它不初始化、不迁移、不修复、不改任务状态，不新增 MCP 工具；工具面仍为 21 个，schema 仍为 v3。本地回归为 WSL2 **150 passed**、Windows 非 MCP **140 passed**，Ruff、格式与 `uv lock --check` 通过；本地 wheel 的安装/MCP 冒烟与安装版 `doctor` 对真实项目的只读检查通过。发布提交 `f439c2a` 的四组 CI 与 `v0.6.0` 标签 Release 流水线通过（PyPI job skipped），维护者已从标签安装到 WSL2、把完整 SKILL 同步到 Claude Code 与 Codex 用户级目录，两宿主各完成一次真实加载技能、连接 MCP 与只读 `tree_overview`；细节与边界见[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。历史：`v0.5.0` 新增只读 `leaf_list`；`v0.4.1` 校准工具安全注解；`v0.4.0` 增加只读 `active_claim`；`v0.3.0` 交付分发基线；`v0.2.0` 交付搜索/归档恢复/幂等与快照；`v0.1.0` 交付内核与 MCP/SKILL。宿主实测历史与未验证项见[兼容性记录](compat.md)。
+> 当前实现进度：**`v0.7.0`** 新增 CLI-only 终端工作队列 `task-tree leaves [path]`，复用 `leaf_list` 的有效状态、认领人、分支子树与归档过滤，提供有限行的人读视图、`--json` 单对象、稳定分页与错误信封；它只查询，不认领、不续租、不写事件，不新增 MCP 工具，工具面仍为 21 个，schema 仍为 v3。本地回归为 WSL2 **158 passed**、Windows 非 MCP **148 passed**，Ruff、格式与 `uv lock --check` 通过；远端 CI、标签发布、wheel 安装与双宿主同步结果以[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)为准。历史：`v0.6.0` 新增只读 CLI `doctor`；`v0.5.0` 新增只读 `leaf_list`；`v0.4.1` 校准工具安全注解；`v0.4.0` 增加只读 `active_claim`；`v0.3.0` 交付分发基线；`v0.2.0` 交付搜索/归档恢复/幂等与快照；`v0.1.0` 交付内核与 MCP/SKILL。宿主实测历史与未验证项见[兼容性记录](compat.md)。
 
 ## 1. 环境要求
 
@@ -12,18 +12,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.6.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **140** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **150** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与 `uv lock --check` 通过。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与 `v0.6.0` 的 Claude Code/Codex 用户级只读验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.7.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **148** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **158** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与 `uv lock --check` 通过。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与 `v0.6.0`/`v0.7.0` 的 Claude Code/Codex 用户级只读验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.6.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.6.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（见[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)）：
+当前可从 `v0.7.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.7.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（见[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.6.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.7.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.6.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.7.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -94,7 +94,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-18 `v0.6.0` 发布准备，当前测试共 **150 个用例**（`pytest` 收集口径；WSL2 完整套件 150 passed，Windows 排除 `tests/test_mcp.py` 后 140 passed）。新增的只读诊断测试见下表：
+截至 2026-12-18 `v0.7.0` 发布准备，当前测试共 **158 个用例**（`pytest` 收集口径；WSL2 完整套件 158 passed，Windows 排除 `tests/test_mcp.py` 后 148 passed）。新增的终端工作队列测试见下表：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -107,6 +107,7 @@ uv tool run ruff format --check .
 | `tests/test_concurrency.py` | 真实多进程抢同一叶子恰好一个成功、不同叶子并行、持锁进程被杀后的接手与 WAL 单写入者 |
 | `tests/test_cli.py` | `task-tree init/version/export/import` 人类与 JSON 输出、退出码、actor 注入、标准输入/标准输出与原子文件写出 |
 | `tests/test_doctor.py` | 只读工作区诊断：健康库、空目录/缺失数据库、未初始化、旧/无/过高 schema、损坏库、完整性与项目异常、只读不初始化不迁移且不改变业务数据、CLI 人类/JSON 输出 |
+| `tests/test_cli_leaves.py` | CLI `leaves` 终端工作队列：复用 `leaf_list` 的状态/认领人/分支/归档过滤、稳定分页、有限人读输出与截断提示、单对象 JSON 与错误信封、缺库不初始化、只读不改业务数据 |
 | `tests/test_mcp.py` | 21 个工具的注册与 schema（含搜索、归档/恢复、叶子工作队列）、逐工具的只读/幂等/破坏性注解映射与关键说明、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
 | `tests/test_leaf_list.py` | `leaf_list` 的有效状态/认领读取时派生、actor 精确过滤、分支自身与后代范围、AND 过滤、稳定创建顺序与分页、归档默认隐藏与显式包含、错误码与凭据不泄漏 |
 | `tests/test_docs_contract.py` | `AGENTS.md`、README、docs 入口的当前稳定版与本包版本一致；登记的 MCP 工具数与 `_register_tools` 实际注册的 `@server.tool(name=...)` 数量一致且无重复；不导入 MCP SDK，不锁历史发布测试计数或细节。 |
@@ -128,6 +129,8 @@ Windows PowerShell：
 .\.venv\Scripts\task-tree.exe import D:\work\tree.json D:\work\restored --actor alice --json
 .\.venv\Scripts\task-tree.exe doctor D:\work\my-project
 .\.venv\Scripts\task-tree.exe doctor D:\work\my-project --json
+.\.venv\Scripts\task-tree.exe leaves D:\work\my-project --status in_progress --limit 5
+.\.venv\Scripts\task-tree.exe leaves D:\work\my-project --json
 ```
 
 Linux / macOS：
@@ -140,6 +143,8 @@ Linux / macOS：
 .venv/bin/task-tree export ~/work/my-project --format markdown -o ~/work/review.md
 .venv/bin/task-tree import ~/work/tree.json ~/work/restored --actor alice --json
 .venv/bin/task-tree doctor ~/work/my-project --json
+.venv/bin/task-tree leaves ~/work/my-project --status in_progress --limit 5
+.venv/bin/task-tree leaves ~/work/my-project --json
 ```
 
 - `init` 在目标工作区创建 `.task-tree/tree.db` 与唯一主干根节点；重复初始化同一工作区幂等返回 `already_initialized: true`，不覆盖数据。省略 `--actor` 时依次读取 `TASK_TREE_ACTOR`、当前登录用户名，最后回退为 `owner`。`--json` 需放在 `init` 子命令之后；失败时输出 `{"ok": false, "error": {...}}` 并返回非零退出码。
@@ -150,6 +155,7 @@ Linux / macOS：
 - `import SNAPSHOT [path] [--actor 标签] [--json]` 只恢复到全新/空工作区；`SNAPSHOT` 可为文件或 `-`（标准输入）。校验通过后先在目标目录构建临时数据库并恢复全部表，再原子发布为 `.task-tree/tree.db`；已有工作区（哪怕数据库不是合法 SQLite）返回 `PROJECT_EXISTS`，不覆盖、不合并，失败不留下临时文件或半初始化的 `.task-tree/`。`--actor` 省略时与 `init` 相同（环境变量、登录用户、`owner`），仅记为导入操作者，不替换快照中的历史归属。JSON 输出含 `project`、`schema_version`、`format_version`、`digest` 与 `counts`。
 - 快照信封为 `task-tree-snapshot` v1，摘要为去掉 `integrity` 字段后规范化 JSON 的 SHA-256，用于发现损坏/非预期改动而非身份认证或加密。当前没有远端合并、在线同步或实时热备份；备份语义与格式细节见[架构设计](architecture.md#68-快照导出导入与恢复m3-开发版已实装仅-cli--python)。
 - `doctor [path] [--json]` 只读检查**已有**工作区，`path` 省略时依次用 `TASK_TREE_WORKSPACE` 或当前目录；不创建目录/数据库、不初始化、不迁移、不修复、不写任务或认领。输出 `checks`（`workspace/database/schema/integrity/foreign_keys/project`）、`summary`、节点计数、`status` 与 `ok`；旧 schema 是 warning，高于支持版本或无 schema 是 error。健康或仅有 warning 退出 0，存在 error 退出 1，参数错误退出 2。活动 WAL 下只读连接可能更新 SQLite 共享内存边车，但任务库内容不变；它不是 MCP 工具，具体语义见[架构设计](architecture.md#610-只读工作区诊断v060仅-cli)。
+- `leaves [path] [--status STATUS] [--claimed-by ACTOR] [--branch NODE_ID] [--include-archived] [--limit N] [--json]` 是 `leaf_list` 的终端工作队列视图，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录；筛选条件按 AND 组合，默认隐藏归档子树，`--limit` 默认 50、范围 1–200，结果按创建顺序并返回稳定 `next cursor`。人读输出为有限行摘要（版本、项目与 schema、筛选条件、已显示/匹配总数、叶子 ID/有效状态/归档标记/当前认领与到期时间/标题/阻塞原因），截断时提示下一页；`--json` 返回 `command="leaves"`、`version`、`workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`truncated`、`next_cursor`，参数或领域错误返回 `{"ok":false,"error":{...}}` 与退出码 1。它只查询，不认领、不续租、不写产出或事件，也不提供认领/完成参数；打开已有库时正常做迁移检查，目录或数据库缺失返回 `NOT_FOUND` 而不初始化，输出不包含 `claim_id`/`fence`。它是 CLI-only 视图，不是新的 MCP 工具，具体语义见[架构设计](architecture.md#611-终端工作队列视图v070仅-cli)。
 
 ## 5. 在 Agent 宿主中接入 MCP 与 SKILL
 
@@ -179,8 +185,8 @@ SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL
 需要让每个项目会话都能直接使用 task-tree 时，把**已带稳定标签**的版本安装为用户级环境，而不是指向开发工作树：
 
 1. 确认该标签对应已通过自动化、有发布证据且版本号清晰的里程碑；工作树、候选标签和临时构建产物不替换稳定安装。
-2. 从标签导出完整技能目录，例如 `git archive --format=zip v0.6.0 skills/task-tree`，解压后把整个 `skills/task-tree` 放到宿主的用户级技能目录。本机实测位置是 Claude Code 的 `~/.claude/skills/task-tree` 与 Codex 的 `~/.agents/skills/task-tree`；只复制 `SKILL.md` 会丢失工具与恢复参考。
-3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.6.0" task-tree`；若网络不允许直连而本地已有同版本发布产物，可从标签干净导出后构建或使用已核对的产物，但必须核对版本、来源与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
+2. 从标签导出完整技能目录，例如 `git archive --format=zip v0.7.0 skills/task-tree`，解压后把整个 `skills/task-tree` 放到宿主的用户级技能目录。本机实测位置是 Claude Code 的 `~/.claude/skills/task-tree` 与 Codex 的 `~/.agents/skills/task-tree`；只复制 `SKILL.md` 会丢失工具与恢复参考。
+3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.7.0" task-tree`；若网络不允许直连而本地已有同版本发布产物，可从标签干净导出后构建或使用已核对的产物，但必须核对版本、来源与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
 4. 用宿主自己的 CLI 添加**用户级** stdio MCP。Windows 宿主可指向 `wsl.exe` 与 WSL2 中持久安装的可执行文件；不要传 `--workspace`，让各项目会话读取宿主当前工作目录所属的 `.task-tree/tree.db`，并用不同 actor 区分宿主。
 5. 分别从真实项目目录启动 Claude Code 与 Codex，调用只读 `tree_overview`（`{}`）与 `leaf_list`（如 `{"status":"in_progress","limit":5}`），核对返回的版本、项目、节点数量与叶子摘要。该核对只证明安装、连接和读取；写路径、并发及跨会话能力仍按兼容性记录单独验收。
 

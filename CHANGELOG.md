@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.7.0] - 2026-12-18
+
+### 新增
+
+- **CLI-only 终端工作队列 `task-tree leaves [path]`**：复用 `leaf_list` 的有效状态、认领人、分支子树与归档过滤语义，提供有限行的人读视图、`--json` 单对象、稳定分页与错误信封。它只查询，不认领、不续租、不写产出或事件，输出不含 `claim_id`/fence；缺库时不初始化。MCP 工具面保持 21 个、schema 仍为 v3，既有字段、状态机与写路径不变。
+
+### 验证
+
+- 新增 `tests/test_cli_leaves.py`（8 个测试）；覆盖状态/认领人/分支/归档筛选、分页与截断提示、人类与 JSON 输出、错误信封、只读与缺库不初始化；`0.7.0` 发布回归为 WSL2 完整套件 **158 passed**、Windows 排除 `tests/test_mcp.py` 后 **148 passed**，Ruff、格式与 `uv lock --check` 通过。
+- 已构建本地候选 wheel/sdist，并在全新 WSL2 venv 安装 wheel 后通过带版本断言的 21 工具 MCP stdio 冒烟；安装版 `leaves` 对真实项目输出有限行队列与 8 条匹配 JSON，读取后任务库 SHA-256 仍为 `d81316a616c79dc43e426b76a7a390a3bcc707b05f3064d7b59f8fc0d9c0f5bd`。候选产物摘要、输出文件哈希与发布记录见[v0.7.0 发布验证记录](docs/evidence/v0.7.0-release-verification.md)。
+- 远端 CI、annotated tag `v0.7.0` 发布流水线、标签产物安装与维护者本机 Claude Code/Codex 用户级同步尚待执行，完成后补录结果；不把规划或候选结果写成已发布。
+
 ## [0.6.0] - 2026-12-18
 
 ### 新增

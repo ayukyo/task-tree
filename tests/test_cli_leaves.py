@@ -1,0 +1,246 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+
+import pytest
+
+from task_tree import TaskTree, __version__
+from task_tree.cli import main
+
+
+def _json(capsys) -> dict:
+    return json.loads(capsys.readouterr().out)
+
+
+def _database_counts(db_path) -> dict[str, int]:
+    with sqlite3.connect(db_path) as conn:
+        return {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+
+def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, capsys):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="CLI Leaves")
+    root_id = initialized["project"]["root_node_id"]
+    tree = TaskTree.open(db_path, actor="owner")
+    try:
+        branch_a = tree.branch_add(root_id, title="Branch A")
+        nested = tree.branch_add(branch_a["id"], title="Nested A")
+        branch_b = tree.branch_add(root_id, title="Branch B")
+        archived_branch = tree.branch_add(root_id, title="Archived branch")
+
+        open_leaf = tree.leaf_add(branch_a["id"], title="Ready leaf")
+        owner_leaf = tree.leaf_add(nested["id"], title="Owner active leaf")
+        owner_claim = tree.leaf_claim(owner_leaf["id"])
+        blocked_leaf = tree.leaf_add(branch_a["id"], title="Blocked leaf")
+        tree.leaf_block(blocked_leaf["id"], reason="Waiting for hardware")
+        alice_leaf = tree.leaf_add(branch_b["id"], title="Alice active leaf")
+        alice_tree = TaskTree.open(db_path, actor="alice")
+        try:
+            alice_claim = alice_tree.leaf_claim(alice_leaf["id"])
+        finally:
+            alice_tree.close()
+        archived_leaf = tree.leaf_add(archived_branch["id"], title="Archived leaf")
+        tree.branch_archive(archived_branch["id"])
+        before_list = tree.leaf_list(include_archived=True)
+    finally:
+        tree.close()
+    expected_all = [leaf["id"] for leaf in before_list["leaves"] if not leaf["archived"]]
+    branch_expected = [
+        leaf["id"]
+        for leaf in before_list["leaves"]
+        if leaf["id"] in {open_leaf["id"], owner_leaf["id"], blocked_leaf["id"]}
+    ]
+    before_counts = _database_counts(db_path)
+
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["command"] == "leaves"
+    assert payload["version"] == __version__
+    assert payload["workspace"] == str(workspace.resolve())
+    assert payload["project"]["name"] == "CLI Leaves"
+    assert payload["schema_version"] == 3
+    assert payload["total_matches"] == 4
+    assert [leaf["id"] for leaf in payload["leaves"]] == expected_all
+    assert payload["truncated"] is False
+    assert payload["next_cursor"] is None
+
+    by_id = {leaf["id"]: leaf for leaf in payload["leaves"]}
+    assert by_id[owner_leaf["id"]]["active_claim"] == {
+        "actor": "owner",
+        "expires_at": owner_claim["expires_at"],
+    }
+    assert by_id[alice_leaf["id"]]["active_claim"] == {
+        "actor": "alice",
+        "expires_at": alice_claim["expires_at"],
+    }
+    assert "claim_id" not in by_id[owner_leaf["id"]]["active_claim"]
+    assert "fence" not in by_id[owner_leaf["id"]]["active_claim"]
+
+    assert main(["leaves", str(workspace), "--status", "open", "--json"]) == 0
+    open_only = _json(capsys)
+    assert [leaf["id"] for leaf in open_only["leaves"]] == [open_leaf["id"]]
+    assert open_only["filters"] == {
+        "status": "open",
+        "claimed_by": None,
+        "branch_id": None,
+        "include_archived": False,
+    }
+
+    assert main(["leaves", str(workspace), "--claimed-by", "alice", "--json"]) == 0
+    alice_only = _json(capsys)
+    assert [leaf["id"] for leaf in alice_only["leaves"]] == [alice_leaf["id"]]
+
+    assert main(["leaves", str(workspace), "--branch", branch_a["id"], "--json"]) == 0
+    branch_scope = _json(capsys)
+    assert [leaf["id"] for leaf in branch_scope["leaves"]] == branch_expected
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--branch",
+                nested["id"],
+                "--status",
+                "blocked",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    assert _json(capsys)["leaves"] == []
+
+    assert main(["leaves", str(workspace), "--limit", "2", "--json"]) == 0
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == expected_all[:2]
+    assert first_page["total_matches"] == 4
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor
+
+    assert main(["leaves", str(workspace), "--limit", "2", "--cursor", cursor, "--json"]) == 0
+    second_page = _json(capsys)
+    assert [leaf["id"] for leaf in second_page["leaves"]] == expected_all[2:]
+    assert second_page["truncated"] is False
+    assert second_page["next_cursor"] is None
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--branch",
+                archived_branch["id"],
+                "--json",
+            ]
+        )
+        == 1
+    )
+    archived_error = _json(capsys)
+    assert archived_error["ok"] is False
+    assert archived_error["error"]["code"] == "ARCHIVED"
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--branch",
+                archived_branch["id"],
+                "--include-archived",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    archived_page = _json(capsys)
+    assert [leaf["id"] for leaf in archived_page["leaves"]] == [archived_leaf["id"]]
+    assert archived_page["leaves"][0]["archived"] is True
+    assert archived_page["filters"]["include_archived"] is True
+
+    assert main(["leaves", str(workspace), "--include-archived", "--json"]) == 0
+    all_leaves = _json(capsys)
+    assert len(all_leaves["leaves"]) == 5
+    assert all_leaves["total_matches"] == 5
+    assert _database_counts(db_path) == before_counts
+    after_tree = TaskTree.open(db_path, actor="owner")
+    try:
+        assert after_tree.leaf_list(include_archived=True) == before_list
+    finally:
+        after_tree.close()
+
+
+def test_leaves_human_output_and_workspace_environment(workspace, db_path, monkeypatch, capsys):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="人类可读队列")
+    root_id = initialized["project"]["root_node_id"]
+    tree = TaskTree.open(db_path, actor="owner")
+    try:
+        branch = tree.branch_add(root_id, title="运维分支")
+        running_leaf = tree.leaf_add(branch["id"], title="正在运行的叶子")
+        running_claim = tree.leaf_claim(running_leaf["id"])
+        second_running_leaf = tree.leaf_add(branch["id"], title="第二个运行中的叶子")
+        tree.leaf_claim(second_running_leaf["id"])
+        blocked_leaf = tree.leaf_add(branch["id"], title="等待硬件的叶子")
+        tree.leaf_block(blocked_leaf["id"], reason="等待串口设备")
+    finally:
+        tree.close()
+
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(workspace))
+    assert main(["leaves", "--status", "blocked"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert f"task-tree leaves {__version__}" in captured.out
+    assert "Project: 人类可读队列 (schema v3)" in captured.out
+    assert "Filters: status=blocked" in captured.out
+    assert "Leaves: 1 shown, 1 matched (limit 50)" in captured.out
+    assert f"- {blocked_leaf['id']} [blocked]" in captured.out
+    assert "  等待硬件的叶子" in captured.out
+    assert "  blocked: 等待串口设备" in captured.out
+    assert running_leaf["id"] not in captured.out
+
+    assert main(["leaves", "--claimed-by", "owner", "--limit", "1"]) == 0
+    claimed_out = capsys.readouterr().out
+    assert "Filters: claimed_by=owner" in claimed_out
+    assert "Leaves: 1 shown, 2 matched (limit 1)" in claimed_out
+    assert "[in_progress; claimed by owner until " in claimed_out
+    assert f"  expires_at={running_claim['expires_at']}" not in claimed_out
+    assert "More results available; next cursor:" in claimed_out
+    assert blocked_leaf["id"] not in claimed_out
+
+    assert main(["leaves", "--include-archived", "--json"]) == 0
+    data = _json(capsys)
+    assert data["workspace"] == str(workspace.resolve())
+    assert data["total_matches"] == 3
+
+
+@pytest.mark.parametrize(
+    ("arguments", "code"),
+    [
+        (["--status", "waiting"], "INVALID_ARGUMENT"),
+        (["--limit", "0"], "INVALID_ARGUMENT"),
+        (["--limit", "201"], "INVALID_ARGUMENT"),
+        (["--branch", "not-a-uuid"], "INVALID_ARGUMENT"),
+        (["--cursor", "not-a-cursor"], "INVALID_ARGUMENT"),
+    ],
+)
+def test_leaves_json_domain_errors(workspace, arguments, code, capsys):
+    TaskTree.initialize(workspace, actor="owner", project_name="Errors")
+    assert main(["leaves", str(workspace), *arguments, "--json"]) == 1
+    payload = _json(capsys)
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == code
+
+
+def test_leaves_missing_workspace_errors(workspace, capsys):
+    assert main(["leaves", str(workspace), "--json"]) == 1
+    payload = _json(capsys)
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "NOT_FOUND"
+
+    assert main(["leaves", str(workspace)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error [NOT_FOUND]" in captured.err

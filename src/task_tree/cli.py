@@ -16,6 +16,7 @@ from . import __version__
 from .core.service import TaskTree, workspace_db_path
 from .diagnostics import diagnose_workspace
 from .errors import ErrorCode, TaskTreeError
+from .limits import DEFAULT_LEAF_LIST_LIMIT
 
 
 class _JsonArgumentParser(argparse.ArgumentParser):
@@ -52,6 +53,13 @@ def _default_actor() -> str:
     except (OSError, KeyError):  # pragma: no cover - host account APIs vary
         login = ""
     return login.strip() or "owner"
+
+
+def _workspace_from_argument(path: str | None) -> str:
+    if path is not None:
+        return path
+    environment = os.environ.get("TASK_TREE_WORKSPACE")
+    return environment.strip() if environment and environment.strip() else "."
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -147,6 +155,54 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument(
         "--json", action="store_true", help="Print one machine-readable health report."
     )
+
+    leaves = sub.add_parser(
+        "leaves",
+        help="List leaves matching the work-queue filters without claiming them.",
+    )
+    leaves.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    leaves.add_argument(
+        "--status",
+        default=None,
+        help="Filter by effective status: open, in_progress, blocked, done or dropped.",
+    )
+    leaves.add_argument(
+        "--claimed-by",
+        default=None,
+        metavar="ACTOR",
+        help="Filter by the actor holding a current, unexpired claim.",
+    )
+    leaves.add_argument(
+        "--branch",
+        dest="branch_id",
+        default=None,
+        metavar="ID",
+        help="Limit results to leaves under this branch (including descendants).",
+    )
+    leaves.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_LEAF_LIST_LIMIT,
+        help=f"Maximum leaves to print, 1-200 (default: {DEFAULT_LEAF_LIST_LIMIT}).",
+    )
+    leaves.add_argument(
+        "--cursor",
+        default=None,
+        help="Opaque next_cursor from a previous response, for the next page.",
+    )
+    leaves.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Include archived leaves and allow an archived branch as --branch.",
+    )
+    leaves.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
     return parser
 
 
@@ -165,6 +221,41 @@ def _print_doctor(report: dict[str, object]) -> None:
         f"Result: {report['status']} "
         f"({summary['passed']} passed, {summary['warnings']} warnings, {summary['errors']} errors)"
     )
+
+
+def _print_leaves(payload: dict[str, object]) -> None:
+    project = payload["project"]
+    filters = payload["filters"]
+    print(f"task-tree leaves {__version__}")
+    print(f"Project: {project['name']} (schema v{payload['schema_version']})")
+    selected = []
+    if filters["status"] is not None:
+        selected.append(f"status={filters['status']}")
+    if filters["claimed_by"] is not None:
+        selected.append(f"claimed_by={filters['claimed_by']}")
+    if filters["branch_id"] is not None:
+        selected.append(f"branch_id={filters['branch_id']}")
+    if filters["include_archived"]:
+        selected.append("include_archived=true")
+    if selected:
+        print(f"Filters: {', '.join(selected)}")
+    items = payload["leaves"]
+    print(
+        f"Leaves: {len(items)} shown, {payload['total_matches']} matched (limit {payload['limit']})"
+    )
+    for leaf in items:
+        qualifiers = [leaf["effective_status"]]
+        if leaf["archived"]:
+            qualifiers.append("archived")
+        claim = leaf["active_claim"]
+        if claim is not None:
+            qualifiers.append(f"claimed by {claim['actor']} until {claim['expires_at']}")
+        print(f"- {leaf['id']} [{'; '.join(qualifiers)}]")
+        print(f"  {leaf['title']}")
+        if leaf["effective_status"] == "blocked" and leaf["blocked_reason"]:
+            print(f"  blocked: {leaf['blocked_reason']}")
+    if payload["truncated"]:
+        print(f"More results available; next cursor: {payload['next_cursor']}")
 
 
 def _write_export(output: str, text: str) -> None:
@@ -216,11 +307,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(__version__)
         return 0
     if args.command == "doctor":
-        if args.path is not None:
-            configured = args.path
-        else:
-            environment = os.environ.get("TASK_TREE_WORKSPACE")
-            configured = environment.strip() if environment and environment.strip() else "."
+        configured = _workspace_from_argument(args.path)
         report = diagnose_workspace(configured)
         if args.json:
             print(
@@ -232,6 +319,42 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             _print_doctor({"command": "doctor", "version": __version__, **report})
         return 0 if report["ok"] else 1
+    if args.command == "leaves":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.leaf_list(
+                    status=args.status,
+                    claimed_by=args.claimed_by,
+                    branch_id=args.branch_id,
+                    limit=args.limit,
+                    cursor=args.cursor,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
+            else:
+                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            return 1
+        payload = {
+            "command": "leaves",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_leaves(payload)
+        return 0
     if args.command == "mcp":
         from .mcp_server import run_server
 

@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)、[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)与 [v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)、[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)、[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)与 [v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)。
 
 ## 1. 结论摘要
 
@@ -183,6 +183,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | WSL2 Ubuntu + CPython 3.10.12；Windows CPython 3.15.0（本机受限沙箱） | **150 passed** / **140 passed（非 MCP）**；Ruff、格式、`uv lock --check` 通过 | `0.6.0` 本地回归；新增 `doctor` 的只读打开、健康/旧 schema/损坏/未初始化/不迁移不改数据/CLI 退出码覆盖。Windows 排除 `tests/test_mcp.py`，不宣称该环境执行了 MCP 测试。 |
 | 全新 venv 安装本地候选 wheel | **通过（安装与协议冒烟）** | `task-tree --version` 返回 `0.6.0`；`scripts/smoke_installed.py --expected-version 0.6.0` 验证 21 工具与真实 MCP stdio；安装版 `doctor --json` 对真实项目报告 healthy，前后数据库 SHA-256 相同。 |
 | 远端 CI、标签发布与本机全局宿主同步 | **通过（有边界）** | 发布提交 `f439c2a` 的四组 [CI run 50120600773](https://github.com/ayukyo/task-tree/actions/runs/50120600773) 全部成功；annotated tag `v0.6.0` 的 [Release run 50121063866](https://github.com/ayukyo/task-tree/actions/runs/50121063866) 测试/构建/安装冒烟成功、PyPI job skipped。从标签干净构建的 wheel 在 WSL2 安装为 `task-tree 0.6.0`（`INSTALLER=uv`，receipt 指向标签 wheel）；安装版 `doctor --json` 对真实项目返回 healthy、6 项检查通过，检查前后任务库 SHA-256 相同。完整 SKILL 逐字节同步到 Claude Code 与 Codex 用户级目录，两宿主各自真实加载技能并用既有用户级 MCP 完成一次只读 `tree_overview {}`，均返回 `meta.version=0.6.0`、同一真实项目与 7 个可见叶子。仅证明安装、发现、连接与只读读取，未验证自动触发、写路径、租约、并发或恢复。 |
+
+### 0.7.0（终端工作队列）
+
+`v0.7.0` 新增 CLI-only 终端工作队列 `task-tree leaves [path]`，不增加 MCP 工具（仍为 21 个）、不改变 schema（v3）、领域写入、租约语义或宿主支持结论。本地 158 passed/148 passed、Ruff、格式、锁文件、候选 wheel 安装与安装版 `leaves` 读取真实项目通过；远端 CI、标签发布与全局宿主同步结果待执行后更新，详见[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)。
 
 ## 4. 维护规则
 

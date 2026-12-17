@@ -7,7 +7,7 @@
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.10.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.11.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
@@ -34,7 +34,7 @@
 | `doc_get` | `document_id`*、`revision_no`（省略取最新）、`include_archived`（false） | 读指定修订或最新修订的标题、正文、哈希与元数据。历史修订不可修改。 |
 | `search` | `query`*（非空，最多 200 字符）、`limit` 默认 20（1–50）、`cursor`、`include_archived`（false） | 不区分大小写地搜索节点标题/说明、当前文档修订、产出与沉淀摘要。返回有界片段、类型与所属节点；分页游标见 `next_cursor`。 |
 
-## 终端只读概览、节点、工作队列与检索（CLI，不是 MCP 工具）
+## 终端只读概览、节点、工作队列、检索与文档（CLI，不是 MCP 工具）
 
 终端没有 MCP 宿主时，运行 `task-tree overview [path]` 从主干查看可见树。它复用 `tree_overview` 的归档过滤、休眠提示、活动认领摘要（仅 `actor`/`expires_at`，不含凭据）、稳定分页与截断原因，只是查看，不初始化、不认领、不写任务或事件。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND`。可选参数：`--max-depth`（默认 2，1–10）、`--limit`（默认 100，1–500）、`--cursor`、`--include-archived`、`--dormant-after-days`（默认 30，1–3650）、`--json`。默认输出按实际父子关系缩进的人读树与状态/认领/休眠/分页摘要；`--json` 返回单对象，含 `command`、`version`、`workspace` 与 `tree_overview` 的领域结果字段。截断页只包含部分节点，按 `next_cursor` 翻页；同普通命令一样，打开已有数据库时执行迁移检查，并非 `doctor` 式只读连接。
 
@@ -45,6 +45,8 @@
 终端没有 MCP 宿主时，运行 `task-tree search "<query>" [path]` 在节点标题/说明、当前文档修订、产出与沉淀摘要中检索。它复用 `TaskTree.search` 的非空 Unicode 查询、不区分大小写匹配、有界摘要与稳定游标分页；只查询，不认领、不写任务或事件，缺库返回 `NOT_FOUND` 且不初始化。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录。可选参数：`--limit LIMIT`（默认 20，1–50）、`--cursor CURSOR`、`--include-archived`（默认隐藏归档节点及其文档）、`--json`。默认输出 Query、结果类型/标题/ID、文档修订与所属节点、摘要片段和分页信息；`--json` 返回单对象，包含 `command`、`version`、`workspace` 与 `search` 的领域结果字段。它不返回认领凭据，也不替代 `doc_get` 阅读全文。
 
 终端需要查看单个分支或叶子的上下文时，运行 `task-tree show <node_id> [path]`。它复用 `node_get`，显示节点字段、有效状态、活动认领摘要（仅 `actor`/`expires_at`，不含凭据）、来源更新、子节点、文档元数据、产出与沉淀，不返回文档正文。子节点/文档/产出/沉淀分别支持 `--children-limit`（默认 50，1–100）、`--docs-limit`（默认 50，1–100）、`--outputs-limit`（默认 20，1–100）、`--sediments-limit`（默认 20，1–100）及对应的 `--children-cursor`、`--docs-cursor`、`--outputs-cursor`、`--sediments-cursor`；默认忽略归档内容，显式传 `--include-archived` 才可读取归档节点。它还支持 `--json`、在省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化，不认领、不写任务或事件。它是 CLI 适配层，不是 MCP 工具；`--json` 在领域结果上增加 `command`、`version`、`workspace`。
+
+从 `show` 的文档元数据取得文档 ID 后，运行 `task-tree doc <document_id> [path]` 读取一个修订的完整正文与元数据。它复用 `doc_get`：默认取最新修订，`--revision N` 取指定历史修订；默认拒绝归档分支里的文档，显式传 `--include-archived` 才可读取。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化，不认领、不写任务或事件。默认输出文档/节点/角色、修订号与是否最新、Revision ID、标题、创建者/时间、正文 SHA-256、可选 Note 与正文；`--json` 在领域结果上增加 `command`、`version`、`workspace`，保留 `doc_get` 的 `document`、`revision`、`latest_revision`、`is_latest`。它是 CLI 适配层，不是 MCP 工具；只读取一个已存在修订，不创建或改写文档，也不列出其他文档。
 
 ## 建树与编辑
 

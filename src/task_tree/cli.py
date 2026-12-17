@@ -338,6 +338,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="Allow an archived node and include archived children or related records.",
     )
     show.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
+
+    doc = sub.add_parser(
+        "doc",
+        help="Read one document revision's full content and metadata without MCP.",
+    )
+    doc.add_argument("document_id", help="Document id from task-tree show.")
+    doc.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    doc.add_argument(
+        "--revision",
+        dest="revision_no",
+        type=int,
+        default=None,
+        help="Specific revision number to read; omit for the latest revision.",
+    )
+    doc.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow reading a document from an archived branch.",
+    )
+    doc.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
     return parser
 
 
@@ -591,6 +616,29 @@ def _print_show(payload: dict[str, object]) -> None:
     _print_show_section_tail(payload["sediments"])
 
 
+def _print_doc(payload: dict[str, object]) -> None:
+    document = payload["document"]
+    revision = payload["revision"]
+    latest = payload["latest_revision"]
+    state = "latest" if payload["is_latest"] else "not latest"
+    print(f"task-tree doc {__version__}")
+    print(f"Workspace: {payload['workspace']}")
+    print(f"Document: {document['id']}")
+    print(f"Node: {document['node_id']}")
+    print(f"Role: {document['role']}")
+    print(f"Recorded by {document['created_by']} at {document['created_at']}")
+    print(f"Revision: {revision['revision_no']} of {latest} ({state})")
+    print(f"Revision ID: {revision['id']}")
+    print(f"Title: {revision['title']}")
+    print(f"Created by {revision['created_by']} at {revision['created_at']}")
+    print(f"Content SHA-256: {revision['content_sha256']}")
+    if revision["note"]:
+        print("Note:")
+        _print_indented_block(revision["note"])
+    print("Content:")
+    print(revision["content"])
+
+
 def _write_export(output: str, text: str) -> None:
     """Write an export atomically, leaving no partial file when the write fails."""
 
@@ -756,6 +804,39 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_search(payload)
+        return 0
+    if args.command == "doc":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.doc_get(
+                    args.document_id,
+                    revision_no=args.revision_no,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
+            else:
+                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            return 1
+        payload = {
+            "command": "doc",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_doc(payload)
         return 0
     if args.command == "show":
         configured = _workspace_from_argument(args.path)

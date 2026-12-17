@@ -138,6 +138,22 @@ def test_skill_documents_terminal_show() -> None:
     assert "不初始化" in tools
 
 
+def test_skill_documents_terminal_doc_reader() -> None:
+    skill = SKILL.read_text(encoding="utf-8")
+    tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
+    assert "task-tree doc" in skill
+    assert "task-tree doc" in tools
+    for flag in (
+        "--revision",
+        "--include-archived",
+        "--json",
+    ):
+        assert flag in tools
+    assert "不是 MCP 工具" in tools
+    assert "不认领" in tools
+    assert "不初始化" in tools
+
+
 def test_success_response_examples_match_runtime_version() -> None:
     versions: set[str] = set()
     for reference in (SKILL_DIR / "references").glob("*.md"):

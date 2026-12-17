@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.11.0] - 2026-12-18
+
+### 新增
+
+- **CLI-only 终端只读文档阅读 `task-tree doc <document_id> [path]`**：复用领域 `doc_get`，默认读取最新修订，`--revision N` 读取指定历史修订；人读输出文档/节点/角色、修订号与是否最新、Revision ID、标题、创建者/时间、正文 SHA-256、可选备注与完整正文。归档分支中的文档默认拒绝，显式 `--include-archived` 才可读取；缺库返回 `NOT_FOUND` 而不初始化，省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录。支持 `--json`；只读取一个已存在修订，不认领、不创建或改写文档、不写任务或事件。MCP 工具面保持 21 个，schema 仍为 v3，服务层、MCP 注册表、既有领域字段、状态机与写路径不变。
+- **技能参考同步**：`SKILL.md` 与 `references/tools.md` 说明 `doc` 的命令、参数、正文与 JSON 输出、归档与只读边界，明确它是终端命令而不是 MCP 工具；成功响应示例版本同步为 `0.11.0`。
+
+### 验证
+
+- 新增 `tests/test_cli_doc.py`（3 个测试）：覆盖最新/历史修订 JSON 与领域 `doc_get` 逐字段一致、读取前后业务数据不变、归档默认拒绝与显式包含、未知文档/修订与非法参数、缺库不初始化、错误信封及人读的标题/正文/备注/摘要。`tests/test_skill.py` 的新契约测试先真实失败，更新技能文档后通过。`0.11.0` 本地回归为 WSL2 完整套件 **193 passed**、Windows 排除 `tests/test_mcp.py` 后 **183 passed**；Ruff、格式与 `uv lock --check` 通过。
+- 标签产物摘要、隔离安装与真实 MCP stdio 冒烟、远端 CI/Release、WSL2 全局安装及维护者本机 Claude Code/Codex 用户级技能同步与只读 `doc` 验证见[v0.11.0 发布验证记录](docs/evidence/v0.11.0-release-verification.md)。PyPI 上传仍 skipped。
+
 ## [0.10.0] - 2026-12-18
 
 ### 新增

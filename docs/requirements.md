@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`，其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`；`v0.11.0` 新增终端只读文档正文 `doc`，其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -335,3 +335,9 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 `v0.10.0` 为终端维护者、脚本与审计者新增 CLI-only `task-tree show <node_id> [path]`：在 `overview`/`leaves`/`search` 定位之后，不启动 MCP 宿主也能读取单个分支或叶子的上下文。命令直接复用 `TaskTree.node_get`，显示节点字段、有效状态、活动认领摘要（仅 `actor`/`expires_at`，不含 `claim_id`/fence）、来源更新、子节点、文档元数据、产出与沉淀；不返回文档正文。四个分节分别支持 `--children-limit`（默认 50）、`--docs-limit`（默认 50）、`--outputs-limit`（默认 20）、`--sediments-limit`（默认 20），范围均为 1–100，以及对应的 `--...-cursor`；另支持 `--include-archived` 与 `--json`。默认隐藏归档节点及其内容，显式包含归档节点时可读取；缺库返回 `NOT_FOUND` 且不初始化，参数域或游标错误沿用 `INVALID_ARGUMENT`。省略路径时读取 `TASK_TREE_WORKSPACE` 或当前目录；`--json` 在领域结果上增加 `command="show"`、`version` 与解析后的 `workspace`。它只查询，不认领、不续租、不写任务或事件；与普通命令一样打开已有库时执行正常迁移检查，不是 `doctor` 式只读连接。MCP 工具面仍 21 个、schema 仍 v3，服务层、MCP 注册表、既有字段、状态机与写路径不变。
 
 新增 `tests/test_cli_show.py`（5 个用例）覆盖主干/叶子上下文与文档元数据、活动认领凭据隐藏、归档默认隐藏与显式包含/`--include-archived`、四节上限与游标透传的人读/JSON 输出、环境变量路径、缺库不初始化以及只读不改任务数据；`tests/test_skill.py` 新增 `test_skill_documents_terminal_show` 锁定宿主可见技能与工具参考中的命令、六个标志和只读/非 MCP 边界。两个测试均先在实现或文档修改前真实失败，再在实现与文档同步后通过。本地回归、标签发布、WSL2 全局安装与本机 Claude Code/Codex 同步结果见[v0.10.0 发布验证记录](evidence/v0.10.0-release-verification.md)。其余未交付项和宿主支持边界不变。
+
+### 9.12 v0.11.0 实装与验收状态（2026-12-18）
+
+`v0.11.0` 为终端维护者、读者与审计者新增 CLI-only `task-tree doc <document_id> [path]`：`show` 已能给出文档元数据但不返回正文，而启动 MCP 宿主只为阅读一篇资料又过重。命令直接复用 `TaskTree.doc_get`，默认读取最新修订，`--revision N` 读取指定历史修订；人读输出文档/节点/角色、修订号与是否最新、Revision ID、标题、创建者/时间、正文 SHA-256、可选备注与完整正文。归档分支中的文档默认返回 `ARCHIVED`，显式 `--include-archived` 才可读取；省略路径时读取 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化，未知文档/修订返回 `NOT_FOUND`，无效文档 ID 或修订号返回 `INVALID_ARGUMENT`。`--json` 在领域结果上增加 `command="doc"`、`version` 与解析后的 `workspace`，保留 `doc_get` 的 `document`、`revision`、`latest_revision`、`is_latest`。它只读取一个已存在修订，不认领、不创建或改写文档、不写任务或事件；与普通命令一样打开已有库时执行正常迁移检查，不是 `doctor` 式只读连接。MCP 工具面仍 21 个、schema 仍 v3，服务层、MCP 注册表、既有字段、状态机与写路径不变。
+
+新增 `tests/test_cli_doc.py`（3 个用例）覆盖最新/历史修订 JSON 与领域结果逐字段一致、读取前后业务数据不变、归档默认拒绝与显式包含、未知文档/非法修订号、缺库不初始化、错误信封、人读输出及 `TASK_TREE_WORKSPACE`。`tests/test_skill.py` 新增 `test_skill_documents_terminal_doc_reader`，锁定技能与工具参考中的命令、参数及只读/非 MCP 边界；该契约先在技能文档更新前真实失败，补文档后通过。`0.11.0` 本地回归为 WSL2 完整套件 **193 passed**、Windows 非 MCP **183 passed**；Ruff、格式与 `uv lock --check` 通过。发布、WSL2 全局安装与双宿主只读验证结果见[v0.11.0 发布验证记录](evidence/v0.11.0-release-verification.md)；其余未交付项和宿主支持边界不变。

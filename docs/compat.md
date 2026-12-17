@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)、[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)、[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)、[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)、[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)、[v0.8.0 发布验证记录](evidence/v0.8.0-release-verification.md)、[v0.9.0 发布验证记录](evidence/v0.9.0-release-verification.md)、[v0.9.1 发布验证记录](evidence/v0.9.1-release-verification.md)与 [v0.10.0 发布验证记录](evidence/v0.10.0-release-verification.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)、[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)、[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)、[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)、[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)、[v0.8.0 发布验证记录](evidence/v0.8.0-release-verification.md)、[v0.9.0 发布验证记录](evidence/v0.9.0-release-verification.md)、[v0.9.1 发布验证记录](evidence/v0.9.1-release-verification.md)与 [v0.10.0 发布验证记录](evidence/v0.10.0-release-verification.md)及 [v0.11.0 发布验证记录](evidence/v0.11.0-release-verification.md)。
 
 ## 1. 结论摘要
 
@@ -207,6 +207,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### 0.10.0（终端只读节点上下文）
 
 `v0.10.0` 新增 CLI-only 终端只读节点上下文 `task-tree show <node_id> [path]`，复用领域 `node_get` 查看单个可见分支或叶子的字段、有效状态、活动认领摘要、来源更新、子节点、文档元数据、产出与沉淀；四节各有独立上限/游标，支持 `--include-archived` 与 `--json`。它只查询，不认领、不续租、不写任务或事件，不返回文档正文或认领凭据，不替代 `doc_get`；缺库不初始化，已有库仍执行正常迁移检查。不新增 MCP 工具（仍为 21 个）、不改变 schema v3、服务层、MCP 注册表、既有字段、状态机或写路径，也不扩大宿主支持结论。`0.10.0` 本地回归为 WSL2 完整套件 **189 passed**、Windows 非 MCP **179 passed**，Ruff、格式、`uv lock --check` 与候选 wheel 真实 MCP 冒烟通过；远端 CI、标签安装及 Claude Code/Codex 用户级只读同步见[v0.10.0 发布验证记录](evidence/v0.10.0-release-verification.md)。
+
+### 0.11.0（终端只读文档正文）
+
+`v0.11.0` 新增 CLI-only 终端只读文档正文 `task-tree doc <document_id> [path]`，复用领域 `doc_get` 读取最新修订或用 `--revision N` 读取指定历史修订；人读与 `--json` 输出文档/节点/角色、修订号与是否最新、标题、创建者/时间、正文 SHA-256、可选备注与完整正文。归档分支中的文档默认拒绝，显式 `--include-archived` 才可读取；缺库不初始化，不认领、不创建或改写文档、不写任务或事件。不新增 MCP 工具（仍为 21 个）、不改变 schema v3、服务层、MCP 注册表、既有字段、状态机或写路径，也不扩大宿主支持结论。`0.11.0` 本地回归为 WSL2 完整套件 **193 passed**、Windows 非 MCP **183 passed**，Ruff、格式、`uv lock --check` 与候选 wheel 真实 MCP 冒烟通过；远端 CI、标签安装及 Claude Code/Codex 用户级只读同步见[v0.11.0 发布验证记录](evidence/v0.11.0-release-verification.md)。
 
 ## 4. 维护规则
 

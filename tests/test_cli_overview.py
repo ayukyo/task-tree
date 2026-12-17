@@ -1,0 +1,297 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timedelta
+
+import pytest
+
+from task_tree import TaskTree, __version__
+from task_tree.cli import main
+from task_tree.clock import SystemClock
+
+
+class _FixedClock:
+    def __init__(self, value: datetime) -> None:
+        self.value = value
+
+    def now(self) -> datetime:
+        return self.value
+
+
+def _json(capsys) -> dict:
+    return json.loads(capsys.readouterr().out)
+
+
+def _database_counts(db_path) -> dict[str, int]:
+    with sqlite3.connect(db_path) as conn:
+        return {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+
+def _seed_overview_workspace(workspace, db_path) -> dict[str, dict]:
+    now = SystemClock().now()
+    initialized = TaskTree.initialize(
+        workspace,
+        actor="owner",
+        project_name="CLI Overview",
+        clock=SystemClock(),
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=SystemClock()) as tree:
+        branch_a = tree.branch_add(root_id, title="Branch A")
+        nested = tree.branch_add(branch_a["id"], title="Nested A")
+        branch_b = tree.branch_add(root_id, title="Branch B")
+        archived_branch = tree.branch_add(root_id, title="Archived branch")
+        open_leaf = tree.leaf_add(branch_a["id"], title="Ready leaf")
+        claimed_leaf = tree.leaf_add(branch_a["id"], title="Active leaf")
+        claim = tree.leaf_claim(claimed_leaf["id"])
+        blocked_leaf = tree.leaf_add(branch_b["id"], title="Blocked leaf")
+        tree.leaf_block(blocked_leaf["id"], reason="Waiting for hardware")
+        archived_leaf = tree.leaf_add(archived_branch["id"], title="Archived leaf")
+        tree.branch_archive(archived_branch["id"])
+    with TaskTree.open(
+        db_path,
+        actor="owner",
+        clock=_FixedClock(now - timedelta(days=90)),
+    ) as old_tree:
+        dormant_branch = old_tree.branch_add(root_id, title="Dormant branch")
+        dormant_leaf = old_tree.leaf_add(dormant_branch["id"], title="Old leaf")
+    return {
+        "root": {"id": root_id},
+        "branch_a": branch_a,
+        "nested": nested,
+        "branch_b": branch_b,
+        "archived_branch": archived_branch,
+        "open_leaf": open_leaf,
+        "claimed_leaf": claimed_leaf,
+        "claim": claim,
+        "blocked_leaf": blocked_leaf,
+        "archived_leaf": archived_leaf,
+        "dormant_branch": dormant_branch,
+        "dormant_leaf": dormant_leaf,
+    }
+
+
+def test_overview_json_scope_pagination_dormancy_and_read_only(workspace, db_path, capsys):
+    nodes = _seed_overview_workspace(workspace, db_path)
+    before_counts = _database_counts(db_path)
+    expected_visible_ids = [
+        nodes["root"]["id"],
+        nodes["dormant_branch"]["id"],
+        nodes["branch_a"]["id"],
+        nodes["branch_b"]["id"],
+        nodes["dormant_leaf"]["id"],
+        nodes["nested"]["id"],
+        nodes["open_leaf"]["id"],
+        nodes["claimed_leaf"]["id"],
+        nodes["blocked_leaf"]["id"],
+    ]
+
+    assert main(["overview", str(workspace), "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["command"] == "overview"
+    assert payload["version"] == __version__
+    assert payload["workspace"] == str(workspace.resolve())
+    assert payload["project"]["name"] == "CLI Overview"
+    assert payload["schema_version"] == 3
+    assert payload["include_archived"] is False
+    assert payload["max_depth"] == 2
+    assert payload["limit"] == 100
+    assert payload["dormant_after_days"] == 30
+    assert payload["truncated"] is False
+    assert payload["truncated_reasons"] == []
+    assert payload["next_cursor"] is None
+    assert payload["leaf_status_counts"] == {
+        "open": 2,
+        "in_progress": 1,
+        "blocked": 1,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert payload["total_visible_nodes"] == len(expected_visible_ids)
+    assert [node["id"] for node in payload["nodes"]] == expected_visible_ids
+    by_id = {node["id"]: node for node in payload["nodes"]}
+    assert by_id[nodes["root"]["id"]]["child_count"] == 3
+    assert by_id[nodes["branch_a"]["id"]]["child_count"] == 3
+    assert by_id[nodes["claimed_leaf"]["id"]]["active_claim"] == {
+        "actor": "owner",
+        "expires_at": nodes["claim"]["expires_at"],
+    }
+    assert "claim_id" not in by_id[nodes["claimed_leaf"]["id"]]["active_claim"]
+    assert "fence" not in by_id[nodes["claimed_leaf"]["id"]]["active_claim"]
+    assert by_id[nodes["dormant_branch"]["id"]]["dormant"] is True
+    assert by_id[nodes["branch_a"]["id"]]["dormant"] is False
+    assert by_id[nodes["branch_b"]["id"]]["dormant"] is False
+    assert all(node["archived"] is False for node in payload["nodes"])
+    assert nodes["archived_branch"]["id"] not in by_id
+    assert nodes["archived_leaf"]["id"] not in by_id
+
+    assert main(["overview", str(workspace), "--include-archived", "--json"]) == 0
+    archived = _json(capsys)
+    archived_by_id = {node["id"]: node for node in archived["nodes"]}
+    assert archived["include_archived"] is True
+    assert archived["total_visible_nodes"] == 11
+    assert archived_by_id[nodes["archived_branch"]["id"]]["archived"] is True
+    assert archived_by_id[nodes["archived_leaf"]["id"]]["archived"] is True
+    assert archived_by_id[nodes["root"]["id"]]["child_count"] == 4
+    assert archived["leaf_status_counts"]["open"] == 3
+
+    assert main(["overview", str(workspace), "--max-depth", "1", "--json"]) == 0
+    shallow = _json(capsys)
+    assert [node["id"] for node in shallow["nodes"]] == [
+        nodes["root"]["id"],
+        nodes["dormant_branch"]["id"],
+        nodes["branch_a"]["id"],
+        nodes["branch_b"]["id"],
+    ]
+    assert shallow["max_depth"] == 1
+    assert shallow["total_visible_nodes"] == 4
+    assert shallow["truncated"] is True
+    assert shallow["truncated_reasons"] == ["max_depth"]
+    assert shallow["next_cursor"] is None
+    assert shallow["leaf_status_counts"] == {
+        "open": 0,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+
+    assert main(["overview", str(workspace), "--dormant-after-days", "3650", "--json"]) == 0
+    fresh = _json(capsys)
+    assert fresh["dormant_after_days"] == 3650
+    assert all(node["dormant"] is False for node in fresh["nodes"])
+
+    paged_ids: list[str] = []
+    cursor = None
+    pages = 0
+    while True:
+        arguments = ["overview", str(workspace), "--limit", "2", "--json"]
+        if cursor is not None:
+            arguments += ["--cursor", cursor]
+        assert main(arguments) == 0
+        page = _json(capsys)
+        pages += 1
+        assert page["total_visible_nodes"] == len(expected_visible_ids)
+        assert page["limit"] == 2
+        paged_ids.extend(node["id"] for node in page["nodes"])
+        if pages == 1:
+            assert len(page["nodes"]) == 2
+            assert page["truncated"] is True
+            assert page["truncated_reasons"] == ["max_nodes"]
+            assert page["next_cursor"] is not None
+        cursor = page["next_cursor"]
+        if cursor is None:
+            assert page["truncated"] is False
+            break
+    assert pages == 5
+    assert paged_ids == expected_visible_ids
+    assert _database_counts(db_path) == before_counts
+
+
+def test_overview_human_output_hierarchy_filters_and_environment(
+    workspace, db_path, monkeypatch, capsys
+):
+    now = SystemClock().now()
+    initialized = TaskTree.initialize(
+        workspace,
+        actor="owner",
+        project_name="首次接入项目",
+        clock=SystemClock(),
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=SystemClock()) as tree:
+        active_branch = tree.branch_add(root_id, title="交付分支")
+        running_leaf = tree.leaf_add(active_branch["id"], title="正在执行的叶子")
+        running_claim = tree.leaf_claim(running_leaf["id"])
+        blocked_leaf = tree.leaf_add(active_branch["id"], title="被阻塞的叶子")
+        tree.leaf_block(blocked_leaf["id"], reason="等待串口设备")
+    with TaskTree.open(
+        db_path,
+        actor="owner",
+        clock=_FixedClock(now - timedelta(days=90)),
+    ) as old_tree:
+        dormant_branch = old_tree.branch_add(root_id, title="休眠分支")
+        dormant_leaf = old_tree.leaf_add(dormant_branch["id"], title="旧叶子")
+
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(workspace))
+    assert main(["overview"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    lines = captured.out.splitlines()
+    assert lines[0] == f"task-tree overview {__version__}"
+    assert lines[1] == "Project: 首次接入项目 (schema v3)"
+    assert lines[2] == "Tree: 6 shown, 6 visible (max depth 2, limit 100)"
+    assert lines[3] == "Leaf status: open=1, in_progress=1, blocked=1, done=0, dropped=0"
+    assert lines[4] == f"- [branch; children=2] 首次接入项目 ({root_id})"
+    assert lines[5] == f"  - [branch; children=1; dormant] 休眠分支 ({dormant_branch['id']})"
+    assert lines[6] == f"    - [leaf; open] 旧叶子 ({dormant_leaf['id']})"
+    assert lines[7] == f"  - [branch; children=2] 交付分支 ({active_branch['id']})"
+    assert lines[8] == (
+        f"    - [leaf; in_progress; claimed by owner until {running_claim['expires_at']}] "
+        f"正在执行的叶子 ({running_leaf['id']})"
+    )
+    assert lines[9] == f"    - [leaf; blocked] 被阻塞的叶子 ({blocked_leaf['id']})"
+    assert "expires_at=" not in captured.out
+
+    assert main(["overview", "--max-depth", "1"]) == 0
+    shallow = capsys.readouterr().out
+    assert "Tree: 3 shown, 3 visible (max depth 1, limit 100)" in shallow
+    assert "正在执行的叶子" not in shallow
+    assert "Truncated: max_depth" in shallow
+    assert "More results available" not in shallow
+
+    assert main(["overview", "--limit", "2"]) == 0
+    first_page = capsys.readouterr().out
+    assert "Tree: 2 shown, 6 visible (max depth 2, limit 2)" in first_page
+    assert "Truncated: max_nodes" in first_page
+    assert "More results available; next cursor:" in first_page
+    assert root_id in first_page
+    assert dormant_branch["id"] in first_page
+    assert active_branch["id"] not in first_page
+
+    assert main(["overview", "--dormant-after-days", "3650"]) == 0
+    tuned = capsys.readouterr().out
+    assert "Filters: dormant_after_days=3650" in tuned
+    assert f"  - [branch; children=1] 休眠分支 ({dormant_branch['id']})" in tuned
+    assert "[branch; children=1; dormant]" not in tuned
+
+    assert main(["overview", "--include-archived", "--json"]) == 0
+    data = _json(capsys)
+    assert data["workspace"] == str(workspace.resolve())
+    assert data["include_archived"] is True
+
+
+@pytest.mark.parametrize(
+    ("arguments", "code"),
+    [
+        (["--max-depth", "0"], "INVALID_ARGUMENT"),
+        (["--max-depth", "11"], "INVALID_ARGUMENT"),
+        (["--limit", "0"], "INVALID_ARGUMENT"),
+        (["--limit", "501"], "INVALID_ARGUMENT"),
+        (["--dormant-after-days", "0"], "INVALID_ARGUMENT"),
+        (["--dormant-after-days", "3651"], "INVALID_ARGUMENT"),
+        (["--cursor", "not-a-cursor"], "INVALID_ARGUMENT"),
+    ],
+)
+def test_overview_json_domain_errors(workspace, arguments, code, capsys):
+    TaskTree.initialize(workspace, actor="owner", project_name="Errors")
+    assert main(["overview", str(workspace), *arguments, "--json"]) == 1
+    payload = _json(capsys)
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == code
+
+
+def test_overview_missing_workspace_errors(workspace, capsys):
+    assert main(["overview", str(workspace), "--json"]) == 1
+    payload = _json(capsys)
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "NOT_FOUND"
+
+    assert main(["overview", str(workspace)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error [NOT_FOUND]" in captured.err

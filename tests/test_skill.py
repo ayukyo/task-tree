@@ -80,3 +80,21 @@ def test_skill_documents_terminal_leaves_queue() -> None:
     ):
         assert flag in tools
     assert "不认领" in tools
+
+
+def test_skill_documents_terminal_overview_view() -> None:
+    skill = SKILL.read_text(encoding="utf-8")
+    tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
+    assert "task-tree overview" in skill
+    assert "task-tree overview" in tools
+    for flag in (
+        "--max-depth",
+        "--include-archived",
+        "--dormant-after-days",
+        "--limit",
+        "--cursor",
+        "--json",
+    ):
+        assert flag in tools
+    assert "不认领" in tools
+    assert "不初始化" in tools

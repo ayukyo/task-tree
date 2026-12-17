@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.8.0] - 2026-12-18
+
+### 新增
+
+- **CLI-only 终端只读树总览 `task-tree overview [path]`**：复用领域 `tree_overview` 的可见节点骨架、归档/休眠、活动认领摘要、稳定分页与截断原因，默认按真实父子关系缩进输出人读树，并支持 `--json`、`--max-depth`、`--limit`、`--cursor`、`--include-archived`、`--dormant-after-days`。只查询，不认领、不续租、不写任务或事件；缺库返回 `NOT_FOUND` 而不初始化，已有库仍执行正常迁移检查。MCP 工具面保持 21 个且不新增工具，schema 仍为 v3，既有字段、状态机与写路径不变。
+- **技能参考同步**：`SKILL.md` 与 `references/tools.md` 说明 `overview` 的命令、参数、人读/JSON 输出与只读边界；更新技能文档契约测试锁定宿主可见说明，不把该 CLI 误写成第 22 个 MCP 工具。
+
+### 验证
+
+- 新增 `tests/test_cli_overview.py`（10 个测试）：覆盖按真实父子关系缩进、页外父节点作为独立根、归档/休眠/活动认领/阻塞标记、参数校验范围、游标分页、环境变量路径、单对象 JSON、错误信封、缺库不初始化与读取前后任务库不变；`0.8.0` 本地回归为 WSL2 完整套件 **170 passed**、Windows 排除 `tests/test_mcp.py` 后 **160 passed**，Ruff、格式与 `uv lock --check` 通过。
+- 候选 wheel/sdist 摘要、全新 venv 安装与真实 MCP stdio 冒烟结果见[v0.8.0 发布验证记录](docs/evidence/v0.8.0-release-verification.md)。远端 CI、标签 Release 与维护者本机双宿主同步结果将在发布后补录到同一证据文件；不把尚未执行的项目写成通过。
+
 ## [0.7.1] - 2026-12-18
 
 ### 修复

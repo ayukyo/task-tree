@@ -1,4 +1,4 @@
-"""Command-line entry point: workspaces, portable snapshots and the stdio MCP server."""
+"""Command-line entry point: workspaces, snapshots, read-only views and the stdio MCP server."""
 
 from __future__ import annotations
 
@@ -16,7 +16,15 @@ from . import __version__
 from .core.service import TaskTree, workspace_db_path
 from .diagnostics import diagnose_workspace
 from .errors import ErrorCode, TaskTreeError
-from .limits import DEFAULT_LEAF_LIST_LIMIT
+from .limits import (
+    DEFAULT_DORMANT_AFTER_DAYS,
+    DEFAULT_LEAF_LIST_LIMIT,
+    DEFAULT_OVERVIEW_DEPTH,
+    DEFAULT_OVERVIEW_LIMIT,
+    MAX_DORMANT_AFTER_DAYS,
+    MAX_OVERVIEW_DEPTH,
+    MAX_OVERVIEW_LIMIT,
+)
 
 
 class _JsonArgumentParser(argparse.ArgumentParser):
@@ -203,6 +211,56 @@ def build_parser() -> argparse.ArgumentParser:
     leaves.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
+
+    overview = sub.add_parser(
+        "overview",
+        help="Show a read-only overview of the trunk, branches and leaves without MCP.",
+    )
+    overview.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    overview.add_argument(
+        "--max-depth",
+        type=int,
+        default=DEFAULT_OVERVIEW_DEPTH,
+        help=(
+            f"Branch depth to expand, 1-{MAX_OVERVIEW_DEPTH} "
+            f"(default: {DEFAULT_OVERVIEW_DEPTH}; the trunk is depth 0)."
+        ),
+    )
+    overview.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_OVERVIEW_LIMIT,
+        help=(
+            f"Maximum nodes to print, 1-{MAX_OVERVIEW_LIMIT} (default: {DEFAULT_OVERVIEW_LIMIT})."
+        ),
+    )
+    overview.add_argument(
+        "--cursor",
+        default=None,
+        help="Opaque next_cursor from a previous response, for the next page.",
+    )
+    overview.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Include archived branches and their descendants.",
+    )
+    overview.add_argument(
+        "--dormant-after-days",
+        type=int,
+        default=DEFAULT_DORMANT_AFTER_DAYS,
+        help=(
+            f"Days without subtree activity before a branch is shown as dormant, "
+            f"1-{MAX_DORMANT_AFTER_DAYS} (default: {DEFAULT_DORMANT_AFTER_DAYS})."
+        ),
+    )
+    overview.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
     return parser
 
 
@@ -255,6 +313,60 @@ def _print_leaves(payload: dict[str, object]) -> None:
         if leaf["effective_status"] == "blocked" and leaf["blocked_reason"]:
             print(f"  blocked: {leaf['blocked_reason']}")
     if payload["truncated"]:
+        print(f"More results available; next cursor: {payload['next_cursor']}")
+
+
+def _print_overview(payload: dict[str, object]) -> None:
+    project = payload["project"]
+    print(f"task-tree overview {__version__}")
+    print(f"Project: {project['name']} (schema v{payload['schema_version']})")
+    print(
+        f"Tree: {len(payload['nodes'])} shown, {payload['total_visible_nodes']} visible "
+        f"(max depth {payload['max_depth']}, limit {payload['limit']})"
+    )
+    filters = []
+    if payload["include_archived"]:
+        filters.append("include_archived=true")
+    if payload["dormant_after_days"] != DEFAULT_DORMANT_AFTER_DAYS:
+        filters.append(f"dormant_after_days={payload['dormant_after_days']}")
+    if filters:
+        print(f"Filters: {', '.join(filters)}")
+    counts = payload["leaf_status_counts"]
+    print("Leaf status: " + ", ".join(f"{status}={counts[status]}" for status in counts))
+    nodes = payload["nodes"]
+    visible_ids = {node["id"] for node in nodes}
+    children: dict[str, list[dict[str, object]]] = {}
+    roots: list[dict[str, object]] = []
+    for node in nodes:
+        parent_id = node["parent_id"]
+        if parent_id is not None and parent_id in visible_ids:
+            children.setdefault(parent_id, []).append(node)
+        else:
+            roots.append(node)
+
+    def print_node(node: dict[str, object], depth: int) -> None:
+        qualifiers = [node["kind"]]
+        if node["kind"] == "leaf":
+            qualifiers.append(node["effective_status"])
+        else:
+            qualifiers.append(f"children={node['child_count']}")
+        if node["archived"]:
+            qualifiers.append("archived")
+        if node["dormant"]:
+            qualifiers.append("dormant")
+        claim = node["active_claim"]
+        if claim is not None:
+            qualifiers.append(f"claimed by {claim['actor']} until {claim['expires_at']}")
+        indent = "  " * depth
+        print(f"{indent}- [{'; '.join(qualifiers)}] {node['title']} ({node['id']})")
+        for child in children.get(node["id"], []):
+            print_node(child, depth + 1)
+
+    for root in roots:
+        print_node(root, root["depth"])
+    if payload["truncated"]:
+        print(f"Truncated: {', '.join(payload['truncated_reasons'])}")
+    if payload["next_cursor"] is not None:
         print(f"More results available; next cursor: {payload['next_cursor']}")
 
 
@@ -354,6 +466,41 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_leaves(payload)
+        return 0
+    if args.command == "overview":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.tree_overview(
+                    max_depth=args.max_depth,
+                    limit=args.limit,
+                    cursor=args.cursor,
+                    include_archived=args.include_archived,
+                    dormant_after_days=args.dormant_after_days,
+                )
+        except TaskTreeError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
+            else:
+                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            return 1
+        payload = {
+            "command": "overview",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_overview(payload)
         return 0
     if args.command == "mcp":
         from .mcp_server import run_server

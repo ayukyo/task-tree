@@ -44,7 +44,7 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.11.0：新增终端只读文档阅读 `task-tree doc <document_id> [path]`。** 终端可用 `overview`、`leaves`、`search` 与 `show` 定位节点并发现文档，但读取一篇主干或分支资料的正文仍需 MCP 宿主或读库脚本。本版复用 `doc_get`，默认读取最新修订，`--revision N` 读取指定历史修订；输出文档/节点/角色、修订号与是否最新、Revision ID、标题、创建者/时间、正文 SHA-256、可选备注与完整正文。归档分支中的文档默认返回 `ARCHIVED`，显式 `--include-archived` 才可读取；缺库返回 `NOT_FOUND` 且不初始化。支持 `--json`，也支持省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；它只读取一个已存在修订，不认领、不创建或改写文档、不写任务或事件。MCP 工具面保持 21 个，schema 仍为 v3，服务层、MCP 注册表与写路径不变。`0.11.0` 本地回归为 WSL2 完整套件 **193 passed**、Windows 非 MCP **183 passed**，发布与双宿主同步结果见[v0.11.0 发布验证记录](docs/evidence/v0.11.0-release-verification.md)。
+**v0.12.0：新增终端只读修订目录 `task-tree revisions <document_id> [path]`。** `doc` 已能按修订号读正文，但在决定读哪一版之前，终端无法直接列出修订历史；MCP 宿主或读库脚本仍是唯一入口。本版复用只读领域查询 `doc_revisions`，默认按修订号从新到旧，每页默认 20 条（1–100），`--before N` 只取严格小于 N 的修订；输出文档/节点/角色、最新修订号及每条修订的 Revision ID、修订号、创建标题、创建者/时间、正文 SHA-256 和可选备注，字段白名单不返回正文。归档文档默认返回 `ARCHIVED`，显式 `--include-archived` 才可读取；支持 `--json`，缺库返回 `NOT_FOUND` 且不初始化。只查询，不认领、不创建或修改修订、不写任务或事件。MCP 工具面保持 21 个，schema 仍为 v3，写路径未改。支持 `--limit`、`--before`、`--include-archived` 与 `--json`；下一页游标为 `next_before`，需查看某版正文再调用 `doc --revision N`。发布与双宿主同步结果见[v0.12.0 发布验证记录](docs/evidence/v0.12.0-release-verification.md)。
 
 **v0.10.0（历史版本）：新增终端只读节点上下文 `task-tree show <node_id> [path]`。** 终端用户此前可用 `overview`/`leaves`/`search` 定位节点，但查看单个分支或叶子的完整上下文仍需 MCP 宿主或脚本。本版复用 `node_get`，输出节点字段、有效状态、活动认领摘要（仅 `actor`/`expires_at`）、来源更新、子节点、文档元数据、产出与沉淀；不返回文档正文与认领凭据。支持子节点/文档/产出/沉淀各自的 `--children-limit`、`--docs-limit`、`--outputs-limit`、`--sediments-limit`（默认 50/50/20/20，范围 1–100）及对应的 `--...-cursor`，还支持 `--include-archived` 与 `--json`；默认忽略归档，缺库返回 `NOT_FOUND` 且不初始化，只查询，不认领、不写任务或事件。自 `v0.5.0` 起工具面增至 21 个，本版保持 21 个；schema 仍为 v3，既有领域行为与写路径不变。先行的 5 个 CLI 测试和技能文档防回归测试先失败后通过；本地回归、发布与双宿主同步结果见[v0.10.0 发布验证记录](docs/evidence/v0.10.0-release-verification.md)。
 
@@ -89,15 +89,15 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ### 1. 安装并初始化工作区
 
-**从 Git 标签安装（当前 `v0.11.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.11.0"`，不能省略为 `uvx --from task-tree`。
+**从 Git 标签安装（当前 `v0.12.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.12.0"`，不能省略为 `uvx --from task-tree`。
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.11.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.12.0" task-tree
 task-tree --version
 task-tree init ~/work/my-project --actor alice --json
 ```
 
-若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.11.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看单个节点可运行 `task-tree show <node-id> ~/work/my-project --json`；从文档元数据取到 ID 后可运行 `task-tree doc <document-id> ~/work/my-project`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status in_progress --json`；检索已有知识可运行 `task-tree search "发布" ~/work/my-project --limit 10`（或 `--json`）；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
+若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.12.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看单个节点可运行 `task-tree show <node-id> ~/work/my-project --json`；从文档元数据取到 ID 后可运行 `task-tree doc <document-id> ~/work/my-project`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status in_progress --json`；检索已有知识可运行 `task-tree search "发布" ~/work/my-project --limit 10`（或 `--json`）；列出文档修订可先运行 `task-tree revisions <document-id> ~/work/my-project`（或 `--json`）；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
 
 **从源码安装（开发与贡献）：**
 
@@ -214,6 +214,7 @@ uv tool run ruff format --check .
 | [v0.9.1 发布验证记录](docs/evidence/v0.9.1-release-verification.md) | 技能参考响应示例版本契约的测试先行、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与该示例的读取验证。 |
 | [v0.10.0 发布验证记录](docs/evidence/v0.10.0-release-verification.md) | 终端只读 `show` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读节点上下文验证。 |
 | [v0.11.0 发布验证记录](docs/evidence/v0.11.0-release-verification.md) | 终端只读 `doc` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读文档正文验证。 |
+| [v0.12.0 发布验证记录](docs/evidence/v0.12.0-release-verification.md) | 终端只读 `revisions` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读验证。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |

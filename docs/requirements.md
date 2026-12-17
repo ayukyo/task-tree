@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`；`v0.11.0` 新增终端只读文档正文 `doc`，其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`；`v0.11.0` 新增终端只读文档正文 `doc`；`v0.12.0` 新增终端只读修订目录 `revisions`，其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -341,3 +341,8 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 `v0.11.0` 为终端维护者、读者与审计者新增 CLI-only `task-tree doc <document_id> [path]`：`show` 已能给出文档元数据但不返回正文，而启动 MCP 宿主只为阅读一篇资料又过重。命令直接复用 `TaskTree.doc_get`，默认读取最新修订，`--revision N` 读取指定历史修订；人读输出文档/节点/角色、修订号与是否最新、Revision ID、标题、创建者/时间、正文 SHA-256、可选备注与完整正文。归档分支中的文档默认返回 `ARCHIVED`，显式 `--include-archived` 才可读取；省略路径时读取 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化，未知文档/修订返回 `NOT_FOUND`，无效文档 ID 或修订号返回 `INVALID_ARGUMENT`。`--json` 在领域结果上增加 `command="doc"`、`version` 与解析后的 `workspace`，保留 `doc_get` 的 `document`、`revision`、`latest_revision`、`is_latest`。它只读取一个已存在修订，不认领、不创建或改写文档、不写任务或事件；与普通命令一样打开已有库时执行正常迁移检查，不是 `doctor` 式只读连接。MCP 工具面仍 21 个、schema 仍 v3，服务层、MCP 注册表、既有字段、状态机与写路径不变。
 
 新增 `tests/test_cli_doc.py`（3 个用例）覆盖最新/历史修订 JSON 与领域结果逐字段一致、读取前后业务数据不变、归档默认拒绝与显式包含、未知文档/非法修订号、缺库不初始化、错误信封、人读输出及 `TASK_TREE_WORKSPACE`。`tests/test_skill.py` 新增 `test_skill_documents_terminal_doc_reader`，锁定技能与工具参考中的命令、参数及只读/非 MCP 边界；该契约先在技能文档更新前真实失败，补文档后通过。`0.11.0` 本地回归为 WSL2 完整套件 **193 passed**、Windows 非 MCP **183 passed**；Ruff、格式与 `uv lock --check` 通过。发布、WSL2 全局安装与双宿主只读验证结果见[v0.11.0 发布验证记录](evidence/v0.11.0-release-verification.md)；其余未交付项和宿主支持边界不变。
+
+
+### 9.13 v0.12.0 实装与验收状态（2026-12-18）
+
+`v0.12.0` 为终端维护者、读者与审计者新增 CLI-only `task-tree revisions <document_id> [path]`。它复用只读领域查询 `TaskTree.doc_revisions`，默认按修订号从新到旧返回一页元数据（默认 20，1–100），`--before N` 只取严格小于 N 的修订。人读输出文档身份、最新修订号以及每条修订的 Revision ID、修订号、标题、创建者/时间、正文 SHA-256 与可选备注；`--json` 增加 `command`、`version`、解析后的 `workspace`，保留领域字段 `document`、`latest_revision`、`revisions`、`limit`、`next_before`。字段白名单不包含正文，需查看具体修订时再用 `doc --revision N`。归档文档默认返回 `ARCHIVED`，显式 `--include-archived` 才可读取；缺库返回 `NOT_FOUND` 且不初始化，未知文档返回 `NOT_FOUND`，非法 limit/before 返回 `INVALID_ARGUMENT`。该命令只读，不认领、不创建或修改修订、不写任务或事件；MCP 工具面保持 21 个、schema 仍为 v3，写路径、MCP 注册表与既有领域行为未变。新增 CLI 与技能文档契约先失败后通过，本地回归及发布、宿主验证见 [v0.12.0 发布验证记录](evidence/v0.12.0-release-verification.md)。

@@ -32,6 +32,7 @@ from ..limits import (
     DEFAULT_OUTPUTS_LIMIT,
     DEFAULT_OVERVIEW_DEPTH,
     DEFAULT_OVERVIEW_LIMIT,
+    DEFAULT_REVISION_LIST_LIMIT,
     DEFAULT_SEARCH_LIMIT,
     DEFAULT_SEDIMENTS_LIMIT,
     MAX_ACTOR_LENGTH,
@@ -1134,6 +1135,66 @@ class TaskTree:
                 "revision": dict(revision),
                 "latest_revision": latest,
                 "is_latest": requested == latest,
+            }
+
+    def doc_revisions(
+        self,
+        document_id: str,
+        *,
+        limit: int = DEFAULT_REVISION_LIST_LIMIT,
+        before: int | None = None,
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        """List document revision metadata, newest first, without content bodies."""
+
+        doc_key = _require_id(document_id, "document_id")
+        page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_LIST_LIMIT)
+        before_revision = require_int(before, "before", minimum=1) if before is not None else None
+        include_archived = require_bool(include_archived, "include_archived")
+
+        with self.db.read_tx() as conn:
+            doc = conn.execute(
+                "SELECT id, node_id, role, created_by, created_at FROM documents WHERE id = ?",
+                (doc_key,),
+            ).fetchone()
+            if doc is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Document was not found.",
+                    details={"entity": "document", "id": doc_key},
+                )
+            if not include_archived and self._is_archived(conn, doc["node_id"]):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The document's branch is archived. Re-read with include_archived=true to inspect it.",
+                    details={"node_id": doc["node_id"]},
+                )
+            latest = int(
+                conn.execute(
+                    "SELECT MAX(revision_no) FROM document_revisions WHERE document_id = ?",
+                    (doc_key,),
+                ).fetchone()[0]
+            )
+            query = """
+                SELECT id, revision_no, title, content_sha256, note, created_by, created_at
+                FROM document_revisions
+                WHERE document_id = ?
+            """
+            parameters: list[Any] = [doc_key]
+            if before_revision is not None:
+                query += " AND revision_no < ?"
+                parameters.append(before_revision)
+            query += " ORDER BY revision_no DESC LIMIT ?"
+            parameters.append(page_limit + 1)
+            rows = [dict(row) for row in conn.execute(query, parameters).fetchall()]
+            has_more = len(rows) > page_limit
+            page = rows[:page_limit]
+            return {
+                "document": dict(doc),
+                "latest_revision": latest,
+                "revisions": page,
+                "limit": page_limit,
+                "next_before": page[-1]["revision_no"] if has_more else None,
             }
 
     # ------------------------------------------------------------------

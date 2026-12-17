@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.12.0] - 2026-12-18
+
+### 新增
+
+- **CLI-only 终端只读修订目录 `task-tree revisions <document_id> [path]`**：新增只读领域查询 `TaskTree.doc_revisions`，接收 `document_id`、`limit`（默认 20，1–100）、可选上界 `before`（≥1）与 `include_archived`，按修订号从新到旧返回修订元数据与 `next_before`；字段不含正文，不写任务或事件。CLI 默认显示文档身份、最新修订号与有限元数据行，支持 `--limit`、`--before`、`--include-archived` 与 `--json`；归档、缺库与参数错误沿用领域边界，不初始化、不认领、不创建或修改修订。MCP 工具面保持 21 个、schema v3，写路径未改。
+- **技能参考同步**：`SKILL.md`（11999 字节）与 `references/tools.md` 说明 `revisions` 的命令、参数、分页、JSON 输出及只读/归档边界，明确它不是 MCP 工具、不返回正文；成功响应示例版本同步为 `0.12.0`。
+
+### 验证
+
+- 新增 `tests/test_cli_revisions.py`（4 个测试）与 `test_skill_documents_terminal_revision_listing`，两者先真实失败后通过；覆盖领域与 CLI 分页、字段白名单、归档、非法参数、缺库不初始化及读取前后业务数据不变。`0.12.0` 本地回归为 WSL2 完整套件 **198 passed**、Windows 排除 `tests/test_mcp.py` 后 **188 passed**；Ruff、格式与 `uv lock --check` 通过。
+- 发布与宿主验证结果见 [v0.12.0 发布验证记录](docs/evidence/v0.12.0-release-verification.md)；PyPI 上传仍 skipped。
+
 ## [0.11.0] - 2026-12-18
 
 ### 新增

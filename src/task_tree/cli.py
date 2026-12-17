@@ -24,6 +24,7 @@ from .limits import (
     DEFAULT_OUTPUTS_LIMIT,
     DEFAULT_OVERVIEW_DEPTH,
     DEFAULT_OVERVIEW_LIMIT,
+    DEFAULT_REVISION_LIST_LIMIT,
     DEFAULT_SEARCH_LIMIT,
     DEFAULT_SEDIMENTS_LIMIT,
     MAX_DORMANT_AFTER_DAYS,
@@ -363,6 +364,41 @@ def build_parser() -> argparse.ArgumentParser:
         help="Allow reading a document from an archived branch.",
     )
     doc.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
+
+    revisions = sub.add_parser(
+        "revisions",
+        help="List one document's revision metadata, newest first, without content bodies.",
+    )
+    revisions.add_argument("document_id", help="Document id from task-tree show.")
+    revisions.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    revisions.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_REVISION_LIST_LIMIT,
+        help=(
+            f"Maximum revisions to list, 1-{MAX_LIST_LIMIT} "
+            f"(default: {DEFAULT_REVISION_LIST_LIMIT})."
+        ),
+    )
+    revisions.add_argument(
+        "--before",
+        type=int,
+        default=None,
+        help="Show only revisions older than this revision number, for the next page.",
+    )
+    revisions.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow listing revisions of a document from an archived branch.",
+    )
+    revisions.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
     return parser
 
 
@@ -639,6 +675,29 @@ def _print_doc(payload: dict[str, object]) -> None:
     print(revision["content"])
 
 
+def _print_revisions(payload: dict[str, object]) -> None:
+    document = payload["document"]
+    revisions = payload["revisions"]
+    print(f"task-tree revisions {__version__}")
+    print(f"Workspace: {payload['workspace']}")
+    print(f"Document: {document['id']}")
+    print(f"Node: {document['node_id']}")
+    print(f"Role: {document['role']}")
+    print(f"Recorded by {document['created_by']} at {document['created_at']}")
+    print(f"Latest revision: {payload['latest_revision']}")
+    print(f"Revisions: {len(revisions)} shown (newest first, metadata only)")
+    for revision in revisions:
+        print(f"- r{revision['revision_no']}: {revision['title']}")
+        print(f"  Revision ID: {revision['id']}")
+        print(f"  By {revision['created_by']} at {revision['created_at']}")
+        print(f"  Content SHA-256: {revision['content_sha256']}")
+        if revision["note"]:
+            print("  Note:")
+            _print_indented_block(revision["note"], indent="    ")
+    if payload["next_before"] is not None:
+        print(f"Next page: --before {payload['next_before']}")
+
+
 def _write_export(output: str, text: str) -> None:
     """Write an export atomically, leaving no partial file when the write fails."""
 
@@ -837,6 +896,40 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_doc(payload)
+        return 0
+    if args.command == "revisions":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.doc_revisions(
+                    args.document_id,
+                    limit=args.limit,
+                    before=args.before,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
+            else:
+                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            return 1
+        payload = {
+            "command": "revisions",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_revisions(payload)
         return 0
     if args.command == "show":
         configured = _workspace_from_argument(args.path)

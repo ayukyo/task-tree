@@ -7,7 +7,7 @@
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.11.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.12.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
@@ -47,6 +47,8 @@
 终端需要查看单个分支或叶子的上下文时，运行 `task-tree show <node_id> [path]`。它复用 `node_get`，显示节点字段、有效状态、活动认领摘要（仅 `actor`/`expires_at`，不含凭据）、来源更新、子节点、文档元数据、产出与沉淀，不返回文档正文。子节点/文档/产出/沉淀分别支持 `--children-limit`（默认 50，1–100）、`--docs-limit`（默认 50，1–100）、`--outputs-limit`（默认 20，1–100）、`--sediments-limit`（默认 20，1–100）及对应的 `--children-cursor`、`--docs-cursor`、`--outputs-cursor`、`--sediments-cursor`；默认忽略归档内容，显式传 `--include-archived` 才可读取归档节点。它还支持 `--json`、在省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化，不认领、不写任务或事件。它是 CLI 适配层，不是 MCP 工具；`--json` 在领域结果上增加 `command`、`version`、`workspace`。
 
 从 `show` 的文档元数据取得文档 ID 后，运行 `task-tree doc <document_id> [path]` 读取一个修订的完整正文与元数据。它复用 `doc_get`：默认取最新修订，`--revision N` 取指定历史修订；默认拒绝归档分支里的文档，显式传 `--include-archived` 才可读取。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化，不认领、不写任务或事件。默认输出文档/节点/角色、修订号与是否最新、Revision ID、标题、创建者/时间、正文 SHA-256、可选 Note 与正文；`--json` 在领域结果上增加 `command`、`version`、`workspace`，保留 `doc_get` 的 `document`、`revision`、`latest_revision`、`is_latest`。它是 CLI 适配层，不是 MCP 工具；只读取一个已存在修订，不创建或改写文档，也不列出其他文档。
+
+要发现一篇文档有哪些修订而不读取整篇正文，运行 `task-tree revisions <document_id> [path]`。它复用只读领域查询 `doc_revisions`，返回文档身份与最新修订号，以及按修订号从新到旧排列的元数据页（Revision ID、修订号、标题、创建者/时间、正文 SHA-256 与可选 Note）；不返回正文，需后用 `doc --revision N` 阅读。默认拒绝归档分支里的文档，显式传 `--include-archived` 才可读取；省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录，缺库返回 `NOT_FOUND` 且不初始化。可选参数：`--limit LIMIT`（默认 20，1–100）、`--before N`（只列出修订号严格小于 N 的页，N 至少为 1）、`--include-archived`、`--json`。有下一页时领域结果给 `next_before`，将它传给下一次 `--before`；它不修改或创建修订、不认领、不写任务或事件。`--json` 增加 `command`、`version`、`workspace`，保留 `document`、`latest_revision`、`revisions`、`limit`、`next_before`。它是 CLI 适配层，不是 MCP 工具，也不替代 `doc_get` 阅读正文。
 
 ## 建树与编辑
 

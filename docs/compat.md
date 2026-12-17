@@ -208,6 +208,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.10.0` 新增 CLI-only 终端只读节点上下文 `task-tree show <node_id> [path]`，复用领域 `node_get` 查看单个可见分支或叶子的字段、有效状态、活动认领摘要、来源更新、子节点、文档元数据、产出与沉淀；四节各有独立上限/游标，支持 `--include-archived` 与 `--json`。它只查询，不认领、不续租、不写任务或事件，不返回文档正文或认领凭据，不替代 `doc_get`；缺库不初始化，已有库仍执行正常迁移检查。不新增 MCP 工具（仍为 21 个）、不改变 schema v3、服务层、MCP 注册表、既有字段、状态机或写路径，也不扩大宿主支持结论。`0.10.0` 本地回归为 WSL2 完整套件 **189 passed**、Windows 非 MCP **179 passed**，Ruff、格式、`uv lock --check` 与候选 wheel 真实 MCP 冒烟通过；远端 CI、标签安装及 Claude Code/Codex 用户级只读同步见[v0.10.0 发布验证记录](evidence/v0.10.0-release-verification.md)。
 
+### 0.12.0（终端只读修订目录）
+
+`v0.12.0` 新增 CLI-only `task-tree revisions <document_id> [path]` 复用只读领域查询 `TaskTree.doc_revisions`，按修订号倒序返回元数据与下一页游标，不返回正文，归档/缺库/参数错误边界与 `doc` 一致；不新增 MCP 工具（仍 21 个）、不改变 schema v3、MCP 注册表、状态机或写路径，不扩大宿主支持结论。`0.12.0` 本地回归为 WSL2 完整套件 **198 passed**、Windows 非 MCP **188 passed**，Ruff、格式与 `uv lock --check` 通过；发布产物与双宿主同步见 [v0.12.0 发布验证记录](evidence/v0.12.0-release-verification.md)。
+
 ### 0.11.0（终端只读文档正文）
 
 `v0.11.0` 新增 CLI-only 终端只读文档正文 `task-tree doc <document_id> [path]`，复用领域 `doc_get` 读取最新修订或用 `--revision N` 读取指定历史修订；人读与 `--json` 输出文档/节点/角色、修订号与是否最新、标题、创建者/时间、正文 SHA-256、可选备注与完整正文。归档分支中的文档默认拒绝，显式 `--include-archived` 才可读取；缺库不初始化，不认领、不创建或改写文档、不写任务或事件。不新增 MCP 工具（仍为 21 个）、不改变 schema v3、服务层、MCP 注册表、既有字段、状态机或写路径，也不扩大宿主支持结论。`0.11.0` 本地回归为 WSL2 完整套件 **193 passed**、Windows 非 MCP **183 passed**，Ruff、格式、`uv lock --check` 与候选 wheel 真实 MCP 冒烟通过；远端 CI、标签安装及 Claude Code/Codex 用户级只读同步见[v0.11.0 发布验证记录](evidence/v0.11.0-release-verification.md)。

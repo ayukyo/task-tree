@@ -20,14 +20,14 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 ## 1. 先读树，再行动
 
-1. 先读 `tree_overview` 的有界骨架；更多节点传 `next_cursor`，截断页不是全树。用 `active_claim`（仅 `actor`/`expires_at`）看占用。按状态、认领人或分支筛叶子用 `leaf_list`（默认隐藏归档，也不含凭据），不要逐叶读取；认领前用 `node_get` 核对目标。无 MCP 时可用 `task-tree overview`、`task-tree leaves`、`task-tree show` 与 `task-tree doc` 只读查看（参数见 `references/tools.md`）。
+1. 先读 `tree_overview` 的有界骨架；更多节点传 `next_cursor`，截断页不是全树。用 `active_claim`（仅 `actor`/`expires_at`）看占用。按状态、认领人或分支筛叶子用 `leaf_list`（默认隐藏归档，也不含凭据），不要逐叶读取；认领前用 `node_get` 核对目标。无 MCP 时可用 `task-tree overview`、`task-tree leaves`、`task-tree show`、`task-tree doc` 与 `task-tree revisions` 只读查看（详见 `references/tools.md`）。
 2. 树较大或只知道关键词时，先用 `search`（终端 `task-tree search`）查节点、文档、产出与沉淀摘要，再按命中定位节点；搜索只返回有界片段，分页用 `next_cursor`。默认隐藏已归档子树，只有明确需要历史资料时才传 `include_archived=true`。
 3. 用 `node_get` 阅读相关分支与叶子的元数据，再按需用 `doc_get` 读取主干资料、分支资料或摘要全文。`node_get` 不含文档正文。总览中的 `archived` 与 `dormant` 仅是提示：`dormant` 表示子树长期没有活动，不是禁止认领的状态。文档来源叶子的 `source_update.stale=true` 表示来源已有更新，重新阅读原文档后再判断任务是否需要调整；不要自动改叶子来源。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：
    - 用 `branch_add` 在主干或分支下建立长期主题；一次只建必要的层级。
    - 用 `leaf_add` 在分支下建立有边界的任务，标题必填，尽量补全 `brief` 与可检验的 `done_criteria`。内核也允许在主干直接建叶子，但为保持主干是共性底座，默认先建或选择合适分支，不要把一次性任务直接堆在主干。
    - 叶子来自某篇文档时，设置 `origin="document"` 并带上真实的 `document_id` 或 `doc_revision_id`，以及有则 `anchor`。不要编造来源。
-5. 如果工具返回“未初始化/工作区不存在”，不要直接改数据库，也不要擅自初始化。请用户在工作区执行 `task-tree init <目录> --actor <标签>`，或明确请求你初始化后再重试。
+5. 如果工具返回“未初始化/工作区不存在”，不要直接改数据库，也不要擅自初始化。请用户在工作区执行 `task-tree init <目录> --actor <标签>`，或明确请你初始化后再试。
 
 ## 2. 认领并保管凭证
 

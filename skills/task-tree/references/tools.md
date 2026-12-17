@@ -39,9 +39,9 @@
 | `branch_add` | `parent_id`*、`title`*、`brief` 默认 `""` | 在主干或分支下加长期主题分支。 |
 | `leaf_add` | `parent_id`*、`title`*、`brief` 默认 `""`、`done_criteria`、`origin` 默认 `"adhoc"`、`document_id`、`doc_revision_id`、`anchor` | 在分支下加叶子（内核也接受主干，但优先归类到分支）。来自文档时 `origin="document"`，来源固定到真实修订 ID 或文档 ID，可带锚点。新叶子初始为 `open`。 |
 | `leaf_edit` | `leaf_id`*、`revision`*、`title`、`brief`、`done_criteria` | 编辑 `open` 叶子，`revision` 来自最近一次 `node_get`/`tree_overview`；省略字段不变。`done_criteria` 用空字符串清除。 |
-| `leaf_promote` | `leaf_id`* | 把 `done`/`dropped` 且无有效认领的叶子原地升格为分支，保留其历史与来源。 |
+| `leaf_promote` | `leaf_id`* | 把 `done`/`dropped` 且无有效认领的叶子单向原地升格为分支。节点 ID、历史事件以及文档/产出/沉淀保留，但完成标准与来源关联等叶子专属字段被清空，且没有降级工具；需要时先另存这些信息。 |
 | `branch_archive` | `branch_id`*（非主干分支） | 只给该分支写归档标记并隐藏其整棵子树，不删除数据、不改变叶子工作状态。子树中任一叶子有未过期认领时返回 `HAS_ACTIVE_CLAIM`；主干不可归档。对已直接归档的分支重复调用是幂等的。 |
-| `branch_restore` | `branch_id`* | 只清除该分支自身的归档标记；不会连带修改祖先或后代的标记。 |
+| `branch_restore` | `branch_id`* | 只清除该分支自身的归档标记；不会连带修改祖先或后代的标记。对已恢复的分支重复调用是无写入的幂等操作。 |
 | `leaf_block` | `leaf_id`*、`reason`* | 把未认领的 `open` 叶子标为阻塞，写明具体原因。 |
 | `leaf_reopen` | `leaf_id`* | 把无有效认领的 `blocked`/`done`/`dropped` 叶子恢复为 `open`；不能恢复 `promoted`，有活动认领时先释放或完成。 |
 

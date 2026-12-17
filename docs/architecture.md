@@ -2,12 +2,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.4；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，共 20 个 MCP 工具、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 在 `tree_overview` 节点条目增加只读 `active_claim`（工具面与 schema 未变） |
+| 文档状态 | 实现说明 v0.4；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，共 20 个 MCP 工具、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 在 `tree_overview` 节点条目增加只读 `active_claim`；`v0.4.1` 校准 MCP 工具的幂等/破坏性注解（工具面与 schema 未变） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.3.0` 补齐第 10.3 节的分发流水线、安装冒烟与默认关闭的 PyPI 可信发布配置；`v0.4.0` 仅在 `tree_overview` 的节点条目增加由现有有效认领派生的只读 `active_claim`（`actor`、`expires_at`），不改变数据模型、内核状态机、工具数或既有字段。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断；`v0.3.0` 发布后 Claude Code 与 DSH 各补录一次 M3 单会话实测（未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。安装、测试与 Python 用法见[开发与测试说明](development.md)。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.3.0` 补齐第 10.3 节的分发流水线、安装冒烟与默认关闭的 PyPI 可信发布配置；`v0.4.0` 仅在 `tree_overview` 的节点条目增加由现有有效认领派生的只读 `active_claim`（`actor`、`expires_at`），不改变数据模型、内核状态机、工具数或既有字段；`v0.4.1` 只校准工具安全注解与说明文字，不改变领域行为、工具数或 schema。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断；`v0.3.0` 发布后 Claude Code 与 DSH 各补录一次 M3 单会话实测（未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
@@ -330,9 +330,9 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 | 结构 | `branch_add` | 在主干或分支下添加子分支。 |
 | 结构 | `leaf_add` | 在分支下添加叶子（内核也接受主干，优先分支）；默认 `origin="adhoc"`，或 `origin="document"` 并固定文档/修订与可选锚点。 |
 | 结构 | `leaf_edit` | 以 `revision` 对 `open` 叶子做标题/说明/完成标准 CAS 编辑；字段省略不变，`done_criteria` 用空字符串清除。 |
-| 结构 | `leaf_promote` | 把终止态叶子原地升格为分支；保留历史与文档/产出/沉淀来源。 |
-| 结构 | `branch_archive` | 归档非主干分支；检查其子树内无有效认领后只写该分支归档标记，不改变任务状态与数据。 |
-| 结构 | `branch_restore` | 只清除该分支自身归档标记；不连带恢复祖先或后代。 |
+| 结构 | `leaf_promote` | 把终止态叶子单向原地升格为分支；节点 ID、事件以及其上的文档/产出/沉淀保留，但完成标准与来源关联等叶子专属字段被清空，没有降级工具。 |
+| 结构 | `branch_archive` | 归档非主干分支；检查其子树内无有效认领后只写该分支归档标记，不改变任务状态与数据。对已直接归档的分支重复调用为无写入的幂等操作。 |
+| 结构 | `branch_restore` | 只清除该分支自身归档标记；不连带恢复祖先或后代。对已恢复的分支重复调用为无写入的幂等操作。 |
 | 状态 | `leaf_block` | 未认领的 `open` 叶子标记阻塞并填写原因。 |
 | 状态 | `leaf_reopen` | 无活动认领的 `blocked`/`done`/`dropped` 叶子恢复为 `open`；不改变 `promoted`。 |
 | 文档 | `doc_create` | 在未归档主干/分支/节点上建修订 1：主干/分支可建多篇 `material` 或唯一 `summary`，叶子只能建 `material`。 |
@@ -352,7 +352,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 - 领域 `TaskTreeError` 保留稳定 `code` 与受控 `message/hint/details`；schema 校验失败、未知工具、多余的工具参数统一映射为 `INVALID_ARGUMENT`（未知工具为 `NOT_FOUND`），多余 actor/workspace 等参数会被拒绝并提示身份由服务端配置。未初始化的工作区返回 `NOT_FOUND` 并提示运行 `task-tree init`。未预期异常记录在服务端日志，只向模型返回通用 `INTERNAL_ERROR`，不泄露堆栈、绝对路径或凭证。
 - 有界读取：`tree_overview` 按深度与节点数裁剪；`node_get` 的 `children/docs/outputs/sediments` 分别是 `{items, truncated, next_cursor}`；归档文档/节点默认隐藏。调用方须根据 `truncated`/`next_cursor` 决定继续读取，不能把截断页当全量。
 - 服务端启动配置：`--workspace PATH`（其次 `TASK_TREE_WORKSPACE`，最后当前目录），`--actor LABEL`（其次 `TASK_TREE_ACTOR`）。未配置 actor 时生成该进程内稳定的临时标签 `agent-<6 位十六进制>`，在初始化说明、服务端日志与每次结果 `meta` 中标注 `temporary_actor: true`。工具 schema 不接受 actor/workspace 覆盖。
-- MCP `initialize` 报告服务名 `task-tree` 与包版本；`meta.schema_version` 在数据库打开成功后报告当前 schema 版本（v3），未打开时为 `null`。工具注解：读取工具（含 `search`）`readOnlyHint=true`、`idempotentHint=true`；写入工具 `readOnlyHint=false`、`destructiveHint=false`、`idempotentHint=false`、`openWorldHint=false`（即使支持可选幂等键，也不对所有调用宣称天然幂等）。
+- MCP `initialize` 报告服务名 `task-tree` 与包版本；`meta.schema_version` 在数据库打开成功后报告当前 schema 版本（v3），未打开时为 `null`。工具注解：读取工具（含 `search`）`readOnlyHint=true`、`idempotentHint=true`、`destructiveHint=false`；写入工具统一 `readOnlyHint=false`、`openWorldHint=false`，默认 `destructiveHint=false`、`idempotentHint=false`。`branch_archive` 与 `branch_restore` 对已归档/已恢复的目标重复调用不产生新写入，声明 `idempotentHint=true`；`leaf_promote` 是清空叶子专属字段且不可逆的单向转换，声明 `destructiveHint=true`；其余写入（包括仅在提供可选幂等键时防重的 `output_add`/`sediment_add`）不宣称天然幂等或破坏性。这些注解只是给宿主的提示，不是授权或权限边界，宿主仍应在执行破坏性操作前征得用户同意。
 - 传输与 SDK 版本：官方 Python MCP SDK `mcp 2.3.0`、pydantic `2.14.4`；协议握手由 SDK 处理，自动化测试用官方客户端进行真实 stdio 子进程握手与调用。兼容性实测见 [兼容性记录](compat.md)。
 
 ## 8. SKILL 使用协议（已落地）

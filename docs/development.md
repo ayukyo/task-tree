@@ -216,7 +216,7 @@ uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 
 本地未运行过的平台/版本不要宣称已通过；以 GitHub Actions 结果与 [兼容性记录](compat.md) 为准。
 
-`0.1.0` 的候选提交曾在四组远端 CI 上通过；M3 第一切片提交 `a3c39f7` 的四组远端 CI[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)；包含快照导出/导入的提交 `26b3635` 的四组远端 CI 也[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)，记录见[兼容性记录](compat.md)。`v0.2.0` 在该实现上仅同步版本号、发布文档并修正一处测试夹具，不改变生产代码；不要把前一版本的运行结果当作当前提交的证明。
+`0.1.0` 的候选提交曾在四组远端 CI 上通过；M3 第一切片提交 `a3c39f7` 的四组远端 CI[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)；包含快照导出/导入的提交 `26b3635` 的四组远端 CI 也[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)，记录见[兼容性记录](compat.md)。`v0.2.0` 发布提交 `8cb4448` 在该实现上仅同步版本号、发布文档并修正一处测试夹具，不改变生产代码，其[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50046228763)；不要把前一版本的运行结果当作当前提交的证明。
 
 ## 9. 文档与实现状态
 

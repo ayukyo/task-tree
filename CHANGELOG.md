@@ -17,7 +17,7 @@
 
 - 数据库 schema 由 2 升为 3（自动向前迁移，新增 `idempotency_keys` 表与守卫）；开发版本号 `0.2.0.dev0` 在发布提交中定为 `0.2.0`。
 - `tree_overview` 默认仍返回有界骨架；归档只改变可见性，不改变叶子状态，休眠是由子树最近活动派生的展示提示。
-- **发布验证**：提交 `26b3635`（`0.2.0.dev0` 对应代码）的[四组 GitHub Actions CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)；本地完整套件在 WSL2 Ubuntu + CPython 3.10.12 为 128 passed，Windows CPython 3.15.0 受限沙箱排除异步 MCP 用例后为 119 passed。发布提交同步版本号与文档，并修正 `tests/test_snapshot.py` 对随机 UUID 排序的隐式依赖（仅测试夹具，不改变生产代码）；具体发布提交与标签见 GitHub 的 [v0.2.0](https://github.com/ayukyo/task-tree/releases/tag/v0.2.0)。
+- **发布验证**：提交 `26b3635`（`0.2.0.dev0` 对应代码）的[四组 GitHub Actions CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)；本地完整套件在 WSL2 Ubuntu + CPython 3.10.12 为 128 passed，Windows CPython 3.15.0 受限沙箱排除异步 MCP 用例后为 119 passed。发布提交 `8cb4448` 同步版本号与文档，并修正 `tests/test_snapshot.py` 对随机 UUID 排序的隐式依赖（仅测试夹具，不改变生产代码）；该提交的[四组 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50046228763)，并由标签 [v0.2.0](https://github.com/ayukyo/task-tree/releases/tag/v0.2.0) 标记。
 
 ### 已知限制
 

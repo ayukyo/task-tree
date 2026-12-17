@@ -110,6 +110,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | WSL2 Ubuntu + CPython 3.10.12 | 完整套件 **128 个用例通过** | `0.2.0.dev0` 代码提交 `26b3635` 上运行，包含真实 stdio MCP 协议层与快照专项。 |
 | Windows + CPython 3.15.0（本机受限沙箱） | **119 项非 MCP 测试通过** | 排除 `tests/test_mcp.py` 后运行；本机沙箱阻止 loopback，未运行异步 MCP 用例，不是产品失败。 |
 | GitHub Actions：`ubuntu-latest` / `windows-latest` × Python 3.10 / 3.14 | 四组 job **全部通过** | 提交 `26b3635` 的 [CI run](https://github.com/ayukyo/task-tree/actions/runs/50038368867)，包含 Linux/Windows 的 MCP/stdio 自动化。发布版生产代码与该提交相同，另同步版本号、文档并修正一处测试夹具。 |
+| GitHub Actions（发布提交）：`ubuntu-latest` / `windows-latest` × Python 3.10 / 3.14 | 四组 job **全部通过** | 提交 `8cb4448` 的 [CI run](https://github.com/ayukyo/task-tree/actions/runs/50046228763) 对版本 `0.2.0`、发布文档与测试夹具修正运行完整测试与 Ruff 检查。 |
 | Windows + CPython 3.15.0 干净 wheel smoke | **通过** | 从 `0.2.0` 源码构建 `task_tree-0.2.0-py3-none-any.whl` 安装到临时全新 venv；`task-tree --version` 返回 `0.2.0`；`init`、JSON/Markdown 导出、导入新目录、再次导出 `data` 一致。仅验证构建物可安装与最小 CLI/快照链路，不是 MCP 宿主验收。 |
 
 自举的会话、叶子、产出、沉淀 ID、数据库回查与原始日志哈希见 [v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。`v0.2.0` 发布版尚未发布到 PyPI；当前分发基线仍是源码/Git 标签与本地构建 wheel。

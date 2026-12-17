@@ -176,7 +176,33 @@ def test_skill_documents_terminal_revision_listing() -> None:
     assert "不初始化" in tools
 
 
+def test_skill_documents_multi_status_leaf_filters() -> None:
+    skill = SKILL.read_text(encoding="utf-8")
+    tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
+    assert "按状态（可多选）" in skill
+    assert "`statuses`" in tools
+    assert "可重复" in tools
+    assert "固定顺序" in tools
+
+
 def test_success_response_examples_match_runtime_version() -> None:
+    versions: set[str] = set()
+    for reference in (SKILL_DIR / "references").glob("*.md"):
+        text = reference.read_text(encoding="utf-8")
+        for block in re.findall(r"```json\n(.*?)\n```", text, flags=re.DOTALL):
+            payload = json.loads(block)
+            if not isinstance(payload, dict):
+                continue
+            meta = payload.get("meta")
+            if (
+                payload.get("ok") is True
+                and isinstance(meta, dict)
+                and meta.get("server") == "task-tree"
+                and isinstance(meta.get("version"), str)
+            ):
+                versions.add(meta["version"])
+    assert versions
+    assert versions == {__version__}
     versions: set[str] = set()
     for reference in (SKILL_DIR / "references").glob("*.md"):
         text = reference.read_text(encoding="utf-8")

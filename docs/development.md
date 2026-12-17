@@ -2,7 +2,9 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.13.0`** 为知识搜索增加可选类型分面。领域 `TaskTree.search(..., types=None)`、MCP 同一 `search` 工具的可选 `types` 数组与 CLI `task-tree search` 的可重复 `--type TYPE` 只接受 `node`、`document`、`output`、`sediment`；去重后按固定顺序规范化，省略/`null` 为四类全选，空集合、未知值或错误类型返回 `INVALID_ARGUMENT`。类型过滤先于分页切片，`total_matches`、`truncated`、`next_cursor` 只反映所选类型；归档过滤、只读与默认人读输出不变，有过滤时多一行 `Filters`，`--json` 增加规范化 `types`。MCP 工具面保持 21 个，schema 仍为 v3，写路径未改。技能文档契约先失败后通过，本地回归、Ruff、格式、锁检查与双宿主验证结果见[v0.13.0 发布验证记录](evidence/v0.13.0-release-verification.md)。历史：`v0.12.0` 新增终端只读修订目录 `revisions`；`v0.11.0` 新增终端只读文档正文 `doc`；`v0.10.0` 新增终端只读节点上下文 `show`。
+> 当前实现进度：**`v0.14.0`** 为终端工作队列增加多状态筛选。CLI `task-tree leaves` 的 `--status` 可重复传值；领域与 MCP `leaf_list` 新增可选 `statuses` 列表，仅接受 `open`、`in_progress`、`blocked`、`done`、`dropped`，去重后按固定顺序规范化，并与 `claimed_by`、`branch_id` 按 AND 组合、先过滤再分页。单 `status` 参数、旧 JSON 的 `filters.status` 与无 `statuses` 语义保持兼容；`status` 与 `statuses` 并用、空列表或未知值返回 `INVALID_ARGUMENT`。CLI 单状态仍输出 `status=...`，多状态输出 `statuses=...`。MCP 工具面仍为 21 个，schema 仍为 v3，只读语义、归档过滤与写路径未改。详细验证见[v0.14.0 发布验证记录](evidence/v0.14.0-release-verification.md)。
+>
+> **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
 ## 1. 环境要求
 
@@ -303,3 +305,8 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、21 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
 - 当前版本 `0.13.0`：为领域 `TaskTree.search`、MCP 同一 `search` 工具与 CLI 搜索增加可选类型分面（`types` / 可重复 `--type`），只接受 `node`、`document`、`output`、`sediment`，空集合/未知值/错误类型返回 `INVALID_ARGUMENT`；过滤先于分页，`total_matches`/`truncated`/`next_cursor` 只针对所选类型。默认四类全选与归档行为兼容，`--json` 新增规范化 `types`，默认人读格式不变，有过滤时打印 `Filters`；不新增 MCP 工具（仍 21 个）、表、schema（v3）、事件或写路径。技能文档契约先失败后通过，真实宿主只读验证与发布结果以[v0.13.0 发布验证记录](evidence/v0.13.0-release-verification.md)为准，不代表自动触发、写路径、租约或并发验收。
 - 历史版本 `0.10.0`：新增 CLI-only `task-tree show <node_id> [path]`，复用 `node_get` 读取单个分支或叶子的字段、有效状态、活动认领摘要、来源更新、子节点、文档元数据、产出与沉淀；不新增 MCP 工具（仍 21 个）、schema、领域字段或写路径。CLI 与技能文档契约测试先失败后通过，本地回归与构建冒烟覆盖新视图的只读、归档、游标/上限、凭据隐藏与 JSON/错误信封；发布提交、CI/Release、标签安装与 Claude Code/Codex 真实只读 `show` 结果以[v0.10.0 发布验证记录](evidence/v0.10.0-release-verification.md)为准，不代表自动触发、写路径、租约或并发验收。M3 的搜索/归档/幂等与快照仍由本地 WSL 自动化、Windows 非 MCP 回归及发布流水线覆盖；`v0.3.0` 发布后，Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各补做一次真实 M3 单会话验收（各有边界），证据见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。Cursor 的 M3 复测仍被周配额阻断；后续范围以[开发计划](development-plan.md)为准，不把规划中的 PyPI 实际发布、叶子依赖、宿主插件等能力当作已可用功能。
+
+
+## 10. v0.14.0 终端工作队列多状态筛选
+
+`leaf_list(statuses=[...])`、MCP `leaf_list` 的 `statuses` 与 CLI `task-tree leaves --status S1 --status S2` 支持一次筛选多个有效状态。`statuses` 必须是非空合法值列表，按 `open → in_progress → blocked → done → dropped` 去重规范化；与 `claimed_by`、`branch_id` 仍然 AND，先过滤再分页。旧 `status` 继续可用，且与 `statuses` 互斥；领域/MCP 错误返回 `INVALID_ARGUMENT`。`filters.statuses` 始终为规范化数组（旧单 status 是单项数组），旧 `filters.status` 保留兼容。CLI 单状态打印 `status=...`，多状态打印 `statuses=...`。它只读、不认领、不改 schema、不新增 MCP 工具，也不是第 22 个工具。归档与凭据边界同 `leaf_list`。本地回归为 WSL2 完整套件 **211 passed**、Windows 非 MCP **201 passed**，Ruff、格式与 `uv lock --check` 通过。

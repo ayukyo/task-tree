@@ -77,6 +77,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
     assert all_leaves["next_cursor"] is None
     assert all_leaves["filters"] == {
         "status": None,
+        "statuses": [],
         "claimed_by": None,
         "branch_id": None,
         "include_archived": False,
@@ -146,6 +147,36 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
     ]
     assert _ids(tree.leaf_list(status="blocked", claimed_by="owner")) == []
     assert _ids(tree.leaf_list(branch_id=nested["id"], status="blocked")) == [blocked_leaf["id"]]
+    active = tree.leaf_list(statuses=["blocked", "in_progress", "blocked"])
+    assert _ids(active) == [owner_leaf["id"], alice_leaf["id"], blocked_leaf["id"]]
+    assert active["total_matches"] == 3
+    assert active["filters"]["status"] is None
+    assert active["filters"]["statuses"] == ["in_progress", "blocked"]
+    assert _ids(tree.leaf_list(statuses=["open", "in_progress", "blocked"])) == [
+        open_leaf["id"],
+        owner_leaf["id"],
+        alice_leaf["id"],
+        blocked_leaf["id"],
+        expired_leaf["id"],
+    ]
+    assert _ids(
+        tree.leaf_list(
+            branch_id=nested["id"],
+            statuses=["in_progress", "blocked"],
+            claimed_by="owner",
+        )
+    ) == [owner_leaf["id"]]
+    assert _ids(tree.leaf_list(status="blocked", claimed_by="owner")) == []
+    first_page = tree.leaf_list(statuses=["blocked", "open"], limit=2)
+    assert _ids(first_page) == [open_leaf["id"], blocked_leaf["id"]]
+    assert first_page["total_matches"] == 3
+    assert first_page["truncated"] is True
+    second_page = tree.leaf_list(
+        statuses=["open", "blocked"], limit=2, cursor=first_page["next_cursor"]
+    )
+    assert _ids(second_page) == [expired_leaf["id"]]
+    assert second_page["total_matches"] == 3
+    assert second_page["truncated"] is False
 
     leaf_kind = _expect_error(
         lambda: tree.leaf_list(branch_id=open_leaf["id"]),
@@ -164,6 +195,10 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
     for invalid_call in (
         lambda: tree.leaf_list(branch_id="not-a-uuid"),
         lambda: tree.leaf_list(status="pending"),
+        lambda: tree.leaf_list(statuses=[]),
+        lambda: tree.leaf_list(statuses="open"),
+        lambda: tree.leaf_list(statuses=["pending"]),
+        lambda: tree.leaf_list(status="open", statuses=["blocked"]),
         lambda: tree.leaf_list(claimed_by="   "),
         lambda: tree.leaf_list(limit=0),
         lambda: tree.leaf_list(limit=201),

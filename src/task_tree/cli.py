@@ -184,8 +184,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     leaves.add_argument(
         "--status",
+        action="append",
         default=None,
-        help="Filter by effective status: open, in_progress, blocked, done or dropped.",
+        help=(
+            "Filter by effective status: open, in_progress, blocked, done or dropped. "
+            "Repeat --status to match several statuses."
+        ),
     )
     leaves.add_argument(
         "--claimed-by",
@@ -436,8 +440,11 @@ def _print_leaves(payload: dict[str, object]) -> None:
     print(f"task-tree leaves {__version__}")
     print(f"Project: {project['name']} (schema v{payload['schema_version']})")
     selected = []
-    if filters["status"] is not None:
-        selected.append(f"status={filters['status']}")
+    filter_statuses = filters["statuses"]
+    if len(filter_statuses) == 1:
+        selected.append(f"status={filter_statuses[0]}")
+    elif filter_statuses:
+        selected.append(f"statuses={','.join(filter_statuses)}")
     if filters["claimed_by"] is not None:
         selected.append(f"claimed_by={filters['claimed_by']}")
     if filters["branch_id"] is not None:
@@ -777,6 +784,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if report["ok"] else 1
     if args.command == "leaves":
         configured = _workspace_from_argument(args.path)
+        status = statuses = None
+        if args.status:
+            if len(args.status) == 1:
+                status = args.status[0]
+            else:
+                statuses = args.status
         try:
             db_path = workspace_db_path(Path(configured))
             if not db_path.is_file():
@@ -787,7 +800,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             with TaskTree.open(db_path, actor=_default_actor()) as tree:
                 result = tree.leaf_list(
-                    status=args.status,
+                    status=status,
+                    statuses=statuses,
                     claimed_by=args.claimed_by,
                     branch_id=args.branch_id,
                     limit=args.limit,

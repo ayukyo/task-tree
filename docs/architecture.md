@@ -2,7 +2,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，工具面 20 个、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 增加只读 `active_claim`；`v0.4.1` 校准工具安全注解；`v0.5.0` 新增只读 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增 CLI 终端工作队列 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增 CLI 终端只读树总览 `overview`；`v0.9.0` 新增 CLI 终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并补契约测试；`v0.10.0` 新增 CLI 终端只读节点上下文 `show`（第 6.14 节）；`v0.11.0` 新增 CLI 终端只读文档正文 `doc`（第 6.15 节）；`v0.12.0` 新增 CLI 终端只读修订目录 `revisions`（第 6.16 节）；`v0.13.0` 为领域/MCP/CLI 搜索增加可选类型分面（第 6.7、6.13 节），MCP 工具面保持，共 21 个工具（schema 未变） |
+| 文档状态 | 实现说明 v0.9；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，工具面 20 个、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 增加只读 `active_claim`；`v0.4.1` 校准工具安全注解；`v0.5.0` 新增只读 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增 CLI 终端工作队列 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增 CLI 终端只读树总览 `overview`；`v0.9.0` 新增 CLI 终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并补契约测试；`v0.10.0` 新增 CLI 终端只读节点上下文 `show`（第 6.14 节）；`v0.11.0` 新增 CLI 终端只读文档正文 `doc`（第 6.15 节）；`v0.12.0` 新增 CLI 终端只读修订目录 `revisions`（第 6.16 节）；`v0.13.0` 为领域/MCP/CLI 搜索增加可选类型分面（第 6.7、6.13 节），MCP 工具面保持，共 21 个工具（schema 未变）；`v0.14.0` 为 `leaf_list`/`leaves` 增加多状态筛选（`statuses`/可重复 `--status`），不改表、写路径或工具数 |
+0.14.0 为 leaf_list/leaves 增加多状态筛选（statuses/可重复 --status），不改表、写路径或工具数 |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -323,6 +324,8 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 - **AND 过滤**：`status` 接受 `open`、`in_progress`、`blocked`、`done`、`dropped`；`claimed_by` 是精确 actor 单行文本，只命中当前有效认领；`branch_id` 必须是已存在的分支，命中其自身及所有后代中的叶子（不要求直属）。三组条件同时给出时取交集；不存在的分支 ID 返回 `NOT_FOUND`，非分支返回 `INVALID_NODE_KIND`。
 - **归档边界**：自身或祖先已归档的叶子默认隐藏；传入的 `branch_id` 自身或祖先已归档时默认返回 `ARCHIVED`，`include_archived=true` 才能读取该子树及归档叶子。归档只是可见性与写入边界，不把叶子状态改成 `dropped`，也不从历史中删除。
 - **稳定分页与有界字段**：`limit` 默认 50、范围 1–200，游标是不透明偏移量；响应含 `leaves`、`total_matches`、`limit`、`filters`、`truncated` 与 `next_cursor`。每项只含 `id`、`parent_id`、`title`、`effective_status`、`blocked_reason`、`revision`、`archived`、`active_claim`（仅 `actor`/`expires_at` 或 `null`）与 `updated_at`，不返回文档正文、完成标准、事件、历史或任何 `claim_id`/fence。和搜索一样，跨页期间有新写入时偏移分页不保证同一快照。
+
+`v0.14.0` 在同一只读 `leaf_list` 增加可选 `statuses` 列表（MCP/领域），CLI `--status` 可重复。合法值按 `open`、`in_progress`、`blocked`、`done`、`dropped` 固定顺序去重；与 `claimed_by`、`branch_id` 仍按 AND 组合，过滤先于游标分页。旧单 `status` 参数保留；与 `statuses` 并用、空/未知列表返回 `INVALID_ARGUMENT`。filters 始终给出规范化 `statuses`（旧单 status 为其单项数组），不新增表、状态或写路径。
 
 ### 6.10 只读工作区诊断（v0.6.0，仅 CLI）
 

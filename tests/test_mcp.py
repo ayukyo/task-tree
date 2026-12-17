@@ -71,6 +71,7 @@ EXPECTED_PARAMETERS = {
     },
     "leaf_list": {
         "status",
+        "statuses",
         "claimed_by",
         "branch_id",
         "limit",
@@ -277,6 +278,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
         assert active["total_matches"] == 1
         assert active["filters"] == {
             "status": "in_progress",
+            "statuses": ["in_progress"],
             "claimed_by": None,
             "branch_id": None,
             "include_archived": False,
@@ -286,6 +288,21 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
         assert item["active_claim"] == {
             "actor": "alice",
             "expires_at": claim["expires_at"],
+        }
+        unfinished = _success(
+            await call("leaf_list", statuses=["blocked", "in_progress", "blocked"])
+        )["data"]
+        assert [item["id"] for item in unfinished["leaves"]] == [
+            active_leaf["id"],
+            blocked_leaf["id"],
+        ]
+        assert unfinished["total_matches"] == 2
+        assert unfinished["filters"] == {
+            "status": None,
+            "statuses": ["in_progress", "blocked"],
+            "claimed_by": None,
+            "branch_id": None,
+            "include_archived": False,
         }
         serialized = json.dumps(active)
         assert "claim_id" not in serialized
@@ -317,6 +334,12 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "INVALID_NODE_KIND",
         )
         _error(await call("leaf_list", status="pending"), "INVALID_ARGUMENT")
+        _error(await call("leaf_list", statuses=[]), "INVALID_ARGUMENT")
+        _error(await call("leaf_list", statuses=["pending"]), "INVALID_ARGUMENT")
+        _error(
+            await call("leaf_list", status="open", statuses=["blocked"]),
+            "INVALID_ARGUMENT",
+        )
         _error(await call("leaf_list", limit=201), "INVALID_ARGUMENT")
 
     _run(scenario())

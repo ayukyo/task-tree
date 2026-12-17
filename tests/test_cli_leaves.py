@@ -84,10 +84,77 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
     assert [leaf["id"] for leaf in open_only["leaves"]] == [open_leaf["id"]]
     assert open_only["filters"] == {
         "status": "open",
+        "statuses": ["open"],
         "claimed_by": None,
         "branch_id": None,
         "include_archived": False,
     }
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--status",
+                "blocked",
+                "--status",
+                "open",
+                "--status",
+                "blocked",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    unfinished = _json(capsys)
+    assert [leaf["id"] for leaf in unfinished["leaves"]] == [open_leaf["id"], blocked_leaf["id"]]
+    assert unfinished["total_matches"] == 2
+    assert unfinished["filters"] == {
+        "status": None,
+        "statuses": ["open", "blocked"],
+        "claimed_by": None,
+        "branch_id": None,
+        "include_archived": False,
+    }
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--status",
+                "open",
+                "--status",
+                "blocked",
+                "--limit",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    multi_page = _json(capsys)
+    assert [leaf["id"] for leaf in multi_page["leaves"]] == [open_leaf["id"]]
+    assert multi_page["total_matches"] == 2
+    assert multi_page["truncated"] is True
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--status",
+                "open",
+                "--status",
+                "blocked",
+                "--limit",
+                "1",
+                "--cursor",
+                multi_page["next_cursor"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    assert [leaf["id"] for leaf in _json(capsys)["leaves"]] == [blocked_leaf["id"]]
 
     assert main(["leaves", str(workspace), "--claimed-by", "alice", "--json"]) == 0
     alice_only = _json(capsys)
@@ -200,6 +267,14 @@ def test_leaves_human_output_and_workspace_environment(workspace, db_path, monke
     assert "  等待硬件的叶子" in captured.out
     assert "  blocked: 等待串口设备" in captured.out
     assert running_leaf["id"] not in captured.out
+
+    assert main(["leaves", "--status", "blocked", "--status", "in_progress"]) == 0
+    mixed_out = capsys.readouterr().out
+    assert "Filters: statuses=in_progress,blocked" in mixed_out
+    assert "Leaves: 3 shown, 3 matched (limit 50)" in mixed_out
+    assert blocked_leaf["id"] in mixed_out
+    assert running_leaf["id"] in mixed_out
+    assert second_running_leaf["id"] in mixed_out
 
     assert main(["leaves", "--claimed-by", "owner", "--limit", "1"]) == 0
     claimed_out = capsys.readouterr().out

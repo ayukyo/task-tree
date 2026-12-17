@@ -337,7 +337,7 @@ class TaskTreeMCPServer(MCPServer):
             name="leaf_list",
             description=(
                 "List visible leaves as a compact work queue without loading full node "
-                "details. Filters by effective status, current active claimant, or a branch "
+                "details. Filters by one or several effective statuses, current active claimant, or a branch "
                 "and all its descendant branches; filters are AND-combined. Returns blocked "
                 "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
                 "with stable creation-order pagination. Archived leaves and subtrees are hidden "
@@ -351,7 +351,17 @@ class TaskTreeMCPServer(MCPServer):
                 str | None,
                 Field(
                     description=(
-                        "Filter by effective status: open, in_progress, blocked, done or dropped."
+                        "Filter by one effective status: open, in_progress, blocked, done or dropped. "
+                        "Cannot be combined with statuses."
+                    )
+                ),
+            ] = None,
+            statuses: Annotated[
+                list[str] | None,
+                Field(
+                    description=(
+                        "Filter by one or more effective statuses: open, in_progress, blocked, "
+                        "done or dropped. Duplicates are ignored; cannot be combined with status."
                     )
                 ),
             ] = None,
@@ -382,6 +392,7 @@ class TaskTreeMCPServer(MCPServer):
             return server._operation(
                 lambda tree: tree.leaf_list(
                     status=status,
+                    statuses=statuses,
                     claimed_by=claimed_by,
                     branch_id=branch_id,
                     limit=limit,

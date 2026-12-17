@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`；`v0.11.0` 新增终端只读文档正文 `doc`；`v0.12.0` 新增终端只读修订目录 `revisions`；`v0.13.0` 为搜索新增可选结果类型过滤，其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`；`v0.11.0` 新增终端只读文档正文 `doc`；`v0.12.0` 新增终端只读修订目录 `revisions`；`v0.13.0` 为搜索新增可选结果类型过滤，`v0.14.0` 为终端工作队列增加多状态筛选（`leaf_list.statuses` / 可重复 CLI `--status`），仍为 21 个 MCP 工具、schema v3；其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -352,3 +352,8 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 `v0.13.0` 为需要定向查找知识的使用者新增可选搜索结果类型过滤，同时保留默认四类混合搜索。领域 `TaskTree.search` 新增可选关键字参数 `types`，接受含一个或多个 `node`、`document`、`output`、`sediment` 的列表/元组/集合；省略或 `None` 等于全部四类。值先去重，再按固定 `node → document → output → sediment` 顺序规范化；重复、逆序或集合输入不改变结果顺序与分页。空集合、未知字符串或非字符串项返回 `INVALID_ARGUMENT`（字段 `types`）。领域结果新增规范化 `types` 列表；全部命中先按类型过滤，再切片与计算页游标，所以 `total_matches`、`truncated` 与 `next_cursor` 只针对选中类型，不会把被过滤项计入本页或总量。归档过滤、大小写不敏感匹配、片段上限、只读事务与跨页偏移游标语义保持不变。
 
 MCP `search` 仍是原有 21 个工具之一，参数表新增可选 `types` 数组（元素只允许四个类型名；省略/`null` 全选，空数组由领域返回 `INVALID_ARGUMENT`），工具描述注明先过滤再分页。终端 `task-tree search` 新增可重复的 `--type TYPE`；未知值、空值由领域返回同一结构化错误信封而非 argparse 文案。人读格式默认不变，有类型或归档过滤时显示 `Filters`；`--json` 保留原信封并含规范化 `types`。三种入口都不写任务、事件、认领或文档，也不新增 MCP 工具、schema、状态机或写路径。领域/CLI 过滤与分页、非法参数和 MCP 参数契约测试先真实失败后通过，本地与发布验证见 [v0.13.0 发布验证记录](evidence/v0.13.0-release-verification.md)。
+
+
+### 9.15 v0.14.0 实装与验收状态（2026-12-18）
+
+`v0.14.0` 面向终端协调者在一次查询中查看待做与阻塞等叶子：领域 `TaskTree.leaf_list` 新增可选 `statuses` 列表，MCP 同一 `leaf_list` 工具新增同名可选数组，CLI `task-tree leaves` 的 `--status` 可重复。仅接受 `open`、`in_progress`、`blocked`、`done`、`dropped`，去重后按固定顺序规范化；与 `claimed_by`、`branch_id` 条件按 AND 组合，并在分页切片前过滤。单 `status` 与旧 JSON 保持兼容；二者并用、空列表、非列表或未知值返回 `INVALID_ARGUMENT`。MCP 工具仍 21 个、schema v3，归档、凭据隐藏、只读语义和写路径未改。实现与发布证据见[v0.14.0 发布验证记录](evidence/v0.14.0-release-verification.md)。本地回归为 WSL2 完整套件 **211 passed**、Windows 非 MCP **201 passed**，Ruff 检查/格式与 `uv lock --check` 通过。

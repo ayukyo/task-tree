@@ -7,7 +7,7 @@
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.13.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.14.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
@@ -20,7 +20,7 @@
 - `meta.actor` 是服务端实际写入的归属标签；`meta.temporary_actor=true` 表示本次进程没有持久身份。
 - `meta.schema_version` 在尚未成功打开数据库时可能为 `null`；能打开数据库后的领域错误会带真实版本。
 - `tree_overview` 的 `data` 顶层含 `project`、`schema_version`、`nodes`、`leaf_status_counts`、`total_visible_nodes`、`truncated`、`truncated_reasons`、`next_cursor`、`limit`、`max_depth`、`include_archived`、`dormant_after_days`。`truncated_reasons` 可能含 `max_depth` 或 `max_nodes`。每个节点条目另有 `archived`、`dormant`、`last_activity_at`、`active_claim`；`active_claim` 只显示 `actor` 与 `expires_at`，没有有效认领时为 `null`。`dormant` 只根据整个子树的活动判断，是展示提示，不是状态，也不会阻止认领。
-- `leaf_list` 的 `data` 顶层含 `project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`truncated`、`next_cursor`。每项含 `id`、`parent_id`、`title`、`effective_status`、`blocked_reason`、`revision`、`archived`、`active_claim`、`updated_at`。`total_matches` 是过滤后的总数（分页前），不是全树叶子总数；`active_claim` 只显示 `actor` 与 `expires_at`，不返回 `claim_id`、fence 或释放时间。它不带完成标准与休眠提示，也不替代 `node_get`。
+- `leaf_list` 的 `data` 顶层含 `project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`truncated`、`next_cursor`。每项含 `id`、`parent_id`、`title`、`effective_status`、`blocked_reason`、`revision`、`archived`、`active_claim`、`updated_at`。`total_matches` 是过滤后的总数（分页前），不是全树叶子总数；`active_claim` 只显示 `actor` 与 `expires_at`，不返回 `claim_id`、fence 或释放时间。 `filters.statuses` 始终是去重并规范化的状态数组；旧单 `status` 请求映射为其单项数组，筛选 `statuses` 与 `claimed_by`/`branch_id` 为 AND。它不带完成标准与休眠提示，也不替代 `node_get`。
 - `node_get` 的 `children`、`documents`、`outputs`、`sediments` 各自是 `{items, truncated, next_cursor}`。`node.documents` 仅有元数据，读正文必须用 `doc_get`。`active_claim` 只显示 `actor` 与 `expires_at`，不会向其他会话泄露 `claim_id`。对从托管文档创建的叶子，`source_update` 给出原文档已锚定版本与最新版本；`stale=true` 表示来源有更新，需重新阅读后判断是否调整任务。
 - 列表的 `next_cursor` 是下一页游标；`truncated=true` 表示只读到了部分结果。不要把空页或截断页当成全量。
 
@@ -29,7 +29,7 @@
 | 工具 | 参数（* 必填） | 说明 |
 | --- | --- | --- |
 | `tree_overview` | `max_depth` 默认 2（1–10），`limit` 默认 100（1–500），`cursor`、`include_archived`（false）、`dormant_after_days` 默认 30（1–3650） | 读项目信息、可见节点骨架、叶子状态计数与节点活动认领人；从主干开始。默认隐藏归档分支及其整棵子树。`dormant` 只作提示。 |
-| `leaf_list` | `status`（`open`/`in_progress`/`blocked`/`done`/`dropped`）、`claimed_by`（精确 actor，仅未过期活动认领）、`branch_id`（分支及其后代分支）、`limit` 默认 50（1–200）、`cursor`、`include_archived`（false） | 轻量叶子工作队列：按有效状态、当前认领人或分支范围过滤，多个条件是 AND；按创建顺序稳定分页，返回阻塞原因与认领摘要。`in_progress` 是当前有效租约的派生状态。默认隐藏自身或祖先归档的叶子；`branch_id` 必须是分支，归档时默认返回 `ARCHIVED`，传 `include_archived=true` 可读该子树。 |
+| `leaf_list` | `status` 或 `statuses`（互斥；状态值 `open`/`in_progress`/`blocked`/`done`/`dropped`，`statuses` 是非空数组并去重按固定顺序规范化）、`claimed_by`（精确 actor，仅未过期活动认领）、`branch_id`（分支及其后代分支）、`limit` 默认 50（1–200）、`cursor`、`include_archived`（false） | 轻量叶子工作队列：按一个或多个有效状态、当前认领人或分支范围过滤，条件是 AND，先过滤再分页；按创建顺序稳定分页，返回阻塞原因与认领摘要。`status` 与 `statuses` 并用、空/未知列表返回 `INVALID_ARGUMENT`。`in_progress` 是当前有效租约的派生状态。默认隐藏自身或祖先归档的叶子；`branch_id` 必须是分支，归档时默认返回 `ARCHIVED`，传 `include_archived=true` 可读该子树。 |
 | `node_get` | `node_id`*；`children_limit`（50）、`children_cursor`、`docs_limit`（50）、`docs_cursor`、`outputs_limit`（20）、`outputs_cursor`、`sediments_limit`（20）、`sediments_cursor`、`include_archived`（false） | 读单节点元数据、有效状态、活动认领摘要与分页列表。默认不返回已归档节点。 |
 | `doc_get` | `document_id`*、`revision_no`（省略取最新）、`include_archived`（false） | 读指定修订或最新修订的标题、正文、哈希与元数据。历史修订不可修改。 |
 | `search` | `query`*（非空，最多 200 字符）、`limit` 默认 20（1–50）、`cursor`、`include_archived`（false）、`types`（可选非空数组） | 不区分大小写地搜索节点标题/说明、当前文档修订、产出与沉淀摘要。`types` 可含 `node`、`document`、`output`、`sediment`，去重后按此固定顺序规范化；**先过滤再分页**，`total_matches` 与 `next_cursor` 只针对选中的类型，省略或 `null` 等于四类全选，空数组或未知值返回 `INVALID_ARGUMENT`。返回有界片段、类型与所属节点；分页游标见 `next_cursor`。 |
@@ -40,7 +40,7 @@
 
 终端没有 MCP 宿主时，运行 `task-tree leaves [path]` 查看当前叶子队列。它复用 `leaf_list` 的有效状态、当前认领人、分支子树与归档过滤（条件按 AND 组合），只查询，不认领、不续租、不写任务或事件；输出不含 `claim_id`/fence。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化。
 
-可选参数：`--status STATUS`（`open`/`in_progress`/`blocked`/`done`/`dropped`）、`--claimed-by ACTOR`（仅未过期活动认领）、`--branch ID`（分支及后代分支）、`--limit LIMIT`（默认 50，1–200）、`--cursor CURSOR`、`--include-archived`、`--json`。默认输出有限行的人读视图；`--json` 返回单对象，包含筛选条件、叶子摘要、匹配总数、分页与截断信息。完成或释放认领仍用上表的 MCP 写工具。
+可选参数：`--status STATUS`（可重复；`open`/`in_progress`/`blocked`/`done`/`dropped`，去重按固定顺序，多值在同一页结果中过滤并分页）、`--claimed-by ACTOR`（仅未过期活动认领）、`--branch ID`（分支及后代分支）、`--limit LIMIT`（默认 50，1–200）、`--cursor CURSOR`、`--include-archived`、`--json`。默认输出有限行的人读视图；`--json` 返回单对象，包含筛选条件、叶子摘要、匹配总数、分页与截断信息。只传一个 `--status` 时旧参数与 JSON 兼容；传多个时人读 `Filters` 显示 `statuses=...`，JSON `filters.statuses` 为有序数组。完成或释放认领仍用上表的 MCP 写工具。
 
 终端没有 MCP 宿主时，运行 `task-tree search "<query>" [path]` 在节点标题/说明、当前文档修订、产出与沉淀摘要中检索。它复用 `TaskTree.search` 的非空 Unicode 查询、不区分大小写匹配、有界摘要与稳定游标分页；只查询，不认领、不写任务或事件，缺库返回 `NOT_FOUND` 且不初始化。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录。可选参数：`--limit LIMIT`（默认 20，1–50）、`--cursor CURSOR`、`--include-archived`（默认隐藏归档节点及其文档）、`--type TYPE`（可重复，值 `node`/`document`/`output`/`sediment`；先过滤再分页，默认四类全选，未知值或空值返回 `INVALID_ARGUMENT` 错误信封）、`--json`。默认输出 Query、结果类型/标题/ID、文档修订与所属节点、摘要片段和分页信息；有过滤时多一行 `Filters`。`--json` 返回单对象，包含 `command`、`version`、`workspace` 与 `search` 的领域结果字段（含规范化后的 `types`）。它不返回认领凭据，也不替代 `doc_get` 阅读全文。
 

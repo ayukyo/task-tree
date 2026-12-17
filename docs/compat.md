@@ -224,3 +224,8 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 - 记录宿主精确版本、配置结构（脱敏）、日期与证据位置；升级宿主后重新验证受影响的接入路径。
 - 未执行的项目保持“未验证”，不用安装成功、`tools/list` 成功或单个会话调用成功替代多会话验收。
 - 原始宿主日志可能含本机路径与模型输出，不直接提交；提交公开证据清单（会话/叶子/产出 ID、数据库回查、版本与 SHA-256）。
+
+
+### v0.14.0 终端工作队列多状态筛选（2026-12-18）
+
+`v0.14.0` 为终端 `leaves`/`leaf_list` 增加多状态筛选，不新增 MCP 工具（仍 21 个）、不改 schema v3、写路径或宿主支持边界。自动化覆盖多状态去重、固定顺序、AND 组合、跨页、非法参数与旧单状态兼容。本地 WSL2 Ubuntu 完整套件 **211 passed**、Windows CPython 排除 MCP 后 **201 passed**，Ruff、格式与 `uv lock --check` 通过； 发布、标签产物、远端 CI/Release 及本机 Claude Code/Codex 同步与真实只读验证见[v0.14.0 发布验证记录](evidence/v0.14.0-release-verification.md)。

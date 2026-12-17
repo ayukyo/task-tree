@@ -752,6 +752,7 @@ class TaskTree:
         self,
         *,
         status: str | None = None,
+        statuses: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
         claimed_by: str | None = None,
         branch_id: str | None = None,
         limit: int = DEFAULT_LEAF_LIST_LIMIT,
@@ -764,7 +765,27 @@ class TaskTree:
         read time. Filters are AND-combined; results keep stable creation order.
         """
 
+        if status is not None and statuses is not None:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "status and statuses cannot be used together.",
+                details={"field": "statuses"},
+            )
         status_value = None if status is None else require_choice(status, "status", LEAF_STATUSES)
+        selected_statuses = (status_value,) if status_value is not None else ()
+        if statuses is not None:
+            if not isinstance(statuses, (list, tuple, set, frozenset)) or not statuses:
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "statuses must be a non-empty list containing: "
+                    + ", ".join(LEAF_STATUSES)
+                    + ".",
+                    details={"field": "statuses"},
+                )
+            chosen_statuses = {
+                require_choice(value, "statuses", LEAF_STATUSES) for value in statuses
+            }
+            selected_statuses = tuple(item for item in LEAF_STATUSES if item in chosen_statuses)
         claimed_value = (
             None
             if claimed_by is None
@@ -882,7 +903,7 @@ class TaskTree:
                 archived = row_is_archived(row["id"])
                 if not include_archived and archived:
                     continue
-                if status_value is not None and row["effective_status"] != status_value:
+                if selected_statuses and row["effective_status"] not in selected_statuses:
                     continue
                 claim = active_claims.get(row["id"])
                 if claimed_value is not None and (claim is None or claim["actor"] != claimed_value):
@@ -911,6 +932,7 @@ class TaskTree:
                 "limit": page_limit,
                 "filters": {
                     "status": status_value,
+                    "statuses": list(selected_statuses),
                     "claimed_by": claimed_value,
                     "branch_id": branch_key,
                     "include_archived": include_archived,

@@ -44,7 +44,9 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.13.0：知识搜索支持按结果类型先过滤再分页。** 此前 `search` 总是混合返回节点、文档、产出与沉淀，只想看其中一类也会占用每页名额与总量。本版在领域 `TaskTree.search`、MCP `search` 与终端 `task-tree search` 同步新增可选类型分面：`types`（MCP/领域）或可重复的 `--type`（CLI）接受 `node`、`document`、`output`、`sediment`；省略或 `null` 保持四类全选，重复值去重并按固定顺序规范化，空集合、未知值或错误类型返回 `INVALID_ARGUMENT`。过滤发生在构建全部命中之后、分页切片之前，所以 `total_matches` 与 `next_cursor` 只反映所选类型，不会出现过滤后每页不足。CLI 人读默认格式不变，有过滤时多一行 `Filters`；`--json` 的 `search` 结果新增规范化 `types`。只读行为、归档过滤、稳定分页、21 个 MCP 工具、schema v3 与写路径均未改变。领域、CLI 与 MCP 回归和发布、双宿主同步结果见[v0.13.0 发布验证记录](docs/evidence/v0.13.0-release-verification.md)。
+**v0.14.0：终端工作队列支持一次查看多个状态。** `task-tree leaves --status open --status blocked` 可重复传值，`leaf_list` 新增可选 `statuses` 数组，按固定状态顺序去重并先过滤再分页；单个 `status` 与旧 JSON 保持兼容，二者并用或空/未知列表返回 `INVALID_ARGUMENT`。MCP 仍为 21 个工具，schema 仍为 v3，只读语义与写路径未改。完整验证见[v0.14.0 发布验证记录](docs/evidence/v0.14.0-release-verification.md)。
+
+**v0.13.0（历史版本）：知识搜索支持按结果类型先过滤再分页。** 此前 `search` 总是混合返回节点、文档、产出与沉淀，只想看其中一类也会占用每页名额与总量。本版在领域 `TaskTree.search`、MCP `search` 与终端 `task-tree search` 同步新增可选类型分面：`types`（MCP/领域）或可重复的 `--type`（CLI）接受 `node`、`document`、`output`、`sediment`；省略或 `null` 保持四类全选，重复值去重并按固定顺序规范化，空集合、未知值或错误类型返回 `INVALID_ARGUMENT`。过滤发生在构建全部命中之后、分页切片之前，所以 `total_matches` 与 `next_cursor` 只反映所选类型，不会出现过滤后每页不足。CLI 人读默认格式不变，有过滤时多一行 `Filters`；`--json` 的 `search` 结果新增规范化 `types`。只读行为、归档过滤、稳定分页、21 个 MCP 工具、schema v3 与写路径均未改变。领域、CLI 与 MCP 回归和发布、双宿主同步结果见[v0.13.0 发布验证记录](docs/evidence/v0.13.0-release-verification.md)。
 
 **v0.10.0（历史版本）：新增终端只读节点上下文 `task-tree show <node_id> [path]`。** 终端用户此前可用 `overview`/`leaves`/`search` 定位节点，但查看单个分支或叶子的完整上下文仍需 MCP 宿主或脚本。本版复用 `node_get`，输出节点字段、有效状态、活动认领摘要（仅 `actor`/`expires_at`）、来源更新、子节点、文档元数据、产出与沉淀；不返回文档正文与认领凭据。支持子节点/文档/产出/沉淀各自的 `--children-limit`、`--docs-limit`、`--outputs-limit`、`--sediments-limit`（默认 50/50/20/20，范围 1–100）及对应的 `--...-cursor`，还支持 `--include-archived` 与 `--json`；默认忽略归档，缺库返回 `NOT_FOUND` 且不初始化，只查询，不认领、不写任务或事件。自 `v0.5.0` 起工具面增至 21 个，本版保持 21 个；schema 仍为 v3，既有领域行为与写路径不变。先行的 5 个 CLI 测试和技能文档防回归测试先失败后通过；本地回归、发布与双宿主同步结果见[v0.10.0 发布验证记录](docs/evidence/v0.10.0-release-verification.md)。
 
@@ -89,15 +91,15 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ### 1. 安装并初始化工作区
 
-**从 Git 标签安装（当前 `v0.13.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.13.0"`，不能省略为 `uvx --from task-tree`。
+**从 Git 标签安装（当前 `v0.14.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.14.0"`，不能省略为 `uvx --from task-tree`。
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.13.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.14.0" task-tree
 task-tree --version
 task-tree init ~/work/my-project --actor alice --json
 ```
 
-若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.13.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看单个节点可运行 `task-tree show <node-id> ~/work/my-project --json`；从文档元数据取到 ID 后可运行 `task-tree doc <document-id> ~/work/my-project`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status in_progress --json`；检索已有知识可运行 `task-tree search "发布" ~/work/my-project --type document --limit 10 --json`（重复 `--type` 可组合类型，先过滤再分页）；列出文档修订可先运行 `task-tree revisions <document-id> ~/work/my-project`（或 `--json`）；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
+若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.14.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看单个节点可运行 `task-tree show <node-id> ~/work/my-project --json`；从文档元数据取到 ID 后可运行 `task-tree doc <document-id> ~/work/my-project`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status open --status blocked --limit 20 --json`；检索已有知识可运行 `task-tree search "发布" ~/work/my-project --type document --limit 10 --json`（重复 `--type` 可组合类型，先过滤再分页）；列出文档修订可先运行 `task-tree revisions <document-id> ~/work/my-project`（或 `--json`）；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
 
 **从源码安装（开发与贡献）：**
 
@@ -217,6 +219,7 @@ uv tool run ruff format --check .
 | [v0.11.0 发布验证记录](docs/evidence/v0.11.0-release-verification.md) | 终端只读 `doc` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读文档正文验证。 |
 | [v0.12.0 发布验证记录](docs/evidence/v0.12.0-release-verification.md) | 终端只读 `revisions` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读验证。 |
 | [v0.13.0 发布验证记录](docs/evidence/v0.13.0-release-verification.md) | 搜索类型分面的测试先行、本地与远端回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读验证。 |
+| [v0.14.0 发布验证记录](docs/evidence/v0.14.0-release-verification.md) | 终端工作队列多状态筛选的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读验证。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |

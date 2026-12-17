@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import __version__
 from .core.service import TaskTree, workspace_db_path
+from .diagnostics import diagnose_workspace
 from .errors import ErrorCode, TaskTreeError
 
 
@@ -132,7 +133,38 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     sub.add_parser("version", help="Print the task-tree version.")
+
+    doctor = sub.add_parser(
+        "doctor",
+        help="Check an existing workspace without initializing, migrating or changing it.",
+    )
+    doctor.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    doctor.add_argument(
+        "--json", action="store_true", help="Print one machine-readable health report."
+    )
     return parser
+
+
+def _print_doctor(report: dict[str, object]) -> None:
+    labels = {"ok": " OK ", "warning": "WARN", "error": "ERR "}
+    print(f"task-tree doctor {__version__}")
+    print(f"Workspace: {report['workspace']}")
+    print(f"Database: {report['database']}")
+    for item in report["checks"]:
+        status = item["status"]
+        print(f"[{labels[status]}] {item['id']}: {item['message']}")
+        if item.get("hint"):
+            print(f"         hint: {item['hint']}")
+    summary = report["summary"]
+    print(
+        f"Result: {report['status']} "
+        f"({summary['passed']} passed, {summary['warnings']} warnings, {summary['errors']} errors)"
+    )
 
 
 def _write_export(output: str, text: str) -> None:
@@ -183,6 +215,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "version":
         print(__version__)
         return 0
+    if args.command == "doctor":
+        if args.path is not None:
+            configured = args.path
+        else:
+            environment = os.environ.get("TASK_TREE_WORKSPACE")
+            configured = environment.strip() if environment and environment.strip() else "."
+        report = diagnose_workspace(configured)
+        if args.json:
+            print(
+                json.dumps(
+                    {"command": "doctor", "version": __version__, **report},
+                    ensure_ascii=False,
+                )
+            )
+        else:
+            _print_doctor({"command": "doctor", "version": __version__, **report})
+        return 0 if report["ok"] else 1
     if args.command == "mcp":
         from .mcp_server import run_server
 

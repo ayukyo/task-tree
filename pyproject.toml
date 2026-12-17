@@ -23,7 +23,10 @@ classifiers = [
   "Operating System :: POSIX :: Linux",
   "Topic :: Software Development :: Documentation",
 ]
-dependencies = []
+dependencies = [
+    "mcp>=2.3.0",
+    "pydantic>=2.10,<3",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]

@@ -1,0 +1,940 @@
+"""Contracts and end-to-end tests for the task-tree MCP adapter.
+
+The async MCP tests use the official Python SDK both in-process and over a real
+stdio subprocess. On Windows sandboxes where asyncio cannot create a loopback
+socketpair, run this module from WSL or another unrestricted host.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from task_tree import TaskTree, mcp_server
+from task_tree.cli import main
+from task_tree.mcp_server import (
+    TaskTreeMCPServer,
+    build_server,
+    resolve_actor,
+    resolve_workspace,
+)
+
+READ_TOOLS = {"tree_overview", "node_get", "doc_get"}
+
+EXPECTED_TOOL_NAMES = [
+    "tree_overview",
+    "node_get",
+    "doc_get",
+    "branch_add",
+    "leaf_add",
+    "leaf_edit",
+    "leaf_promote",
+    "leaf_block",
+    "leaf_reopen",
+    "doc_create",
+    "doc_revise",
+    "leaf_claim",
+    "leaf_renew",
+    "leaf_release",
+    "leaf_finish",
+    "output_add",
+    "sediment_add",
+]
+
+EXPECTED_PARAMETERS = {
+    "tree_overview": {"max_depth", "limit", "cursor"},
+    "node_get": {
+        "node_id",
+        "children_limit",
+        "children_cursor",
+        "docs_limit",
+        "docs_cursor",
+        "outputs_limit",
+        "outputs_cursor",
+        "sediments_limit",
+        "sediments_cursor",
+        "include_archived",
+    },
+    "doc_get": {"document_id", "revision_no", "include_archived"},
+    "branch_add": {"parent_id", "title", "brief"},
+    "leaf_add": {
+        "parent_id",
+        "title",
+        "brief",
+        "done_criteria",
+        "origin",
+        "document_id",
+        "doc_revision_id",
+        "anchor",
+    },
+    "leaf_edit": {"leaf_id", "revision", "title", "brief", "done_criteria"},
+    "leaf_promote": {"leaf_id"},
+    "leaf_block": {"leaf_id", "reason"},
+    "leaf_reopen": {"leaf_id"},
+    "doc_create": {"node_id", "title", "content", "role", "note"},
+    "doc_revise": {"document_id", "base_revision", "title", "content", "note"},
+    "leaf_claim": {"leaf_id", "lease_seconds"},
+    "leaf_renew": {"leaf_id", "claim_id", "fence", "lease_seconds"},
+    "leaf_release": {"leaf_id", "claim_id", "fence"},
+    "leaf_finish": {"leaf_id", "claim_id", "fence", "outcome", "closing_note"},
+    "output_add": {"leaf_id", "claim_id", "fence", "kind", "title", "summary", "ref"},
+    "sediment_add": {
+        "target_node_id",
+        "source_node_id",
+        "summary",
+        "source_output_id",
+        "source_doc_revision_id",
+    },
+}
+
+EXPECTED_REQUIRED = {
+    "tree_overview": [],
+    "node_get": ["node_id"],
+    "doc_get": ["document_id"],
+    "branch_add": ["parent_id", "title"],
+    "leaf_add": ["parent_id", "title"],
+    "leaf_edit": ["leaf_id", "revision"],
+    "leaf_promote": ["leaf_id"],
+    "leaf_block": ["leaf_id", "reason"],
+    "leaf_reopen": ["leaf_id"],
+    "doc_create": ["node_id", "title", "content"],
+    "doc_revise": ["document_id", "base_revision", "title", "content"],
+    "leaf_claim": ["leaf_id"],
+    "leaf_renew": ["leaf_id", "claim_id", "fence"],
+    "leaf_release": ["leaf_id", "claim_id", "fence"],
+    "leaf_finish": ["leaf_id", "claim_id", "fence", "outcome"],
+    "output_add": ["leaf_id", "claim_id", "fence", "kind", "title"],
+    "sediment_add": ["target_node_id", "source_node_id", "summary"],
+}
+
+
+def _run(coro: Any, *, timeout: float = 30.0) -> Any:
+    async def bounded() -> Any:
+        return await asyncio.wait_for(coro, timeout=timeout)
+
+    return asyncio.run(bounded())
+
+
+def _init_workspace(tmp_path: Path) -> tuple[Path, str]:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    initialized = TaskTree.initialize(
+        workspace,
+        actor="owner",
+        project_name="MCP test",
+    )
+    return workspace, initialized["project"]["root_node_id"]
+
+
+def _payload(result: Any) -> dict[str, Any]:
+    assert result.structured_content is not None
+    payload = result.structured_content
+    assert len(result.content) == 1
+    assert result.content[0].type == "text"
+    assert json.loads(result.content[0].text) == payload
+    return payload
+
+
+def _success(result: Any) -> dict[str, Any]:
+    assert result.is_error is False
+    payload = _payload(result)
+    assert payload["ok"] is True
+    meta = payload["meta"]
+    assert set(meta) == {
+        "server",
+        "version",
+        "actor",
+        "temporary_actor",
+        "schema_version",
+    }
+    assert meta["server"] == "task-tree"
+    assert meta["schema_version"] == 2
+    return payload
+
+
+def _error(result: Any, code: str) -> dict[str, Any]:
+    assert result.is_error is True
+    payload = _payload(result)
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == code
+    assert payload["error"]["message"]
+    assert payload["meta"]["server"] == "task-tree"
+    return payload
+
+
+def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None:
+    workspace, _ = _init_workspace(tmp_path)
+    server = build_server(workspace=workspace, actor="alice")
+
+    tools = _run(server.list_tools())
+
+    assert [tool.name for tool in tools] == EXPECTED_TOOL_NAMES
+    for tool in tools:
+        schema = tool.input_schema
+        properties = schema["properties"]
+
+        assert tool.description
+        assert set(properties) == EXPECTED_PARAMETERS[tool.name]
+        assert schema.get("required", []) == EXPECTED_REQUIRED[tool.name]
+        assert "actor" not in properties
+        assert "workspace" not in properties
+        for spec in properties.values():
+            assert spec["description"]
+
+        annotations = tool.annotations
+        assert annotations is not None
+        assert annotations.read_only_hint is (tool.name in READ_TOOLS)
+        assert annotations.idempotent_hint is (tool.name in READ_TOOLS)
+        assert annotations.destructive_hint is False
+        assert annotations.open_world_hint is False
+
+
+def test_resolve_actor_and_workspace_precedence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("TASK_TREE_ACTOR", raising=False)
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(tmp_path / "from-env"))
+    (tmp_path / "from-env").mkdir()
+
+    assert resolve_actor(" alice ") == ("alice", False)
+    first_actor, first_temporary = resolve_actor()
+    second_actor, second_temporary = resolve_actor()
+    assert first_temporary is True and second_temporary is True
+    assert re.fullmatch(r"agent-[0-9a-f]{6}", first_actor)
+    assert re.fullmatch(r"agent-[0-9a-f]{6}", second_actor)
+    assert first_actor != second_actor
+
+    monkeypatch.setenv("TASK_TREE_ACTOR", "  env-bob  ")
+    assert resolve_actor() == ("env-bob", False)
+    assert resolve_actor("alice") == ("alice", False)
+
+    monkeypatch.setenv("TASK_TREE_ACTOR", "   ")
+    assert resolve_actor()[1] is True
+    monkeypatch.setenv("TASK_TREE_ACTOR", "x" * 129)
+    with pytest.raises(ValueError):
+        resolve_actor()
+
+    for invalid in ["", "   ", "two\nlines", "bad\x00actor", "x" * 129]:
+        with pytest.raises(ValueError):
+            resolve_actor(invalid)
+
+    monkeypatch.chdir(tmp_path)
+    assert resolve_workspace() == (tmp_path / "from-env").resolve()
+    explicit = tmp_path / "explicit"
+    assert resolve_workspace(explicit) == explicit.resolve()
+    assert resolve_workspace(str(explicit)) == explicit.resolve()
+    with pytest.raises(ValueError):
+        resolve_workspace("   ")
+
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", "   ")
+    assert resolve_workspace() == tmp_path.resolve()
+    monkeypatch.delenv("TASK_TREE_WORKSPACE")
+    assert resolve_workspace() == tmp_path.resolve()
+
+
+def test_server_identity_is_fixed_and_temporary_identity_is_visible(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    monkeypatch.delenv("TASK_TREE_ACTOR", raising=False)
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(tmp_path / "must-not-win"))
+
+    async def scenario() -> None:
+        stable = build_server(workspace=workspace, actor="  alice  ")
+        assert isinstance(stable, TaskTreeMCPServer)
+        assert stable.workspace == workspace.resolve()
+        assert stable.actor == "alice"
+        assert stable.temporary_actor is False
+
+        overview = _success(await stable.call_tool("tree_overview", {}))
+        assert overview["meta"]["actor"] == "alice"
+        assert overview["meta"]["temporary_actor"] is False
+
+        created = _success(
+            await stable.call_tool("branch_add", {"parent_id": root_id, "title": "Alpha"})
+        )
+        assert created["data"]["created_by"] == "alice"
+
+        spoofed = await stable.call_tool(
+            "branch_add",
+            {"parent_id": root_id, "title": "Spoofed", "actor": "mallory"},
+        )
+        error = _error(spoofed, "INVALID_ARGUMENT")
+        assert error["error"]["details"]["unexpected"] == ["actor"]
+        assert "configured on the server" in error["error"]["hint"]
+        root = _success(await stable.call_tool("node_get", {"node_id": root_id}))
+        assert [child["title"] for child in root["data"]["children"]["items"]] == ["Alpha"]
+
+        temporary = build_server(workspace=workspace, actor=None)
+        assert temporary.temporary_actor is True
+        assert re.fullmatch(r"agent-[0-9a-f]{6}", temporary.actor)
+        assert "NO configured actor" in temporary.instructions
+
+        temporary_overview = _success(await temporary.call_tool("tree_overview", {}))
+        assert temporary_overview["meta"]["actor"] == temporary.actor
+        assert temporary_overview["meta"]["temporary_actor"] is True
+
+        branch = _success(
+            await temporary.call_tool(
+                "branch_add", {"parent_id": root_id, "title": "Temporary work"}
+            )
+        )
+        assert branch["data"]["created_by"] == temporary.actor
+        leaf = _success(
+            await temporary.call_tool(
+                "leaf_add", {"parent_id": branch["data"]["id"], "title": "Temp leaf"}
+            )
+        )
+        claim = _success(await temporary.call_tool("leaf_claim", {"leaf_id": leaf["data"]["id"]}))
+        detail = _success(await temporary.call_tool("node_get", {"node_id": leaf["data"]["id"]}))
+        assert detail["data"]["effective_status"] == "in_progress"
+        assert detail["data"]["active_claim"]["actor"] == temporary.actor
+        assert "claim_id" not in detail["data"]["active_claim"]
+        assert "fence" not in detail["data"]["active_claim"]
+        assert claim["data"]["claim_id"]
+        assert claim["data"]["actor"] == temporary.actor
+
+    _run(scenario())
+
+
+def test_all_tools_workflow_guards_and_persistence(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    state: dict[str, str] = {}
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+        bob = build_server(workspace=workspace, actor="bob")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        overview = _success(await call("tree_overview"))
+        assert overview["data"]["project"]["root_node_id"] == root_id
+        assert overview["data"]["project"]["name"] == "MCP test"
+        assert overview["meta"]["actor"] == "alice"
+
+        plan = _success(
+            await call("branch_add", parent_id=root_id, title="Plan", brief="Workstream")
+        )["data"]
+        assert plan["kind"] == "branch"
+        assert plan["created_by"] == "alice"
+
+        leaf = _success(
+            await call(
+                "leaf_add",
+                parent_id=plan["id"],
+                title="Write tests",
+                brief="Initial brief",
+                done_criteria="All tests green",
+            )
+        )["data"]
+        leaf_id = leaf["id"]
+        assert leaf["kind"] == "leaf"
+        assert leaf["status"] == "open"
+        assert leaf["effective_status"] == "open"
+        assert leaf["revision"] == 1
+        assert leaf["done_criteria"] == "All tests green"
+
+        edited = _success(
+            await call(
+                "leaf_edit",
+                leaf_id=leaf_id,
+                revision=leaf["revision"],
+                title="Write integration tests",
+            )
+        )["data"]
+        assert edited["title"] == "Write integration tests"
+        assert edited["brief"] == "Initial brief"
+        assert edited["done_criteria"] == "All tests green"
+        assert edited["revision"] == 2
+
+        edited = _success(await call("leaf_edit", leaf_id=leaf_id, revision=2, brief=""))["data"]
+        assert edited["brief"] == ""
+        assert edited["done_criteria"] == "All tests green"
+        assert edited["revision"] == 3
+
+        edited = _success(await call("leaf_edit", leaf_id=leaf_id, revision=3, done_criteria=""))[
+            "data"
+        ]
+        assert edited["done_criteria"] is None
+        assert edited["revision"] == 4
+
+        stale_edit = await call("leaf_edit", leaf_id=leaf_id, revision=1, title="Stale")
+        _error(stale_edit, "NODE_REVISION_CONFLICT")
+
+        claim = _success(await call("leaf_claim", leaf_id=leaf_id, lease_seconds=60))["data"]
+        claim_id = claim["claim_id"]
+        fence = claim["fence"]
+        assert claim["leaf_id"] == leaf_id
+        assert claim["actor"] == "alice"
+        assert claim["lease_seconds"] == 60
+        assert claim["fence"] >= 1
+
+        held = await bob.call_tool("leaf_claim", {"leaf_id": leaf_id})
+        _error(held, "CLAIM_HELD")
+        wrong_actor = await bob.call_tool(
+            "leaf_renew",
+            {"leaf_id": leaf_id, "claim_id": claim_id, "fence": fence},
+        )
+        _error(wrong_actor, "INVALID_CLAIM")
+
+        renewed = _success(
+            await call(
+                "leaf_renew",
+                leaf_id=leaf_id,
+                claim_id=claim_id,
+                fence=fence,
+                lease_seconds=120,
+            )
+        )["data"]
+        assert renewed["claim_id"] == claim_id
+        assert renewed["fence"] == fence
+        assert renewed["lease_seconds"] == 120
+        assert renewed["last_renewed_at"]
+        assert renewed["expires_at"]
+
+        output = _success(
+            await call(
+                "output_add",
+                leaf_id=leaf_id,
+                claim_id=claim_id,
+                fence=fence,
+                kind="finding",
+                title="Protocol verified",
+                summary="SDK client and server complete a stdio handshake.",
+                ref="tests/test_mcp.py",
+            )
+        )["data"]
+        output_id = output["id"]
+        assert output["node_id"] == leaf_id
+        assert output["kind"] == "finding"
+        assert output["summary"] == "SDK client and server complete a stdio handshake."
+        assert output["ref"] == "tests/test_mcp.py"
+        assert output["created_by"] == "alice"
+
+        document = _success(
+            await call(
+                "doc_create",
+                node_id=leaf_id,
+                title="Design v1",
+                content="# Design\n\nVersion one body.",
+                note="Initial notes",
+            )
+        )["data"]
+        document_id = document["document"]["id"]
+        first_revision_id = document["revision"]["id"]
+        assert document["document"]["role"] == "material"
+        assert document["revision"]["revision_no"] == 1
+        assert "content" not in document["revision"]
+        assert "content" not in document["document"]
+
+        latest = _success(await call("doc_get", document_id=document_id))["data"]
+        assert latest["revision"]["revision_no"] == 1
+        assert latest["revision"]["content"] == "# Design\n\nVersion one body."
+
+        revised = _success(
+            await call(
+                "doc_revise",
+                document_id=document_id,
+                base_revision=1,
+                title="Design v2",
+                content="# Design\n\nVersion two body.",
+                note="Tightened",
+            )
+        )["data"]
+        assert revised["document"]["id"] == document_id
+        assert revised["revision"]["revision_no"] == 2
+        assert revised["revision"]["title"] == "Design v2"
+        assert revised["revision"]["note"] == "Tightened"
+        assert "content" not in revised["revision"]
+
+        latest = _success(await call("doc_get", document_id=document_id))["data"]
+        assert latest["revision"]["revision_no"] == 2
+        assert latest["revision"]["content"] == "# Design\n\nVersion two body."
+        original = _success(await call("doc_get", document_id=document_id, revision_no=1))["data"]
+        assert original["revision"]["content"] == "# Design\n\nVersion one body."
+
+        conflict = await call(
+            "doc_revise",
+            document_id=document_id,
+            base_revision=1,
+            title="Stale write",
+            content="must not overwrite v2",
+        )
+        conflict_payload = _error(conflict, "REVISION_CONFLICT")
+        assert conflict_payload["error"]["hint"]
+        unchanged = _success(await call("doc_get", document_id=document_id))["data"]
+        assert unchanged["revision"]["revision_no"] == 2
+
+        second_document = _success(
+            await call(
+                "doc_create",
+                node_id=plan["id"],
+                title="Second material",
+                content="Extra shared context.",
+            )
+        )["data"]
+        second_document_id = second_document["document"]["id"]
+        third_document = _success(
+            await call(
+                "doc_create",
+                node_id=plan["id"],
+                title="Third material",
+                content="One more shared note.",
+            )
+        )["data"]
+        third_document_id = third_document["document"]["id"]
+
+        first_page = _success(await call("node_get", node_id=plan["id"], docs_limit=1))["data"]
+        assert len(first_page["documents"]["items"]) == 1
+        assert first_page["documents"]["truncated"] is True
+        assert first_page["documents"]["next_cursor"] is not None
+        assert all("content" not in item for item in first_page["documents"]["items"])
+        second_page = _success(
+            await call(
+                "node_get",
+                node_id=plan["id"],
+                docs_limit=1,
+                docs_cursor=first_page["documents"]["next_cursor"],
+            )
+        )["data"]
+        assert len(second_page["documents"]["items"]) == 1
+        assert second_page["documents"]["truncated"] is False
+        assert second_page["documents"]["next_cursor"] is None
+        assert {
+            item["id"]
+            for item in (first_page["documents"]["items"] + second_page["documents"]["items"])
+        } == {second_document_id, third_document_id}
+
+        leaf_detail = _success(await call("node_get", node_id=leaf_id))["data"]
+        assert leaf_detail["effective_status"] == "in_progress"
+        assert leaf_detail["active_claim"]["actor"] == "alice"
+        assert "claim_id" not in leaf_detail["active_claim"]
+        assert "fence" not in leaf_detail["active_claim"]
+        assert {item["id"] for item in leaf_detail["outputs"]["items"]} == {output_id}
+        assert {item["id"] for item in leaf_detail["documents"]["items"]} == {document_id}
+        assert all("content" not in item for item in leaf_detail["documents"]["items"])
+
+        bad_fence = await call(
+            "leaf_finish",
+            leaf_id=leaf_id,
+            claim_id=claim_id,
+            fence=fence + 1,
+            outcome="done",
+        )
+        _error(bad_fence, "INVALID_CLAIM")
+        finished = _success(
+            await call(
+                "leaf_finish",
+                leaf_id=leaf_id,
+                claim_id=claim_id,
+                fence=fence,
+                outcome="done",
+                closing_note="Evidence recorded",
+            )
+        )["data"]
+        assert finished["outcome"] == "done"
+        assert finished["effective_status"] == "done"
+        assert finished["closing_note"] == "Evidence recorded"
+
+        stale_finish = await call(
+            "leaf_finish",
+            leaf_id=leaf_id,
+            claim_id=claim_id,
+            fence=fence,
+            outcome="done",
+        )
+        _error(stale_finish, "FENCE_STALE")
+
+        promoted = _success(await call("leaf_promote", leaf_id=leaf_id))["data"]
+        assert promoted["id"] == leaf_id
+        assert promoted["kind"] == "branch"
+        assert promoted["status"] is None
+        assert promoted["promoted_at"]
+        assert promoted["title"] == "Write integration tests"
+
+        first_sediment = _success(
+            await call(
+                "sediment_add",
+                target_node_id=root_id,
+                source_node_id=leaf_id,
+                summary="  Reusable output conclusion  ",
+                source_output_id=output_id,
+            )
+        )["data"]
+        assert first_sediment["target_node_id"] == root_id
+        assert first_sediment["source_node_id"] == leaf_id
+        assert first_sediment["source_output_id"] == output_id
+        assert first_sediment["source_doc_revision_id"] is None
+        assert first_sediment["summary"] == "Reusable output conclusion"
+        assert first_sediment["created_by"] == "alice"
+
+        second_sediment = _success(
+            await call(
+                "sediment_add",
+                target_node_id=root_id,
+                source_node_id=leaf_id,
+                summary="Pinned v1 wording",
+                source_doc_revision_id=first_revision_id,
+            )
+        )["data"]
+        assert second_sediment["source_output_id"] is None
+        assert second_sediment["source_doc_revision_id"] == first_revision_id
+        assert second_sediment["created_by"] == "alice"
+        state["first_sediment_id"] = first_sediment["id"]
+        state["second_sediment_id"] = second_sediment["id"]
+
+        missing_reference = await call(
+            "sediment_add",
+            target_node_id=root_id,
+            source_node_id=leaf_id,
+            summary="No evidence attached",
+        )
+        _error(missing_reference, "INVALID_ARGUMENT")
+        both_references = await call(
+            "sediment_add",
+            target_node_id=root_id,
+            source_node_id=leaf_id,
+            summary="Two kinds of evidence",
+            source_output_id=output_id,
+            source_doc_revision_id=first_revision_id,
+        )
+        _error(both_references, "INVALID_ARGUMENT")
+
+        other_leaf = _success(
+            await call("leaf_add", parent_id=plan["id"], title="Blocked then released")
+        )["data"]
+        blocked = _success(
+            await call(
+                "leaf_block",
+                leaf_id=other_leaf["id"],
+                reason="Waiting for upstream data",
+            )
+        )["data"]
+        assert blocked["status"] == "blocked"
+        assert blocked["blocked_reason"] == "Waiting for upstream data"
+        reopened = _success(await call("leaf_reopen", leaf_id=other_leaf["id"]))["data"]
+        assert reopened["status"] == "open"
+        assert reopened["effective_status"] == "open"
+        assert reopened["blocked_reason"] is None
+
+        other_claim = _success(await call("leaf_claim", leaf_id=other_leaf["id"]))["data"]
+        assert other_claim["actor"] == "alice"
+        released = _success(
+            await call(
+                "leaf_release",
+                leaf_id=other_leaf["id"],
+                claim_id=other_claim["claim_id"],
+                fence=other_claim["fence"],
+            )
+        )["data"]
+        assert released["released_at"]
+        assert released["release_reason"] == "released"
+        released_detail = _success(await call("node_get", node_id=other_leaf["id"]))["data"]
+        assert released_detail["effective_status"] == "open"
+        assert released_detail["active_claim"] is None
+
+        root_detail = _success(await call("node_get", node_id=root_id))["data"]
+        assert {item["id"] for item in root_detail["sediments"]["items"]} == {
+            state["first_sediment_id"],
+            state["second_sediment_id"],
+        }
+        promoted_detail = _success(await call("node_get", node_id=leaf_id))["data"]
+        assert {item["id"] for item in promoted_detail["outputs"]["items"]} == {output_id}
+        assert {item["id"] for item in promoted_detail["documents"]["items"]} == {document_id}
+
+        final_overview = _success(await call("tree_overview", max_depth=3, limit=1))["data"]
+        assert len(final_overview["nodes"]) == 1
+        assert final_overview["truncated"] is True
+        assert "max_nodes" in final_overview["truncated_reasons"]
+        assert final_overview["next_cursor"] is not None
+        second_overview = _success(
+            await call(
+                "tree_overview",
+                max_depth=3,
+                limit=100,
+                cursor=final_overview["next_cursor"],
+            )
+        )["data"]
+        assert len(second_overview["nodes"]) == 3
+        assert second_overview["next_cursor"] is None
+        assert {node["id"] for node in final_overview["nodes"] + second_overview["nodes"]} == {
+            root_id,
+            plan["id"],
+            leaf_id,
+            other_leaf["id"],
+        }
+        assert second_overview["leaf_status_counts"]["open"] == 1
+        assert second_overview["total_visible_nodes"] == 4
+
+    _run(scenario())
+
+    # A new server process opens the database afresh; nothing relies on memory.
+    async def persisted() -> None:
+        reader = build_server(workspace=workspace, actor="carol")
+        root = _success(await reader.call_tool("node_get", {"node_id": root_id}))
+        assert {item["id"] for item in root["data"]["sediments"]["items"]} == {
+            state["first_sediment_id"],
+            state["second_sediment_id"],
+        }
+        overview = _success(await reader.call_tool("tree_overview", {}))
+        assert overview["data"]["total_visible_nodes"] == 4
+        assert overview["meta"]["actor"] == "carol"
+
+    _run(persisted())
+
+
+def test_uninitialized_and_invalid_requests_use_the_same_envelope(
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / "empty"
+    workspace.mkdir()
+    missing = tmp_path / "missing"
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        uninitialized = _error(await server.call_tool("tree_overview", {}), "NOT_FOUND")
+        assert "task-tree init" in uninitialized["error"]["hint"]
+        assert uninitialized["meta"]["schema_version"] is None
+        assert uninitialized["meta"]["actor"] == "alice"
+        assert not (workspace / ".task-tree").exists()
+        assert not server.db_path.exists()
+
+        missing_server = build_server(workspace=missing, actor="alice")
+        absent = _error(await missing_server.call_tool("tree_overview", {}), "NOT_FOUND")
+        assert "--workspace" in absent["error"]["hint"]
+        assert absent["meta"]["schema_version"] is None
+
+        unknown = _error(await server.call_tool("no_such_tool", {}), "NOT_FOUND")
+        assert "tools/list" in unknown["error"]["hint"]
+        assert unknown["meta"]["schema_version"] is None
+
+        typed = await server.call_tool(
+            "tree_overview", {"limit": "secret-token-must-not-be-echoed"}
+        )
+        invalid_type = _error(typed, "INVALID_ARGUMENT")
+        error = invalid_type["error"]
+        assert error["details"]["tool"] == "tree_overview"
+        assert error["details"]["errors"][0]["location"] == "limit"
+        assert "secret-token-must-not-be-echoed" not in typed.content[0].text
+        assert invalid_type["meta"]["schema_version"] is None
+
+        extra = _error(
+            await server.call_tool("tree_overview", {"workspace": "/tmp/other"}),
+            "INVALID_ARGUMENT",
+        )
+        assert extra["error"]["details"]["unexpected"] == ["workspace"]
+        assert "configured on the server" in extra["error"]["hint"]
+
+        initialized_workspace = tmp_path / "initialized"
+        initialized_workspace.mkdir()
+        TaskTree.initialize(initialized_workspace, actor="owner")
+        initialized_server = build_server(workspace=initialized_workspace, actor="alice")
+        blank = _error(
+            await initialized_server.call_tool("doc_get", {"document_id": "not-a-uuid"}),
+            "INVALID_ARGUMENT",
+        )
+        assert blank["meta"]["schema_version"] == 2
+
+        uninitialized_by_reader = await missing_server.call_tool("no_such_tool", {})
+        _error(uninitialized_by_reader, "NOT_FOUND")
+
+    _run(scenario())
+
+
+def test_unexpected_failures_are_logged_and_redacted(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = _init_workspace(tmp_path)
+    server = build_server(workspace=workspace, actor="alice")
+    secret = "runtime-secret /private/path token=abc123"
+
+    def explode(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError(secret)
+
+    monkeypatch.setattr(mcp_server.TaskTree, "open", staticmethod(explode))
+
+    with caplog.at_level(logging.ERROR, logger="task_tree.mcp"):
+        result = _run(server.call_tool("tree_overview", {}))
+
+    payload = _error(result, "INTERNAL_ERROR")
+    assert payload["error"]["message"] == "The task-tree server could not complete the request."
+    assert "server logs" in payload["error"]["hint"]
+    assert "details" not in payload["error"]
+    assert payload["meta"]["schema_version"] is None
+    assert secret not in result.content[0].text
+    assert secret not in json.dumps(payload)
+
+    records = [
+        record
+        for record in caplog.records
+        if record.name == "task_tree.mcp"
+        and "Unhandled error while executing a task-tree MCP tool" in record.getMessage()
+    ]
+    assert records
+    assert records[0].exc_info is not None
+    assert secret in str(records[0].exc_info[1])
+
+
+def test_cli_mcp_rejects_invalid_actor_before_starting(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    exit_code = main(["mcp", "--actor", "   "])
+    captured = capsys.readouterr()
+
+    assert exit_code == 2
+    assert "INVALID_ARGUMENT" in captured.err
+    assert not (tmp_path / ".task-tree").exists()
+
+
+def _stdio_environment(**updates: str | None) -> dict[str, str]:
+    environment = os.environ.copy()
+    environment.pop("TASK_TREE_ACTOR", None)
+    environment.pop("TASK_TREE_WORKSPACE", None)
+    for key, value in updates.items():
+        if value is None:
+            environment.pop(key, None)
+        else:
+            environment[key] = value
+    return environment
+
+
+def test_real_stdio_subprocess_handshake_and_calls(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    async def explicit_actor_scenario() -> None:
+        parameters = StdioServerParameters(
+            command=sys.executable,
+            args=[
+                "-m",
+                "task_tree",
+                "mcp",
+                "--workspace",
+                str(workspace),
+                "--actor",
+                "mcp-e2e",
+            ],
+            cwd=str(workspace),
+            env=_stdio_environment(
+                TASK_TREE_ACTOR="env-must-not-win",
+                TASK_TREE_WORKSPACE=str(tmp_path / "env-workspace-must-not-win"),
+            ),
+        )
+        async with (
+            stdio_client(parameters) as (read_stream, write_stream),
+            ClientSession(read_stream, write_stream, read_timeout_seconds=15.0) as session,
+        ):
+            initialized = await session.initialize()
+            assert initialized.server_info.name == "task-tree"
+            assert initialized.instructions
+            assert "leaf_claim" in initialized.instructions
+            assert "NO configured actor" not in initialized.instructions
+
+            listed = await session.list_tools()
+            assert [tool.name for tool in listed.tools] == EXPECTED_TOOL_NAMES
+
+            overview = await session.call_tool("tree_overview", {})
+            payload = _success(overview)
+            assert payload["meta"]["actor"] == "mcp-e2e"
+            assert payload["meta"]["temporary_actor"] is False
+
+            created = await session.call_tool(
+                "branch_add",
+                {"parent_id": root_id, "title": "Created over stdio"},
+            )
+            created_payload = _success(created)
+            assert created_payload["data"]["created_by"] == "mcp-e2e"
+            branch_id = created_payload["data"]["id"]
+
+            leaf = await session.call_tool(
+                "leaf_add",
+                {"parent_id": branch_id, "title": "Linked to needs_review"},
+            )
+            assert _success(leaf)["data"]["status"] == "open"
+
+            invalid_type = await session.call_tool(
+                "tree_overview", {"limit": "not-an-integer-secret"}
+            )
+            invalid_payload = _error(invalid_type, "INVALID_ARGUMENT")
+            assert invalid_payload["error"]["details"]["errors"][0]["location"] == "limit"
+            assert "not-an-integer-secret" not in invalid_type.content[0].text
+
+            spoofed = await session.call_tool(
+                "branch_add",
+                {
+                    "parent_id": root_id,
+                    "title": "Spoof attempt",
+                    "actor": "mallory",
+                },
+            )
+            spoof_payload = _error(spoofed, "INVALID_ARGUMENT")
+            assert spoof_payload["error"]["details"]["unexpected"] == ["actor"]
+
+            unknown = await session.call_tool("does_not_exist", {})
+            _error(unknown, "NOT_FOUND")
+
+            root = await session.call_tool("node_get", {"node_id": root_id})
+            titles = [child["title"] for child in _success(root)["data"]["children"]["items"]]
+            assert titles == ["Created over stdio"]
+
+    _run(explicit_actor_scenario(), timeout=60.0)
+
+    async def temporary_actor_scenario() -> None:
+        parameters = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "task_tree", "mcp", "--workspace", str(workspace)],
+            cwd=str(workspace),
+            env=_stdio_environment(),
+        )
+        async with (
+            stdio_client(parameters) as (read_stream, write_stream),
+            ClientSession(read_stream, write_stream, read_timeout_seconds=15.0) as session,
+        ):
+            initialized = await session.initialize()
+            assert initialized.server_info.name == "task-tree"
+            assert initialized.instructions
+            assert "NO configured actor" in initialized.instructions
+
+            overview = await session.call_tool("tree_overview", {})
+            payload = _success(overview)
+            temporary_actor = payload["meta"]["actor"]
+            assert payload["meta"]["temporary_actor"] is True
+            assert re.fullmatch(r"agent-[0-9a-f]{6}", temporary_actor)
+
+            created = await session.call_tool(
+                "branch_add",
+                {"parent_id": root_id, "title": "Temporary stdio work"},
+            )
+            created_payload = _success(created)
+            assert created_payload["data"]["created_by"] == temporary_actor
+            branch_id = created_payload["data"]["id"]
+
+            leaf = await session.call_tool(
+                "leaf_add",
+                {"parent_id": branch_id, "title": "Temporary leaf"},
+            )
+            claim = await session.call_tool("leaf_claim", {"leaf_id": _success(leaf)["data"]["id"]})
+            claim_payload = _success(claim)
+            assert claim_payload["data"]["actor"] == temporary_actor
+
+            root = await session.call_tool("node_get", {"node_id": root_id})
+            titles = [child["title"] for child in _success(root)["data"]["children"]["items"]]
+            assert titles == ["Created over stdio", "Temporary stdio work"]
+
+    _run(temporary_actor_scenario(), timeout=60.0)

@@ -1,4 +1,4 @@
-"""Minimal command-line entry point for workspace initialization."""
+"""Command-line entry point: workspace initialization and the stdio MCP server."""
 
 from __future__ import annotations
 
@@ -70,6 +70,24 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--project-name", default=None, help="Display name for the project.")
     init.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
 
+    mcp = sub.add_parser(
+        "mcp",
+        help="Run the MCP server over stdio for the configured workspace and actor.",
+    )
+    mcp.add_argument(
+        "--workspace",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    mcp.add_argument(
+        "--actor",
+        default=None,
+        help=(
+            "Stable actor label recorded for writes (default: TASK_TREE_ACTOR or a "
+            "process-local temporary agent-* label)."
+        ),
+    )
+
     sub.add_parser("version", help="Print the task-tree version.")
     return parser
 
@@ -79,6 +97,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "version":
         print(__version__)
+        return 0
+    if args.command == "mcp":
+        from .mcp_server import run_server
+
+        try:
+            run_server(workspace=args.workspace, actor=args.actor)
+        except ValueError as exc:
+            print(f"error [INVALID_ARGUMENT]: {exc}", file=sys.stderr)
+            return 2
+        except KeyboardInterrupt:
+            return 130
         return 0
     if args.command == "init":
         actor = args.actor if args.actor is not None else _default_actor()

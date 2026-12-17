@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from task_tree.mcp_server import build_server
+
+ROOT = Path(__file__).resolve().parents[1]
+SKILL_DIR = ROOT / "skills" / "task-tree"
+SKILL = SKILL_DIR / "SKILL.md"
+
+
+def test_skill_frontmatter_and_size() -> None:
+    text = SKILL.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    assert lines[0] == "---"
+    end = lines.index("---", 1)
+    frontmatter = lines[1:end]
+    keys = [line.split(":", 1)[0] for line in frontmatter]
+    assert keys == ["name", "description"]
+    assert next(line for line in frontmatter if line.startswith("name:")) == "name: task-tree"
+    description = next(
+        line.removeprefix("description:").strip()
+        for line in frontmatter
+        if line.startswith("description:")
+    )
+    assert 0 < len(description) <= 1024
+    assert "task-tree" in description
+    assert "任务树" in description
+    # Keep the always-loaded instructions compact; details belong in references.
+    assert len(lines) < 250
+    assert len(text.encode("utf-8")) < 12_000
+
+
+def test_skill_references_exist_and_are_one_level_deep() -> None:
+    text = SKILL.read_text(encoding="utf-8")
+    targets = re.findall(r"\]\(([^)]+)\)", text)
+    markdown_targets = [target for target in targets if target.endswith(".md")]
+    assert markdown_targets == ["references/tools.md", "references/recovery.md"]
+    for target in markdown_targets:
+        assert not Path(target).is_absolute()
+        assert len(Path(target).parts) == 2
+        assert (SKILL_DIR / target).is_file()
+        assert (SKILL_DIR / target).stat().st_size > 500
+
+
+def test_tool_reference_covers_every_exposed_tool(tmp_path: Path) -> None:
+    server = build_server(workspace=tmp_path, actor="skill-contract-test")
+    exposed = sorted(tool.name for tool in server._tool_manager.list_tools())
+    reference = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
+    documented = sorted(re.findall(r"^\| `([a-z_]+)` \|", reference, flags=re.MULTILINE))
+    assert len(exposed) == 17
+    assert documented == exposed
+
+
+def test_skill_teaches_stop_writing_and_recovery_for_stale_credentials() -> None:
+    text = SKILL.read_text(encoding="utf-8")
+    recovery = (SKILL_DIR / "references" / "recovery.md").read_text(encoding="utf-8")
+    for token in ("CLAIM_EXPIRED", "FENCE_STALE", "REVISION_CONFLICT", "NODE_REVISION_CONFLICT"):
+        assert token in text
+        assert token in recovery
+    # Credential values must stay private; the workflow must warn before claiming.
+    assert "claim_id" in text
+    assert "不写进文档" in text

@@ -1,0 +1,763 @@
+"""MCP adapter for task-tree.
+
+This module is intentionally a thin transport layer: every operation delegates
+to :class:`task_tree.core.service.TaskTree`, and actor identity is fixed by the
+server configuration rather than accepted from tool arguments.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import secrets
+from collections.abc import Callable
+from pathlib import Path
+from typing import Annotated, Any
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from pydantic import Field, ValidationError
+
+from . import __version__
+from .core.service import TaskTree
+from .errors import ErrorCode, TaskTreeError
+from .limits import MAX_ACTOR_LENGTH
+
+logger = logging.getLogger("task_tree.mcp")
+
+INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
+def _clean_actor(raw: str) -> str:
+    actor = raw.strip()
+    if (
+        not actor
+        or len(actor) > MAX_ACTOR_LENGTH
+        or any(ord(char) < 32 or ord(char) == 127 for char in actor)
+    ):
+        raise ValueError(
+            f"actor must be a non-empty single line of at most {MAX_ACTOR_LENGTH} characters"
+        )
+    return actor
+
+
+def resolve_actor(actor: str | None = None) -> tuple[str, bool]:
+    """Return ``(actor, is_temporary)`` without ever inventing a stable identity."""
+
+    if actor is not None:
+        return _clean_actor(actor), False
+    configured = os.environ.get("TASK_TREE_ACTOR", "")
+    if configured.strip():
+        return _clean_actor(configured), False
+    return f"agent-{secrets.token_hex(3)}", True
+
+
+def resolve_workspace(workspace: str | Path | None = None) -> Path:
+    """Resolve explicit workspace, then TASK_TREE_WORKSPACE, then the cwd."""
+
+    if workspace is not None:
+        if isinstance(workspace, str) and not workspace.strip():
+            raise ValueError("workspace must not be blank")
+        raw: str | Path = workspace
+    else:
+        configured = os.environ.get("TASK_TREE_WORKSPACE", "")
+        raw = configured if configured.strip() else "."
+    return Path(raw).expanduser().resolve()
+
+
+def _read_annotations(title: str) -> ToolAnnotations:
+    return ToolAnnotations(
+        title=title,
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    )
+
+
+def _write_annotations(title: str) -> ToolAnnotations:
+    return ToolAnnotations(
+        title=title,
+        readOnlyHint=False,
+        destructiveHint=False,
+        idempotentHint=False,
+        openWorldHint=False,
+    )
+
+
+class TaskTreeMCPServer(MCPServer):
+    """MCPServer with structured task-tree results and a fixed actor."""
+
+    def __init__(
+        self,
+        *,
+        workspace: str | Path | None = None,
+        actor: str | None = None,
+        version: str = __version__,
+    ) -> None:
+        self.workspace = resolve_workspace(workspace)
+        self.actor, self.temporary_actor = resolve_actor(actor)
+        self._server_version = version
+        self.db_path = self.workspace / ".task-tree" / "tree.db"
+        super().__init__(
+            name="task-tree",
+            title="task-tree",
+            description="Local-first task tree and project knowledge base for humans and agents.",
+            instructions=self._instructions(),
+            version=version,
+            log_level="WARNING",
+        )
+        self._register_tools()
+
+    def _instructions(self) -> str:
+        identity = (
+            "This process has NO configured actor and uses a process-local temporary label "
+            "shown in meta.actor. Tell the user that temporary label before claiming work "
+            "that a human must later recognize."
+            if self.temporary_actor
+            else "Writes are recorded under the stable actor label shown in meta.actor."
+        )
+        return (
+            "task-tree is a local-first project knowledge and task tree. Start with "
+            "tree_overview, then read a node with node_get before changing its children or "
+            "documents. node_get returns document metadata only; use doc_get for full content. "
+            "Call leaf_claim before working a leaf, and keep claim_id and fence for renew, "
+            "output_add, release and finish. Errors carry a stable error.code; after a claim, "
+            "fence or revision conflict, re-read state before retrying. "
+            f"{identity}"
+        )
+
+    def _meta(self, schema_version: int | None = None) -> dict[str, Any]:
+        return {
+            "server": "task-tree",
+            "version": self._server_version,
+            "actor": self.actor,
+            "temporary_actor": self.temporary_actor,
+            "schema_version": schema_version,
+        }
+
+    @staticmethod
+    def _result(payload: dict[str, Any], *, is_error: bool) -> CallToolResult:
+        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+        return CallToolResult(
+            content=[TextContent(type="text", text=text)],
+            structured_content=payload,
+            is_error=is_error,
+        )
+
+    def _success(self, data: Any, *, schema_version: int) -> CallToolResult:
+        return self._result(
+            {"ok": True, "data": data, "meta": self._meta(schema_version)},
+            is_error=False,
+        )
+
+    def _error(
+        self,
+        code: str,
+        message: str,
+        *,
+        hint: str | None = None,
+        details: dict[str, Any] | None = None,
+        schema_version: int | None = None,
+    ) -> CallToolResult:
+        error: dict[str, Any] = {"code": code, "message": message}
+        if hint is not None:
+            error["hint"] = hint
+        if details:
+            error["details"] = details
+        return self._result(
+            {"ok": False, "error": error, "meta": self._meta(schema_version)},
+            is_error=True,
+        )
+
+    def _operation(self, operation: Callable[[TaskTree], Any]) -> CallToolResult:
+        """Run one core call and convert every failure into a stable envelope."""
+
+        schema_version: int | None = None
+        try:
+            if not self.workspace.is_dir():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "The configured workspace directory does not exist.",
+                    hint=(
+                        "Check the server's --workspace option or TASK_TREE_WORKSPACE "
+                        "environment variable."
+                    ),
+                )
+            if not self.db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task tree is initialized in the configured workspace.",
+                    hint="Run 'task-tree init <workspace>' before using the MCP tools.",
+                )
+            with TaskTree.open(self.db_path, actor=self.actor) as tree:
+                schema_version = tree.db.schema_version()
+                data = operation(tree)
+        except TaskTreeError as exc:
+            error = exc.to_dict()
+            return self._error(
+                str(error["code"]),
+                str(error["message"]),
+                hint=error.get("hint"),
+                details=error.get("details"),
+                schema_version=schema_version,
+            )
+        except Exception:
+            logger.exception("Unhandled error while executing a task-tree MCP tool")
+            return self._error(
+                INTERNAL_ERROR,
+                "The task-tree server could not complete the request.",
+                hint="The server logged the failure. Retry once; if it persists, report the "
+                "server logs.",
+            )
+        return self._success(data, schema_version=schema_version)
+
+    async def call_tool(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        context: Any = None,
+    ) -> CallToolResult:
+        """Wrap SDK validation failures in the same structured error envelope."""
+
+        tool = self._tool_manager.get_tool(name)
+        if tool is None:
+            return self._error(
+                ErrorCode.NOT_FOUND,
+                f"Unknown tool: {name}.",
+                hint="Call tools/list to discover the available task-tree tools.",
+            )
+        allowed = set((tool.parameters or {}).get("properties", {}))
+        unexpected = sorted(set(arguments) - allowed)
+        if unexpected:
+            return self._error(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Unexpected argument(s) for tool '{name}': {', '.join(unexpected)}.",
+                hint="Remove unsupported arguments. Identity and workspace are configured on "
+                "the server, not per tool call.",
+                details={"tool": name, "unexpected": unexpected},
+            )
+        try:
+            result = await super().call_tool(name, arguments, context)
+        except ToolError as exc:
+            cause = exc.__cause__
+            if isinstance(cause, ValidationError):
+                errors = [
+                    {
+                        "location": ".".join(str(part) for part in error["loc"]),
+                        "message": error["msg"],
+                        "type": error["type"],
+                    }
+                    for error in cause.errors()
+                ]
+                return self._error(
+                    ErrorCode.INVALID_ARGUMENT,
+                    f"Invalid arguments for tool '{name}'.",
+                    hint="Check the tool's input schema for required fields and value types.",
+                    details={"tool": name, "errors": errors},
+                )
+            logger.info("Task-tree MCP tool %r rejected the request: %s", name, exc)
+            return self._error(
+                ErrorCode.INVALID_ARGUMENT,
+                f"The request to tool '{name}' was rejected.",
+                hint="Check the tool's input schema and retry.",
+                details={"tool": name},
+            )
+        except UnexpectedToolError:
+            logger.exception("Unexpected failure in task-tree MCP tool %r", name)
+            return self._error(
+                INTERNAL_ERROR,
+                "The task-tree server could not complete the request.",
+                hint="The server logged the failure. Retry once; if it persists, report the "
+                "server logs.",
+            )
+        # Tools return CallToolResult directly; pass InputRequiredResult through unchanged.
+        return result  # type: ignore[return-value]
+
+    def _register_tools(self) -> None:
+        server = self
+
+        @server.tool(
+            name="tree_overview",
+            description=(
+                "Read an overview of the task tree: project identity, schema version, a "
+                "bounded depth-limited view of visible nodes, leaf status counts, and "
+                "pagination metadata. Start here."
+            ),
+            annotations=_read_annotations("Task tree overview"),
+            structured_output=False,
+        )
+        def tree_overview(
+            max_depth: Annotated[
+                int, Field(description="Maximum depth below the trunk (1-10).")
+            ] = 2,
+            limit: Annotated[int, Field(description="Maximum nodes in this page (1-500).")] = 100,
+            cursor: Annotated[
+                str | None, Field(description="Opaque next_cursor from a previous overview.")
+            ] = None,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.tree_overview(max_depth=max_depth, limit=limit, cursor=cursor)
+            )
+
+        @server.tool(
+            name="node_get",
+            description=(
+                "Read one node's metadata, effective status, active claim summary, and "
+                "paginated lists of child nodes, document metadata, outputs and sediments. "
+                "Document bodies are not included; use doc_get."
+            ),
+            annotations=_read_annotations("Get task tree node"),
+            structured_output=False,
+        )
+        def node_get(
+            node_id: Annotated[str, Field(description="Node id (trunk, branch or leaf).")],
+            children_limit: Annotated[int, Field(description="Children page size (1-100).")] = 50,
+            children_cursor: Annotated[
+                str | None, Field(description="Children pagination cursor.")
+            ] = None,
+            docs_limit: Annotated[int, Field(description="Documents page size (1-100).")] = 50,
+            docs_cursor: Annotated[
+                str | None, Field(description="Documents pagination cursor.")
+            ] = None,
+            outputs_limit: Annotated[int, Field(description="Outputs page size (1-100).")] = 20,
+            outputs_cursor: Annotated[
+                str | None, Field(description="Outputs pagination cursor.")
+            ] = None,
+            sediments_limit: Annotated[int, Field(description="Sediments page size (1-100).")] = 20,
+            sediments_cursor: Annotated[
+                str | None, Field(description="Sediments pagination cursor.")
+            ] = None,
+            include_archived: Annotated[
+                bool, Field(description="Include archived leaves in child lists.")
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.node_get(
+                    node_id,
+                    children_limit=children_limit,
+                    children_cursor=children_cursor,
+                    docs_limit=docs_limit,
+                    docs_cursor=docs_cursor,
+                    outputs_limit=outputs_limit,
+                    outputs_cursor=outputs_cursor,
+                    sediments_limit=sediments_limit,
+                    sediments_cursor=sediments_cursor,
+                    include_archived=include_archived,
+                )
+            )
+
+        @server.tool(
+            name="doc_get",
+            description="Read a document revision's full content and metadata.",
+            annotations=_read_annotations("Get document revision"),
+            structured_output=False,
+        )
+        def doc_get(
+            document_id: Annotated[str, Field(description="Document id from node_get.")],
+            revision_no: Annotated[
+                int | None,
+                Field(description="Specific revision number; omit for the latest revision."),
+            ] = None,
+            include_archived: Annotated[
+                bool, Field(description="Allow reading a document from an archived node.")
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.doc_get(
+                    document_id,
+                    revision_no=revision_no,
+                    include_archived=include_archived,
+                )
+            )
+
+        @server.tool(
+            name="branch_add",
+            description=(
+                "Add a branch below the trunk or another branch to group related task lines."
+            ),
+            annotations=_write_annotations("Add branch"),
+            structured_output=False,
+        )
+        def branch_add(
+            parent_id: Annotated[str, Field(description="Trunk or branch node id.")],
+            title: Annotated[str, Field(description="Single-line branch title.")],
+            brief: Annotated[str, Field(description="Optional branch brief.")] = "",
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.branch_add(parent_id, title=title, brief=brief)
+            )
+
+        @server.tool(
+            name="leaf_add",
+            description=(
+                "Add a small, executable leaf task below a branch (or the trunk; a branch "
+                "is preferred). Use origin='document' with document_id or doc_revision_id "
+                "and optional anchor when the leaf comes from a managed document; otherwise "
+                "leave the document fields unset."
+            ),
+            annotations=_write_annotations("Add leaf"),
+            structured_output=False,
+        )
+        def leaf_add(
+            parent_id: Annotated[
+                str,
+                Field(
+                    description="Branch node id (the trunk is accepted, but a branch is preferred)."
+                ),
+            ],
+            title: Annotated[str, Field(description="Single-line leaf title.")],
+            brief: Annotated[str, Field(description="Optional leaf brief.")] = "",
+            done_criteria: Annotated[
+                str | None, Field(description="Optional explicit completion criteria.")
+            ] = None,
+            origin: Annotated[str, Field(description="'adhoc' (default) or 'document'.")] = "adhoc",
+            document_id: Annotated[
+                str | None, Field(description="Source document id when origin='document'.")
+            ] = None,
+            doc_revision_id: Annotated[
+                str | None,
+                Field(description="Source revision id when origin='document'."),
+            ] = None,
+            anchor: Annotated[
+                str | None, Field(description="Optional source anchor (heading or path).")
+            ] = None,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.leaf_add(
+                    parent_id,
+                    title=title,
+                    brief=brief,
+                    done_criteria=done_criteria,
+                    origin=origin,
+                    document_id=document_id,
+                    doc_revision_id=doc_revision_id,
+                    anchor=anchor,
+                )
+            )
+
+        @server.tool(
+            name="leaf_edit",
+            description=(
+                "Edit an open leaf's title, brief or done criteria using optimistic "
+                "concurrency. Omitted fields are unchanged. Pass an empty string for "
+                "done_criteria to clear it; it cannot be cleared with null here."
+            ),
+            annotations=_write_annotations("Edit leaf"),
+            structured_output=False,
+        )
+        def leaf_edit(
+            leaf_id: Annotated[str, Field(description="Leaf node id.")],
+            revision: Annotated[
+                int, Field(description="Current node revision from node_get or tree_overview.")
+            ],
+            title: Annotated[str | None, Field(description="New title; omit to keep.")] = None,
+            brief: Annotated[
+                str | None, Field(description="New brief; pass '' to clear, omit to keep.")
+            ] = None,
+            done_criteria: Annotated[
+                str | None,
+                Field(description="New done criteria; pass '' to clear, omit to keep."),
+            ] = None,
+        ) -> CallToolResult:
+            changes: dict[str, Any] = {}
+            if title is not None:
+                changes["title"] = title
+            if brief is not None:
+                changes["brief"] = brief
+            if done_criteria is not None:
+                changes["done_criteria"] = done_criteria
+            return server._operation(
+                lambda tree: tree.leaf_edit(leaf_id, revision=revision, **changes)
+            )
+
+        @server.tool(
+            name="leaf_promote",
+            description=(
+                "Promote a terminal leaf (done or dropped) into a branch, preserving its "
+                "history so former outputs and conclusions can become shared context."
+            ),
+            annotations=_write_annotations("Promote leaf to branch"),
+            structured_output=False,
+        )
+        def leaf_promote(
+            leaf_id: Annotated[str, Field(description="Terminal leaf node id.")],
+        ) -> CallToolResult:
+            return server._operation(lambda tree: tree.leaf_promote(leaf_id))
+
+        @server.tool(
+            name="leaf_block",
+            description="Mark an unclaimed, open leaf blocked with a concrete reason.",
+            annotations=_write_annotations("Block leaf"),
+            structured_output=False,
+        )
+        def leaf_block(
+            leaf_id: Annotated[str, Field(description="Leaf node id.")],
+            reason: Annotated[str, Field(description="Concrete blocking condition.")],
+        ) -> CallToolResult:
+            return server._operation(lambda tree: tree.leaf_block(leaf_id, reason=reason))
+
+        @server.tool(
+            name="leaf_reopen",
+            description=(
+                "Reopen a blocked, done or dropped leaf as open and ready to claim again. "
+                "A leaf with an active claim must be released or finished first."
+            ),
+            annotations=_write_annotations("Reopen leaf"),
+            structured_output=False,
+        )
+        def leaf_reopen(
+            leaf_id: Annotated[str, Field(description="Blocked leaf node id.")],
+        ) -> CallToolResult:
+            return server._operation(lambda tree: tree.leaf_reopen(leaf_id))
+
+        @server.tool(
+            name="doc_create",
+            description=(
+                "Create a managed document on an unarchived trunk, branch or leaf. "
+                "role='material' is shared context and may have many documents per node; "
+                "role='summary' is the single published conclusion per trunk or branch, "
+                "is accepted only on those nodes, and never on a leaf. The result contains "
+                "revision metadata, not document body; use doc_get to read it."
+            ),
+            annotations=_write_annotations("Create document"),
+            structured_output=False,
+        )
+        def doc_create(
+            node_id: Annotated[str, Field(description="Trunk or branch node id.")],
+            title: Annotated[str, Field(description="Document title.")],
+            content: Annotated[str, Field(description="Full Markdown content.")],
+            role: Annotated[
+                str, Field(description="'material' (default) or 'summary'.")
+            ] = "material",
+            note: Annotated[str | None, Field(description="Optional change note.")] = None,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.doc_create(
+                    node_id, title=title, content=content, role=role, note=note
+                )
+            )
+
+        @server.tool(
+            name="doc_revise",
+            description=(
+                "Add a new revision of a managed document using optimistic concurrency. "
+                "Both the full new title and full new content are required; the previous "
+                "revision is preserved. The result contains metadata, not body."
+            ),
+            annotations=_write_annotations("Revise document"),
+            structured_output=False,
+        )
+        def doc_revise(
+            document_id: Annotated[str, Field(description="Document id.")],
+            base_revision: Annotated[
+                int, Field(description="Latest revision number you read before editing.")
+            ],
+            title: Annotated[str, Field(description="Full new document title.")],
+            content: Annotated[str, Field(description="Full new Markdown content.")],
+            note: Annotated[str | None, Field(description="Optional change note.")] = None,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.doc_revise(
+                    document_id,
+                    base_revision=base_revision,
+                    title=title,
+                    content=content,
+                    note=note,
+                )
+            )
+
+        @server.tool(
+            name="leaf_claim",
+            description=(
+                "Claim a ready leaf for this server-configured actor. Returns claim_id, a "
+                "monotonic fence and a lease expiry. Only one active claim may exist per "
+                "leaf; never share credentials across actors."
+            ),
+            annotations=_write_annotations("Claim leaf"),
+            structured_output=False,
+        )
+        def leaf_claim(
+            leaf_id: Annotated[str, Field(description="Ready leaf node id.")],
+            lease_seconds: Annotated[
+                int,
+                Field(description="Lease duration in seconds (60-86400; default 1800)."),
+            ] = 1800,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.leaf_claim(leaf_id, lease_seconds=lease_seconds)
+            )
+
+        @server.tool(
+            name="leaf_renew",
+            description=(
+                "Renew your active claim lease. Requires the matching claim_id and current "
+                "fence; an expired, released or superseded claim is rejected."
+            ),
+            annotations=_write_annotations("Renew leaf claim"),
+            structured_output=False,
+        )
+        def leaf_renew(
+            leaf_id: Annotated[str, Field(description="Claimed leaf node id.")],
+            claim_id: Annotated[str, Field(description="Claim id returned by leaf_claim.")],
+            fence: Annotated[int, Field(description="Current fence for this claim.")],
+            lease_seconds: Annotated[
+                int | None,
+                Field(description="New lease duration (60-86400); omit to keep current."),
+            ] = None,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.leaf_renew(
+                    leaf_id,
+                    claim_id=claim_id,
+                    fence=fence,
+                    lease_seconds=lease_seconds,
+                )
+            )
+
+        @server.tool(
+            name="leaf_release",
+            description=(
+                "Release your active claim without finishing the leaf; the leaf returns "
+                "to ready. Requires matching claim_id and fence."
+            ),
+            annotations=_write_annotations("Release leaf claim"),
+            structured_output=False,
+        )
+        def leaf_release(
+            leaf_id: Annotated[str, Field(description="Claimed leaf node id.")],
+            claim_id: Annotated[str, Field(description="Claim id returned by leaf_claim.")],
+            fence: Annotated[int, Field(description="Current fence for this claim.")],
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.leaf_release(leaf_id, claim_id=claim_id, fence=fence)
+            )
+
+        @server.tool(
+            name="leaf_finish",
+            description=(
+                "Finish your claimed leaf as done or dropped, with an optional closing note. "
+                "Requires matching claim_id and fence. Finished leaves become terminal; "
+                "promote one to a branch when it should become shared context."
+            ),
+            annotations=_write_annotations("Finish leaf claim"),
+            structured_output=False,
+        )
+        def leaf_finish(
+            leaf_id: Annotated[str, Field(description="Claimed leaf node id.")],
+            claim_id: Annotated[str, Field(description="Claim id returned by leaf_claim.")],
+            fence: Annotated[int, Field(description="Current fence for this claim.")],
+            outcome: Annotated[str, Field(description="'done' or 'dropped'.")],
+            closing_note: Annotated[
+                str | None, Field(description="Optional conclusion or reason.")
+            ] = None,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.leaf_finish(
+                    leaf_id,
+                    claim_id=claim_id,
+                    fence=fence,
+                    outcome=outcome,
+                    closing_note=closing_note,
+                )
+            )
+
+        @server.tool(
+            name="output_add",
+            description=(
+                "Record a durable output reference or conclusion for your claimed leaf. "
+                "Requires matching claim_id and fence; the leaf stays in progress."
+            ),
+            annotations=_write_annotations("Add leaf output"),
+            structured_output=False,
+        )
+        def output_add(
+            leaf_id: Annotated[str, Field(description="Claimed leaf node id.")],
+            claim_id: Annotated[str, Field(description="Claim id returned by leaf_claim.")],
+            fence: Annotated[int, Field(description="Current fence for this claim.")],
+            kind: Annotated[
+                str, Field(description="Output kind, e.g. 'artifact', 'commit' or 'finding'.")
+            ],
+            title: Annotated[str, Field(description="Short output title.")],
+            summary: Annotated[str | None, Field(description="Optional bounded summary.")] = None,
+            ref: Annotated[
+                str | None, Field(description="Optional durable reference: URL, path or id.")
+            ] = None,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.output_add(
+                    leaf_id,
+                    claim_id=claim_id,
+                    fence=fence,
+                    kind=kind,
+                    title=title,
+                    summary=summary,
+                    ref=ref,
+                )
+            )
+
+        @server.tool(
+            name="sediment_add",
+            description=(
+                "Record a conclusion distilled from a source leaf or promoted branch onto "
+                "target branch/trunk node. Give exactly one of source_output_id and "
+                "source_doc_revision_id; the target must be an unarchived branch."
+            ),
+            annotations=_write_annotations("Add sediment"),
+            structured_output=False,
+        )
+        def sediment_add(
+            target_node_id: Annotated[
+                str, Field(description="Unarchived branch or trunk node receiving the conclusion.")
+            ],
+            source_node_id: Annotated[
+                str, Field(description="Source leaf or promoted branch node id.")
+            ],
+            summary: Annotated[
+                str, Field(description="Bounded conclusion distilled from the source.")
+            ],
+            source_output_id: Annotated[
+                str | None, Field(description="Source output id, if distilling an output.")
+            ] = None,
+            source_doc_revision_id: Annotated[
+                str | None,
+                Field(description="Source revision id, if distilling a managed document."),
+            ] = None,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.sediment_add(
+                    target_node_id,
+                    source_node_id=source_node_id,
+                    summary=summary,
+                    source_output_id=source_output_id,
+                    source_doc_revision_id=source_doc_revision_id,
+                )
+            )
+
+
+def build_server(
+    *,
+    workspace: str | Path | None = None,
+    actor: str | None = None,
+) -> TaskTreeMCPServer:
+    """Build the stdio MCP server without starting it."""
+
+    return TaskTreeMCPServer(workspace=workspace, actor=actor)
+
+
+def run_server(
+    *,
+    workspace: str | Path | None = None,
+    actor: str | None = None,
+) -> None:
+    """Run the task-tree MCP server over stdio."""
+
+    server = build_server(workspace=workspace, actor=actor)
+    if server.temporary_actor:
+        logger.warning(
+            "No stable actor configured; this MCP process uses temporary identity %s",
+            server.actor,
+        )
+    server.run(transport="stdio")

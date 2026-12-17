@@ -20,6 +20,7 @@ from .limits import (
     DEFAULT_CHILDREN_LIMIT,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
+    DEFAULT_EVENT_LIST_LIMIT,
     DEFAULT_LEAF_LIST_LIMIT,
     DEFAULT_OUTPUTS_LIMIT,
     DEFAULT_OVERVIEW_DEPTH,
@@ -414,6 +415,43 @@ def build_parser() -> argparse.ArgumentParser:
     revisions.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
+    history = sub.add_parser(
+        "history",
+        help="List newest-first audit metadata without event payloads or claim credentials.",
+    )
+    history.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    history.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_EVENT_LIST_LIMIT,
+        help=(f"Maximum events to list, 1-{MAX_LIST_LIMIT} (default: {DEFAULT_EVENT_LIST_LIMIT})."),
+    )
+    history.add_argument(
+        "--before",
+        dest="before_seq",
+        type=int,
+        default=None,
+        help="Show only events with a lower sequence number, for the next page.",
+    )
+    history.add_argument(
+        "--type",
+        dest="event_type",
+        default=None,
+        help="Exact event type to show (for example leaf.claimed or sediment.created).",
+    )
+    history.add_argument(
+        "--actor",
+        default=None,
+        help="Exact self-asserted actor label to show.",
+    )
+    history.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
     return parser
 
 
@@ -721,6 +759,28 @@ def _print_revisions(payload: dict[str, object]) -> None:
         print(f"Next page: --before {payload['next_before']}")
 
 
+def _print_history(payload: dict[str, object]) -> None:
+    project = payload["project"]
+    events = payload["events"]
+    filters = payload["filters"]
+    print(f"task-tree history {__version__}")
+    print(f"Project: {project['name']} (schema v{payload['schema_version']})")
+    selected = []
+    if filters["type"] is not None:
+        selected.append(f"type={filters['type']}")
+    if filters["actor"] is not None:
+        selected.append(f"actor={filters['actor']}")
+    if selected:
+        print("Filters: " + ", ".join(selected))
+    print(f"Events: {len(events)} shown (newest first, metadata only, payloads omitted)")
+    for event in events:
+        print(f"- #{event['seq']} {event['created_at']} {event['type']} by {event['actor']}")
+        entity_id = event["entity_id"] if event["entity_id"] is not None else "(unavailable)"
+        print(f"  {event['entity_type']} {entity_id}")
+    if payload["next_before"] is not None:
+        print(f"Next page: --before {payload['next_before']}")
+
+
 def _write_export(output: str, text: str) -> None:
     """Write an export atomically, leaving no partial file when the write fails."""
 
@@ -961,6 +1021,40 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_revisions(payload)
+        return 0
+    if args.command == "history":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.event_list(
+                    limit=args.limit,
+                    before_seq=args.before_seq,
+                    event_type=args.event_type,
+                    actor=args.actor,
+                )
+        except TaskTreeError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
+            else:
+                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            return 1
+        payload = {
+            "command": "history",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_history(payload)
         return 0
     if args.command == "show":
         configured = _workspace_from_argument(args.path)

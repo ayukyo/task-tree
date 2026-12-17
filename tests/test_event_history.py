@@ -1,0 +1,322 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from task_tree import TaskTree, __version__
+from task_tree.cli import main
+from task_tree.errors import ErrorCode, TaskTreeError
+
+
+def _json(capsys) -> dict:
+    return json.loads(capsys.readouterr().out)
+
+
+def _seed_events(workspace, db_path, clock) -> dict:
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="Audit", clock=clock)
+    root_id = initialized["project"]["root_node_id"]
+    writer = TaskTree.open(db_path, actor="writer-a", clock=clock)
+    try:
+        branch = writer.branch_add(root_id, title="PRIVATE-BRANCH-TITLE-71bd")
+        leaf = writer.leaf_add(
+            parent_id=branch["id"],
+            title="Audit a long-running task",
+            brief="PRIVATE-BRIEF-5ca9",
+            done_criteria="PRIVATE-CRITERIA-23ae",
+        )
+        claim = writer.leaf_claim(leaf["id"], lease_seconds=600)
+        output = writer.output_add(
+            leaf["id"],
+            claim_id=claim["claim_id"],
+            fence=claim["fence"],
+            kind="report",
+            title="PRIVATE-OUTPUT-TITLE-c8d2",
+            summary="PRIVATE-OUTPUT-SUMMARY-14a7",
+        )
+    finally:
+        writer.close()
+    reviewer = TaskTree.open(db_path, actor="reviewer-b", clock=clock)
+    try:
+        writer = TaskTree.open(db_path, actor="writer-a", clock=clock)
+        try:
+            finished = writer.leaf_finish(
+                leaf["id"],
+                claim_id=claim["claim_id"],
+                fence=claim["fence"],
+                outcome="done",
+                closing_note="PRIVATE-CLOSING-NOTE-90fe",
+            )
+            sediment = writer.sediment_add(
+                branch["id"],
+                source_node_id=leaf["id"],
+                source_output_id=output["id"],
+                summary="PRIVATE-SEDIMENT-SUMMARY-6db4",
+            )
+        finally:
+            writer.close()
+        follow_up = reviewer.branch_add(branch["id"], title="Reviewer follow-up branch")
+    finally:
+        reviewer.close()
+    return {
+        "root_id": root_id,
+        "branch_id": branch["id"],
+        "leaf_id": leaf["id"],
+        "claim_id": claim["claim_id"],
+        "reviewer_branch_id": follow_up["id"],
+        "finished": finished,
+        "output_id": output["id"],
+        "sediment_id": sediment["id"],
+    }
+
+
+def _all_keys(value):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            yield key
+            yield from _all_keys(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _all_keys(child)
+
+
+def test_event_list_returns_newest_first_sanitized_envelopes_and_paginates(
+    workspace, db_path, clock
+):
+    data = _seed_events(workspace, db_path, clock)
+    tree = TaskTree.open(db_path, actor="reader", clock=clock)
+    try:
+        before = tree.export_snapshot()["data"]
+        first = tree.event_list(limit=3)
+        assert first["project"]["id"] == before["project"]["id"]
+        assert first["schema_version"] == 3
+        assert first["limit"] == 3
+        assert first["filters"] == {"type": None, "actor": None}
+        items = first["events"]
+        assert len(items) == 3
+        assert [item["seq"] for item in items] == [8, 7, 6]
+        assert all(
+            set(item) == {"seq", "type", "actor", "entity_type", "entity_id", "created_at"}
+            for item in items
+        )
+        assert [item["actor"] for item in items] == ["reviewer-b", "writer-a", "writer-a"]
+        assert first["next_before"] == 6
+
+        second = tree.event_list(limit=3, before_seq=first["next_before"])
+        assert [item["seq"] for item in second["events"]] == [5, 4, 3]
+        assert second["next_before"] == 3
+        third = tree.event_list(limit=3, before_seq=second["next_before"])
+        assert [item["seq"] for item in third["events"]] == [2, 1]
+        assert third["next_before"] is None
+        assert tree.event_list(before_seq=1)["events"] == []
+
+        combined = items + second["events"] + third["events"]
+        assert len({item["seq"] for item in combined}) == 8
+        assert (
+            len(claim_events := [item for item in combined if item["type"] == "leaf.claimed"]) == 1
+        )
+        assert claim_events[0]["entity_type"] == "leaf"
+        assert claim_events[0]["entity_id"] == data["leaf_id"]
+        finished = [item for item in combined if item["type"] == "leaf.finished"]
+        assert finished[0]["entity_type"] == "node"
+        assert finished[0]["entity_id"] == data["leaf_id"]
+
+        serialized = json.dumps(combined)
+        for forbidden in (
+            data["claim_id"],
+            "payload_json",
+            "PRIVATE-BRIEF-5ca9",
+            "PRIVATE-CRITERIA-23ae",
+            "PRIVATE-OUTPUT-TITLE-c8d2",
+            "PRIVATE-OUTPUT-SUMMARY-14a7",
+            "PRIVATE-CLOSING-NOTE-90fe",
+            "PRIVATE-SEDIMENT-SUMMARY-6db4",
+        ):
+            assert forbidden not in serialized
+        forbidden_keys = {"payload_json", "payload", "claim_id", "fence"}
+        assert forbidden_keys.isdisjoint(set(_all_keys(first)))
+        assert forbidden_keys.isdisjoint(set(_all_keys(second)))
+        assert forbidden_keys.isdisjoint(set(_all_keys(third)))
+        assert tree.export_snapshot()["data"] == before
+    finally:
+        tree.close()
+
+
+def test_event_list_filters_by_type_and_actor_before_paging(workspace, db_path, clock):
+    _seed_events(workspace, db_path, clock)
+    tree = TaskTree.open(db_path, actor="reader", clock=clock)
+    try:
+        claimed = tree.event_list(event_type="leaf.claimed")
+        assert [item["type"] for item in claimed["events"]] == ["leaf.claimed"]
+        assert claimed["events"][0]["actor"] == "writer-a"
+        assert claimed["filters"] == {"type": "leaf.claimed", "actor": None}
+        assert claimed["next_before"] is None
+
+        reviewer = tree.event_list(actor="reviewer-b")
+        assert [item["type"] for item in reviewer["events"]] == ["branch.created"]
+        assert {item["actor"] for item in reviewer["events"]} == {"reviewer-b"}
+        assert reviewer["filters"] == {"type": None, "actor": "reviewer-b"}
+
+        owner = tree.event_list(actor="owner", limit=1)
+        assert [item["type"] for item in owner["events"]] == ["project.initialized"]
+        assert (
+            tree.event_list(actor="writer-a", event_type="output.created")["events"][0][
+                "entity_type"
+            ]
+            == "output"
+        )
+        assert tree.event_list(actor="owner", event_type="leaf.claimed")["events"] == []
+        assert tree.event_list(event_type="unknown.event")["events"] == []
+
+        paged = tree.event_list(actor="writer-a", limit=2)
+        assert [item["seq"] for item in paged["events"]] == [7, 6]
+        assert paged["next_before"] == 6
+        older = tree.event_list(actor="writer-a", limit=2, before_seq=6)
+        assert [item["seq"] for item in older["events"]] == [5, 4]
+        assert older["next_before"] == 4
+    finally:
+        tree.close()
+
+
+def test_event_list_keeps_history_when_entity_is_archived(workspace, db_path, clock):
+    data = _seed_events(workspace, db_path, clock)
+    tree = TaskTree.open(db_path, actor="archivist", clock=clock)
+    try:
+        archived = tree.branch_archive(data["branch_id"])
+        assert archived["archived_at"] is not None
+        before = tree.export_snapshot()["data"]
+        listed = tree.event_list(limit=100)
+        assert listed["next_before"] is None
+        assert len(listed["events"]) == 9
+        branch_events = [
+            event for event in listed["events"] if event["entity_id"] == data["branch_id"]
+        ]
+        assert {event["type"] for event in branch_events} >= {"branch.created", "branch.archived"}
+        claim_event = next(event for event in listed["events"] if event["type"] == "leaf.claimed")
+        assert claim_event["entity_type"] == "leaf"
+        assert claim_event["entity_id"] == data["leaf_id"]
+        assert tree.export_snapshot()["data"] == before
+    finally:
+        tree.close()
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "field"),
+    [
+        ({"limit": 0}, "limit"),
+        ({"limit": 101}, "limit"),
+        ({"limit": True}, "limit"),
+        ({"limit": "2"}, "limit"),
+        ({"before_seq": 0}, "before_seq"),
+        ({"before_seq": -3}, "before_seq"),
+        ({"before_seq": True}, "before_seq"),
+        ({"before_seq": "3"}, "before_seq"),
+        ({"event_type": ""}, "event_type"),
+        ({"event_type": "x" * 65}, "event_type"),
+        ({"event_type": 7}, "event_type"),
+        ({"event_type": "leaf.claimed\nraw"}, "event_type"),
+        ({"actor": ""}, "actor"),
+        ({"actor": "x" * 129}, "actor"),
+        ({"actor": 7}, "actor"),
+        ({"actor": "writer-a\nraw"}, "actor"),
+    ],
+)
+def test_event_list_rejects_invalid_arguments(workspace, db_path, clock, kwargs, field):
+    _seed_events(workspace, db_path, clock)
+    tree = TaskTree.open(db_path, actor="reader", clock=clock)
+    try:
+        with pytest.raises(TaskTreeError) as invalid:
+            tree.event_list(**kwargs)
+        assert invalid.value.code == ErrorCode.INVALID_ARGUMENT
+        assert invalid.value.details == {"field": field}
+    finally:
+        tree.close()
+
+
+def test_history_cli_json_and_human_output_expose_no_payloads(
+    workspace, db_path, clock, monkeypatch, capsys
+):
+    data = _seed_events(workspace, db_path, clock)
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(workspace))
+
+    assert main(["history", "--limit", "3", "--json"]) == 0
+    first = _json(capsys)
+    assert first["command"] == "history"
+    assert first["version"] == __version__
+    assert first["workspace"] == str(workspace.resolve())
+    assert first["schema_version"] == 3
+    assert [item["seq"] for item in first["events"]] == [8, 7, 6]
+    assert first["next_before"] == 6
+    assert first["filters"] == {"type": None, "actor": None}
+    text = json.dumps(first)
+    assert data["claim_id"] not in text
+    assert "PRIVATE-" not in text
+    assert {"claim_id", "fence", "payload_json", "payload"}.isdisjoint(_all_keys(first))
+
+    assert (
+        main(
+            [
+                "history",
+                str(workspace),
+                "--actor",
+                "writer-a",
+                "--type",
+                "leaf.claimed",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    filtered = _json(capsys)
+    assert [item["type"] for item in filtered["events"]] == ["leaf.claimed"]
+    assert filtered["events"][0]["entity_id"] == data["leaf_id"]
+    assert filtered["filters"] == {"type": "leaf.claimed", "actor": "writer-a"}
+    assert filtered["next_before"] is None
+
+    assert main(["history", str(workspace), "--limit", "2"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    output = captured.out
+    assert output.splitlines()[0] == f"task-tree history {__version__}"
+    assert "Project: Audit (schema v3)" in output
+    assert "Events: 2 shown (newest first, metadata only, payloads omitted)" in output
+    assert "- #8 2026-01-01T00:00:00.000Z branch.created by reviewer-b" in output
+    assert "  node " + data["reviewer_branch_id"] in output
+    assert "- #7 2026-01-01T00:00:00.000Z sediment.created by writer-a" in output
+    assert "  sediment " + data["sediment_id"] in output
+    assert "#6 " not in output
+    assert "Next page: --before 7" in output
+    assert data["claim_id"] not in output
+    assert "PRIVATE-" not in output
+
+    assert main(["history", str(workspace), "--type", "leaf.claimed"]) == 0
+    human = capsys.readouterr().out
+    assert "Filters: type=leaf.claimed" in human
+    assert "- #4 2026-01-01T00:00:00.000Z leaf.claimed by writer-a" in human
+    assert "  leaf " + data["leaf_id"] in human
+
+
+def test_history_cli_errors_and_missing_workspace(workspace, db_path, clock, capsys, tmp_path):
+    _seed_events(workspace, db_path, clock)
+    assert main(["history", str(workspace), "--limit", "0", "--json"]) == 1
+    invalid = _json(capsys)
+    assert invalid["ok"] is False
+    assert invalid["error"]["code"] == "INVALID_ARGUMENT"
+    assert invalid["error"]["message"] == "limit must be at least 1."
+    assert invalid["error"]["details"] == {"field": "limit"}
+    assert main(["history", str(workspace), "--before", "0"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error [INVALID_ARGUMENT]" in captured.err
+
+    missing = tmp_path / "missing-history-workspace"
+    assert main(["history", str(missing), "--json"]) == 1
+    absent = _json(capsys)
+    assert absent["ok"] is False
+    assert absent["error"]["code"] == "NOT_FOUND"
+    assert not (missing / ".task-tree").exists()
+    assert main(["history", str(missing)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error [NOT_FOUND]" in captured.err
+    assert not (missing / ".task-tree").exists()

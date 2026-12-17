@@ -27,6 +27,7 @@ from ..limits import (
     DEFAULT_CHILDREN_LIMIT,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
+    DEFAULT_EVENT_LIST_LIMIT,
     DEFAULT_LEAF_LIST_LIMIT,
     DEFAULT_LEASE_SECONDS,
     DEFAULT_OUTPUTS_LIMIT,
@@ -43,6 +44,7 @@ from ..limits import (
     MAX_DOC_NOTE_LENGTH,
     MAX_DONE_CRITERIA_LENGTH,
     MAX_DORMANT_AFTER_DAYS,
+    MAX_EVENT_TYPE_LENGTH,
     MAX_ID_LENGTH,
     MAX_IDEMPOTENCY_KEY_LENGTH,
     MAX_LEAF_LIST_LIMIT,
@@ -1218,6 +1220,94 @@ class TaskTree:
                 "revisions": page,
                 "limit": page_limit,
                 "next_before": page[-1]["revision_no"] if has_more else None,
+            }
+
+    def event_list(
+        self,
+        *,
+        limit: int = DEFAULT_EVENT_LIST_LIMIT,
+        before_seq: int | None = None,
+        event_type: str | None = None,
+        actor: str | None = None,
+    ) -> dict[str, Any]:
+        """List newest-first audit envelopes without exposing event payloads.
+
+        Actor labels are self-asserted. Claim events carry credential-shaped
+        entity ids and payloads, so only their leaf id is exposed under the
+        sanitized ``leaf`` entity type. This read never creates an event.
+        """
+
+        page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_LIST_LIMIT)
+        before = (
+            require_int(before_seq, "before_seq", minimum=1) if before_seq is not None else None
+        )
+        event_type_value = (
+            None
+            if event_type is None
+            else require_text(
+                event_type,
+                "event_type",
+                max_length=MAX_EVENT_TYPE_LENGTH,
+                single_line=True,
+            )
+        )
+        actor_value = (
+            None
+            if actor is None
+            else require_text(actor, "actor", max_length=MAX_ACTOR_LENGTH, single_line=True)
+        )
+
+        with self.db.read_tx() as conn:
+            project = self._project(conn)
+            query = """
+                SELECT seq, type, actor, entity_type, entity_id, payload_json, created_at
+                FROM events
+                WHERE project_id = ?
+            """
+            parameters: list[Any] = [project["id"]]
+            if before is not None:
+                query += " AND seq < ?"
+                parameters.append(before)
+            if event_type_value is not None:
+                query += " AND type = ?"
+                parameters.append(event_type_value)
+            if actor_value is not None:
+                query += " AND actor = ?"
+                parameters.append(actor_value)
+            query += " ORDER BY seq DESC LIMIT ?"
+            parameters.append(page_limit + 1)
+            rows = conn.execute(query, parameters).fetchall()
+            has_more = len(rows) > page_limit
+            events: list[dict[str, Any]] = []
+            for row in rows[:page_limit]:
+                entity_type = row["entity_type"]
+                entity_id = row["entity_id"]
+                if entity_type == "claim":
+                    entity_type = "leaf"
+                    entity_id = None
+                    try:
+                        payload = json.loads(row["payload_json"])
+                    except (TypeError, ValueError):
+                        payload = None
+                    if isinstance(payload, dict) and isinstance(payload.get("leaf_id"), str):
+                        entity_id = payload["leaf_id"]
+                events.append(
+                    {
+                        "seq": row["seq"],
+                        "type": row["type"],
+                        "actor": row["actor"],
+                        "entity_type": entity_type,
+                        "entity_id": entity_id,
+                        "created_at": row["created_at"],
+                    }
+                )
+            return {
+                "project": project,
+                "schema_version": self.db.schema_version(),
+                "events": events,
+                "limit": page_limit,
+                "filters": {"type": event_type_value, "actor": actor_value},
+                "next_before": events[-1]["seq"] if has_more else None,
             }
 
     # ------------------------------------------------------------------

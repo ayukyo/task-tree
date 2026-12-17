@@ -10,6 +10,19 @@
 - **共享主干摘要发布后保鲜**：真实项目树的主干摘要在 `v0.12.0` 发布后仍把 `v0.3.0`、20 个工具和活动认领增强写成现状。维护者已通过 `doc_revise` 以 CAS 基准修订 3 更新到修订 4，保留全部旧修订；只读 `doc` 与 `revisions` 核对最新/旧修订号、SHA-256、正文与历史顺序，读取前后数据库摘要不变。AGENTS、CONTRIBUTING、开发说明与开发计划补充发布收尾约定，并新增文档契约测试锁定四处入口；不改运行时、MCP 工具面（21 个）、schema v3、包版本或 PyPI 状态，不重装宿主。详见[v0.12.0 共享主干摘要维护记录](docs/evidence/v0.12.0-trunk-summary-refresh.md)。
 - 维护后本地回归为 WSL2 完整 **199 passed**、Windows 排除 `tests/test_mcp.py` 后 **189 passed**；`v0.12.0` 发布时的 198/188 记录保留在历史证据中。
 
+## [0.15.0] - 2026-12-18
+
+### 新增
+
+- **终端只读审计时间线**：新增只读领域查询 `TaskTree.event_list` 与 CLI-only `task-tree history [path]`，按 `seq` 从新到旧列出事件类型、声称的操作者标签、实体类型/ID 与时间。支持 `--limit`（默认 20，1–100）、`--before N`、精确 `--type`/`--actor` 与 `--json`；先过滤再分页，游标稳定。
+- **最小披露边界**：事件载荷不参与返回投影；认领类事件只把实体规范化为叶子引用，不返回 `claim_id`、fence、载荷原文或任务正文。`actor` 是事件记录的标签而非认证身份或实时在线状态。只查询、不写事件或任务，不初始化缺库；归档工作区仍可审计。不新增 MCP 工具（仍 21 个）、表、schema v3、状态机或写路径。
+- **技能与文档同步**：`SKILL.md`（保持低于 12000 字节上限）、`references/tools.md`、README、AGENTS、架构/需求/计划/兼容/开发说明与成功响应示例版本同步为 `0.15.0`；测试 `test_event_history.py` 与技能文档契约覆盖白名单脱敏、过滤分页、归档/缺库和 CLI 参数。
+
+### 验证
+
+- 新增/扩展领域、CLI、文档与技能测试先失败后通过；`0.15.0` 本地回归为 WSL2 完整套件 **233 passed**、Windows 排除 `tests/test_mcp.py` 后 **223 passed**；Ruff、格式与 `uv lock --check` 通过。
+- 标签构建、隔离安装、远端 CI/Release、本机 Claude Code/Codex 用户级技能/MCP 同步及只读验证见 [v0.15.0 发布验证记录](docs/evidence/v0.15.0-release-verification.md)；PyPI 上传仍 skipped。
+
 ## [0.14.0] - 2026-12-18
 
 ### 新增

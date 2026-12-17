@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`；`v0.11.0` 新增终端只读文档正文 `doc`；`v0.12.0` 新增终端只读修订目录 `revisions`；`v0.13.0` 为搜索新增可选结果类型过滤，`v0.14.0` 为终端工作队列增加多状态筛选（`leaf_list.statuses` / 可重复 CLI `--status`），仍为 21 个 MCP 工具、schema v3；其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`；`v0.11.0` 新增终端只读文档正文 `doc`；`v0.12.0` 新增终端只读修订目录 `revisions`；`v0.13.0` 为搜索新增可选结果类型过滤，`v0.14.0` 为终端工作队列增加多状态筛选（`leaf_list.statuses` / 可重复 CLI `--status`）；`v0.15.0` 新增终端只读审计时间线 `history`（不返回事件载荷或凭据），仍为 21 个 MCP 工具、schema v3；其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -357,3 +357,8 @@ MCP `search` 仍是原有 21 个工具之一，参数表新增可选 `types` 数
 ### 9.15 v0.14.0 实装与验收状态（2026-12-18）
 
 `v0.14.0` 面向终端协调者在一次查询中查看待做与阻塞等叶子：领域 `TaskTree.leaf_list` 新增可选 `statuses` 列表，MCP 同一 `leaf_list` 工具新增同名可选数组，CLI `task-tree leaves` 的 `--status` 可重复。仅接受 `open`、`in_progress`、`blocked`、`done`、`dropped`，去重后按固定顺序规范化；与 `claimed_by`、`branch_id` 条件按 AND 组合，并在分页切片前过滤。单 `status` 与旧 JSON 保持兼容；二者并用、空列表、非列表或未知值返回 `INVALID_ARGUMENT`。MCP 工具仍 21 个、schema v3，归档、凭据隐藏、只读语义和写路径未改。实现与发布证据见[v0.14.0 发布验证记录](evidence/v0.14.0-release-verification.md)。本地回归为 WSL2 完整套件 **211 passed**、Windows 非 MCP **201 passed**，Ruff 检查/格式与 `uv lock --check` 通过。
+
+
+### 9.16 v0.15.0 实装与验收状态（2026-12-18）
+
+`v0.15.0` 面向需要核对工作区历史的维护者：新增 CLI-only `task-tree history [path]` 与只读领域查询 `TaskTree.event_list`。按事件序号从新到旧返回 `seq`、`type`、`actor`、`entity_type`、`entity_id`、`created_at`；`--limit` 默认 20（1–100），`--before N` 只取严格更早事件，`--type`/`--actor` 精确过滤后分页，`--json` 返回命令信封。`event_type` 须为非空单行且不超过 64 字符，`actor` 须为非空单行且不超过 128 字符；二者只做语法与精确匹配，不枚举认证事件类型，合法但当前不存在的事件类型返回空页。输出白名单不含事件载荷、`claim_id`、fence 或任务正文，认领类事件的实体规范化为对应叶子，便于用 `show` 查看当前状态。它是只读审计元数据，不是认证/实时在线证明，不写事件或任务，不新增 MCP 工具（仍 21 个）、表、schema v3 或写路径；已归档实体的历史事件仍可审计。验证与发布结果见[v0.15.0 发布验证记录](evidence/v0.15.0-release-verification.md)，本地回归为 WSL2 完整套件 **233 passed**、Windows 非 MCP **223 passed**，Ruff、格式与 `uv lock --check` 通过。

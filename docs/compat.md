@@ -229,3 +229,8 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.14.0 终端工作队列多状态筛选（2026-12-18）
 
 `v0.14.0` 为终端 `leaves`/`leaf_list` 增加多状态筛选，不新增 MCP 工具（仍 21 个）、不改 schema v3、写路径或宿主支持边界。自动化覆盖多状态去重、固定顺序、AND 组合、跨页、非法参数与旧单状态兼容。本地 WSL2 Ubuntu 完整套件 **211 passed**、Windows CPython 排除 MCP 后 **201 passed**，Ruff、格式与 `uv lock --check` 通过； 发布、标签产物、远端 CI/Release 及本机 Claude Code/Codex 同步与真实只读验证见[v0.14.0 发布验证记录](evidence/v0.14.0-release-verification.md)。
+
+
+### v0.15.0 终端只读审计时间线（2026-12-18）
+
+`v0.15.0` 新增 CLI-only `task-tree history [path]`（复用只读领域 `event_list`），不新增 MCP 工具（仍 21 个）、不改 schema v3、写路径或宿主支持边界。自动化覆盖倒序/游标、类型与 actor 精确过滤、凭据字段与载荷脱敏、认领事件叶子引用、归档节点历史仍可见、缺库不初始化、错误信封与真实事件写入后回查；本地 WSL2 完整套件 **233 passed**、Windows CPython 排除 MCP 后 **223 passed**，Ruff、格式与 `uv lock --check` 通过。标签产物、远端 CI/Release 及本机 Claude Code/Codex 同步与真实只读验证见[v0.15.0 发布验证记录](evidence/v0.15.0-release-verification.md)；不据此扩大跨会话或写路径支持声明。

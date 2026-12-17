@@ -185,6 +185,26 @@ def test_skill_documents_multi_status_leaf_filters() -> None:
     assert "固定顺序" in tools
 
 
+def test_skill_documents_terminal_audit_history() -> None:
+    skill = SKILL.read_text(encoding="utf-8")
+    tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
+    assert "`task-tree history`" in skill
+    assert "task-tree history" in tools
+    for flag in (
+        "--limit",
+        "--before",
+        "--type",
+        "--actor",
+        "--json",
+    ):
+        assert flag in tools
+    assert "不是 MCP 工具" in tools
+    assert "不返回事件载荷" in tools
+    assert "`claim_id`" in tools
+    assert "不初始化" in tools
+    assert "不认领" in tools
+
+
 def test_success_response_examples_match_runtime_version() -> None:
     versions: set[str] = set()
     for reference in (SKILL_DIR / "references").glob("*.md"):

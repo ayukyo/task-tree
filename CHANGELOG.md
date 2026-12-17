@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [Unreleased]
+
+### 文档
+
+- **修复贡献者入口状态漂移并增加契约测试**：`AGENTS.md` 的「当前阶段」与工程验证从旧稳定版 `v0.4.1` / 20 工具对齐为 `v0.5.0` / 21 工具，明确发布后宿主验证边界与约定；新增 `tests/test_docs_contract.py`，以包版本和 MCP 注册表为真源核对 AGENTS、README、docs 入口与架构/需求/开发计划的当前版本、工具数。同步开发说明中的用例数（139 个，Windows 非 MCP 129 passed 的重跑）与文档索引。详见[v0.5.0 贡献者文档契约维护记录](docs/evidence/v0.5.0-contributor-docs-contract.md)。
+
+### 验证
+
+- 新测试在修复前 2 项失败，对齐后通过；WSL2 完整套件 **139 passed**，Ruff 检查/格式与 `uv lock --check` 通过。Windows 首次与 WSL 并行验证时既有并发用例出现一次 `PermissionError` 瞬时失败（1 failed, 128 passed），隔离重跑与整套重跑 **129 passed**；保留该记录，不把首次失败写成全绿。提交 `410c6a7` 的四组 [远端 CI run 50114889157](https://github.com/ayukyo/task-tree/actions/runs/50114889157) 全部成功。
+- **无运行时或分发变更**：生产代码、SKILL、工具面、schema v3、版本与锁文件未改；不发布新标签、不上传 PyPI、不重装宿主。稳定版仍为 `v0.5.0`。
+
 ## [0.5.0] - 2026-12-18
 
 ### 新增

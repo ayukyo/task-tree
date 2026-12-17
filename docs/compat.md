@@ -190,7 +190,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 ### 0.7.1（宿主可见技能文档补齐）
 
-`v0.7.1` 只补齐 `SKILL.md` / `references/tools.md` 对只读 CLI `leaves` 的说明并增加技能文档契约测试；不改变运行时、MCP 工具（仍为 21 个）或 schema v3。本地 WSL2 完整套件 **159 passed**、Windows 非 MCP **149 passed**、Ruff/格式与锁文件检查通过；补丁 CI、Release 与双宿主文档复测待执行后补录，详见[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)。
+`v0.7.1` 只补齐 `SKILL.md` / `references/tools.md` 对只读 CLI `leaves` 的说明并增加技能文档契约测试；不改变运行时、MCP 工具（仍为 21 个）或 schema v3。本地 WSL2 完整套件 **159 passed**、Windows 非 MCP **149 passed**、Ruff/格式与锁文件检查通过；提交 `ba18901` 的四组 [CI run 50131827911](https://github.com/ayukyo/task-tree/actions/runs/50131827911) 与 annotated tag `v0.7.1` 的 [Release run 50132361105](https://github.com/ayukyo/task-tree/actions/runs/50132361105) 均成功、PyPI job skipped。维护者从标签构建并全局安装 `0.7.1`，同步完整技能到 Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 用户级目录后，两个宿主都真实加载技能、读取参考并调用用户级 MCP，均报告 `cli_leaves_documented=yes`。该复测仍只读，不扩大宿主支持结论，详见[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)。
 
 ## 4. 维护规则
 

@@ -11,7 +11,7 @@
 
 ### 验证
 
-- `0.7.1` 本地回归为 WSL2 完整套件 **159 passed**、Windows 排除 `tests/test_mcp.py` 后 **149 passed**，Ruff、格式与 `uv lock --check` 通过；发布、标签安装与 Claude Code/Codex 文档复测结果见[v0.7.1 发布验证记录](docs/evidence/v0.7.1-release-verification.md)。
+- `0.7.1` 本地回归为 WSL2 完整套件 **159 passed**、Windows 排除 `tests/test_mcp.py` 后 **149 passed**，Ruff、格式与 `uv lock --check` 通过；提交 `ba18901` 的四组 CI 与 tag `v0.7.1` 的 Release workflow 成功（PyPI job skipped）；维护者全局安装标签产物并同步技能后，Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 的只读复测均加载 `0.7.1` 技能与 MCP 并报告 `cli_leaves_documented=yes`。完整结果见[v0.7.1 发布验证记录](docs/evidence/v0.7.1-release-verification.md)。
 
 ## [0.7.0] - 2026-12-18
 

@@ -29,7 +29,7 @@ from task_tree.mcp_server import (
     resolve_workspace,
 )
 
-READ_TOOLS = {"tree_overview", "node_get", "doc_get", "search"}
+READ_TOOLS = {"tree_overview", "leaf_list", "node_get", "doc_get", "search"}
 # These two writes return the current node on a repeated call and emit no new
 # archive/restore event. Optional idempotency keys on output_add/sediment_add
 # are deliberately not enough for a static idempotent hint.
@@ -39,6 +39,7 @@ DESTRUCTIVE_WRITE_TOOLS = {"leaf_promote"}
 
 EXPECTED_TOOL_NAMES = [
     "tree_overview",
+    "leaf_list",
     "node_get",
     "doc_get",
     "branch_add",
@@ -67,6 +68,14 @@ EXPECTED_PARAMETERS = {
         "cursor",
         "include_archived",
         "dormant_after_days",
+    },
+    "leaf_list": {
+        "status",
+        "claimed_by",
+        "branch_id",
+        "limit",
+        "cursor",
+        "include_archived",
     },
     "node_get": {
         "node_id",
@@ -127,6 +136,7 @@ EXPECTED_PARAMETERS = {
 
 EXPECTED_REQUIRED = {
     "tree_overview": [],
+    "leaf_list": [],
     "node_get": ["node_id"],
     "doc_get": ["document_id"],
     "branch_add": ["parent_id", "title"],
@@ -233,6 +243,83 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     descriptions = {tool.name: tool.description for tool in tools}
     assert "one-way transition" in descriptions["leaf_promote"]
     assert "no-op" in descriptions["branch_restore"]
+
+
+def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        branch = _success(await call("branch_add", parent_id=root_id, title="Work queue branch"))[
+            "data"
+        ]
+        active_leaf = _success(
+            await call("leaf_add", parent_id=branch["id"], title="Active alice leaf")
+        )["data"]
+        blocked_leaf = _success(
+            await call("leaf_add", parent_id=branch["id"], title="Blocked leaf")
+        )["data"]
+        other_branch = _success(await call("branch_add", parent_id=root_id, title="Other branch"))[
+            "data"
+        ]
+        other_leaf = _success(
+            await call("leaf_add", parent_id=other_branch["id"], title="Open other leaf")
+        )["data"]
+        claim = _success(await call("leaf_claim", leaf_id=active_leaf["id"]))["data"]
+        _success(await call("leaf_block", leaf_id=blocked_leaf["id"], reason="Waiting for review"))
+
+        active = _success(await call("leaf_list", status="in_progress"))["data"]
+        assert [item["id"] for item in active["leaves"]] == [active_leaf["id"]]
+        assert active["total_matches"] == 1
+        assert active["filters"] == {
+            "status": "in_progress",
+            "claimed_by": None,
+            "branch_id": None,
+            "include_archived": False,
+        }
+        item = active["leaves"][0]
+        assert item["effective_status"] == "in_progress"
+        assert item["active_claim"] == {
+            "actor": "alice",
+            "expires_at": claim["expires_at"],
+        }
+        serialized = json.dumps(active)
+        assert "claim_id" not in serialized
+        assert '"fence"' not in serialized
+
+        mine = _success(await call("leaf_list", claimed_by="alice"))["data"]
+        assert [item["id"] for item in mine["leaves"]] == [active_leaf["id"]]
+        nobody = _success(await call("leaf_list", claimed_by="bob"))["data"]
+        assert nobody["leaves"] == []
+        blocked = _success(
+            await call(
+                "leaf_list",
+                branch_id=branch["id"],
+                status="blocked",
+                include_archived=False,
+            )
+        )["data"]
+        assert [item["id"] for item in blocked["leaves"]] == [blocked_leaf["id"]]
+        assert blocked["leaves"][0]["blocked_reason"] == "Waiting for review"
+        scoped = _success(await call("leaf_list", branch_id=branch["id"]))["data"]
+        assert {item["id"] for item in scoped["leaves"]} == {
+            active_leaf["id"],
+            blocked_leaf["id"],
+        }
+        assert other_leaf["id"] not in {item["id"] for item in scoped["leaves"]}
+
+        _error(
+            await call("leaf_list", branch_id=active_leaf["id"]),
+            "INVALID_NODE_KIND",
+        )
+        _error(await call("leaf_list", status="pending"), "INVALID_ARGUMENT")
+        _error(await call("leaf_list", limit=201), "INVALID_ARGUMENT")
+
+    _run(scenario())
 
 
 def test_resolve_actor_and_workspace_precedence(

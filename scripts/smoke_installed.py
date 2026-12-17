@@ -24,6 +24,7 @@ from mcp.client.stdio import stdio_client
 
 EXPECTED_TOOLS = [
     "tree_overview",
+    "leaf_list",
     "node_get",
     "doc_get",
     "branch_add",

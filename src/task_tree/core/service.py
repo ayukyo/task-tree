@@ -27,6 +27,7 @@ from ..limits import (
     DEFAULT_CHILDREN_LIMIT,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
+    DEFAULT_LEAF_LIST_LIMIT,
     DEFAULT_LEASE_SECONDS,
     DEFAULT_OUTPUTS_LIMIT,
     DEFAULT_OVERVIEW_DEPTH,
@@ -43,6 +44,7 @@ from ..limits import (
     MAX_DORMANT_AFTER_DAYS,
     MAX_ID_LENGTH,
     MAX_IDEMPOTENCY_KEY_LENGTH,
+    MAX_LEAF_LIST_LIMIT,
     MAX_LEASE_SECONDS,
     MAX_LIST_LIMIT,
     MAX_OUTPUT_KIND_LENGTH,
@@ -742,6 +744,177 @@ class TaskTree:
                 "max_depth": depth_limit,
                 "include_archived": include_archived,
                 "dormant_after_days": dormant_days,
+            }
+
+    def leaf_list(
+        self,
+        *,
+        status: str | None = None,
+        claimed_by: str | None = None,
+        branch_id: str | None = None,
+        limit: int = DEFAULT_LEAF_LIST_LIMIT,
+        cursor: str | None = None,
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        """List leaves matching effective work-queue filters without loading details.
+
+        Effective status and active claims are derived from the current lease at
+        read time. Filters are AND-combined; results keep stable creation order.
+        """
+
+        status_value = None if status is None else require_choice(status, "status", LEAF_STATUSES)
+        claimed_value = (
+            None
+            if claimed_by is None
+            else require_text(
+                claimed_by,
+                "claimed_by",
+                max_length=MAX_ACTOR_LENGTH,
+                single_line=True,
+            )
+        )
+        branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
+        include_archived = require_bool(include_archived, "include_archived")
+        page_limit = require_int(
+            limit,
+            "limit",
+            minimum=1,
+            maximum=MAX_LEAF_LIST_LIMIT,
+        )
+        offset = _decode_cursor(cursor, "cursor")
+
+        with self.db.read_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            all_rows = conn.execute(
+                _NODE_SELECT + " WHERE n.project_id = ? ORDER BY n.created_at, n.rowid",
+                (now, project["id"]),
+            ).fetchall()
+            by_id = {row["id"]: row for row in all_rows}
+            children: dict[str, list[str]] = {}
+            for row in all_rows:
+                if row["parent_id"] is not None:
+                    children.setdefault(row["parent_id"], []).append(row["id"])
+
+            archived_cache: dict[str, bool] = {}
+
+            def row_is_archived(node_id: str) -> bool:
+                if node_id in archived_cache:
+                    return archived_cache[node_id]
+                trail: list[str] = []
+                current: str | None = node_id
+                archived = False
+                while current is not None:
+                    if current in archived_cache:
+                        archived = archived_cache[current]
+                        break
+                    trail.append(current)
+                    current_row = by_id.get(current)
+                    if current_row is None:
+                        archived = True
+                        break
+                    if current_row["archived_at"] is not None:
+                        archived = True
+                        break
+                    current = current_row["parent_id"]
+                for visited in trail:
+                    archived_cache[visited] = archived
+                return archived
+
+            subtree_ids: set[str] | None = None
+            if branch_key is not None:
+                branch = by_id.get(branch_key)
+                if branch is None:
+                    raise TaskTreeError(
+                        ErrorCode.NOT_FOUND,
+                        "Node was not found.",
+                        details={"entity": "node", "id": branch_key},
+                    )
+                if branch["kind"] != "branch":
+                    raise TaskTreeError(
+                        ErrorCode.INVALID_NODE_KIND,
+                        "branch_id must refer to a branch node.",
+                        details={
+                            "field": "branch_id",
+                            "node_id": branch_key,
+                            "kind": branch["kind"],
+                            "expected": "branch",
+                        },
+                    )
+                if not include_archived and row_is_archived(branch_key):
+                    raise TaskTreeError(
+                        ErrorCode.ARCHIVED,
+                        "The branch is archived. Re-read with include_archived=true to list its leaves.",
+                        details={"node_id": branch_key},
+                    )
+                subtree_ids = set()
+                stack = [branch_key]
+                while stack:
+                    current_id = stack.pop()
+                    if current_id in subtree_ids:
+                        continue
+                    subtree_ids.add(current_id)
+                    stack.extend(children.get(current_id, []))
+
+            active_claims: dict[str, dict[str, str]] = {}
+            for claim in conn.execute(
+                """
+                SELECT c.leaf_id, c.actor, c.expires_at
+                FROM claims c JOIN nodes n ON n.id = c.leaf_id
+                WHERE n.project_id = ? AND c.released_at IS NULL AND c.expires_at > ?
+                ORDER BY c.acquired_at, c.rowid
+                """,
+                (project["id"], now),
+            ):
+                active_claims[claim["leaf_id"]] = {
+                    "actor": claim["actor"],
+                    "expires_at": claim["expires_at"],
+                }
+
+            matches: list[dict[str, Any]] = []
+            for row in all_rows:
+                if row["kind"] != "leaf":
+                    continue
+                if subtree_ids is not None and row["id"] not in subtree_ids:
+                    continue
+                archived = row_is_archived(row["id"])
+                if not include_archived and archived:
+                    continue
+                if status_value is not None and row["effective_status"] != status_value:
+                    continue
+                claim = active_claims.get(row["id"])
+                if claimed_value is not None and (claim is None or claim["actor"] != claimed_value):
+                    continue
+                matches.append(
+                    {
+                        "id": row["id"],
+                        "parent_id": row["parent_id"],
+                        "title": row["title"],
+                        "effective_status": row["effective_status"],
+                        "blocked_reason": row["blocked_reason"],
+                        "revision": row["revision"],
+                        "archived": archived,
+                        "active_claim": claim,
+                        "updated_at": row["updated_at"],
+                    }
+                )
+
+            page = matches[offset : offset + page_limit]
+            has_more = offset + len(page) < len(matches)
+            return {
+                "project": project,
+                "schema_version": self.db.schema_version(),
+                "leaves": page,
+                "total_matches": len(matches),
+                "limit": page_limit,
+                "filters": {
+                    "status": status_value,
+                    "claimed_by": claimed_value,
+                    "branch_id": branch_key,
+                    "include_archived": include_archived,
+                },
+                "truncated": has_more,
+                "next_cursor": _encode_cursor(offset + len(page)) if has_more else None,
             }
 
     def node_get(

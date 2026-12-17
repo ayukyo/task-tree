@@ -132,7 +132,8 @@ class TaskTreeMCPServer(MCPServer):
         )
         return (
             "task-tree is a local-first project knowledge and task tree. Start with "
-            "tree_overview or search to locate work, then read a node with node_get before "
+            "tree_overview or search to locate work; use leaf_list to filter leaves by "
+            "effective status, active claimant or branch scope. Read a node with node_get before "
             "changing its children or documents. node_get returns document metadata only; "
             "use doc_get for full content. Archived branches are hidden by default; pass "
             "include_archived when historical context is needed. "
@@ -329,6 +330,63 @@ class TaskTreeMCPServer(MCPServer):
                     cursor=cursor,
                     include_archived=include_archived,
                     dormant_after_days=dormant_after_days,
+                )
+            )
+
+        @server.tool(
+            name="leaf_list",
+            description=(
+                "List visible leaves as a compact work queue without loading full node "
+                "details. Filters by effective status, current active claimant, or a branch "
+                "and all its descendant branches; filters are AND-combined. Returns blocked "
+                "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
+                "with stable creation-order pagination. Archived leaves and subtrees are hidden "
+                "by default; dormant hints and full criteria are not included."
+            ),
+            annotations=_read_annotations("List leaves"),
+            structured_output=False,
+        )
+        def leaf_list(
+            status: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Filter by effective status: open, in_progress, blocked, done or dropped."
+                    )
+                ),
+            ] = None,
+            claimed_by: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only leaves with an unexpired active claim held by this exact actor."
+                    )
+                ),
+            ] = None,
+            branch_id: Annotated[
+                str | None,
+                Field(
+                    description=("Only leaves under this branch, including descendant branches.")
+                ),
+            ] = None,
+            limit: Annotated[
+                int, Field(description="Maximum leaves in this page (1-200; default 50).")
+            ] = 50,
+            cursor: Annotated[
+                str | None, Field(description="Opaque next_cursor from a previous leaf_list.")
+            ] = None,
+            include_archived: Annotated[
+                bool, Field(description="Include archived leaves and leaves in archived subtrees.")
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.leaf_list(
+                    status=status,
+                    claimed_by=claimed_by,
+                    branch_id=branch_id,
+                    limit=limit,
+                    cursor=cursor,
+                    include_archived=include_archived,
                 )
             )
 

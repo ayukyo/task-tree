@@ -34,13 +34,15 @@
 | `doc_get` | `document_id`*、`revision_no`（省略取最新）、`include_archived`（false） | 读指定修订或最新修订的标题、正文、哈希与元数据。历史修订不可修改。 |
 | `search` | `query`*（非空，最多 200 字符）、`limit` 默认 20（1–50）、`cursor`、`include_archived`（false） | 不区分大小写地搜索节点标题/说明、当前文档修订、产出与沉淀摘要。返回有界片段、类型与所属节点；分页游标见 `next_cursor`。 |
 
-## 终端只读概览与工作队列（CLI，不是 MCP 工具）
+## 终端只读概览、工作队列与检索（CLI，不是 MCP 工具）
 
 终端没有 MCP 宿主时，运行 `task-tree overview [path]` 从主干查看可见树。它复用 `tree_overview` 的归档过滤、休眠提示、活动认领摘要（仅 `actor`/`expires_at`，不含凭据）、稳定分页与截断原因，只是查看，不初始化、不认领、不写任务或事件。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND`。可选参数：`--max-depth`（默认 2，1–10）、`--limit`（默认 100，1–500）、`--cursor`、`--include-archived`、`--dormant-after-days`（默认 30，1–3650）、`--json`。默认输出按实际父子关系缩进的人读树与状态/认领/休眠/分页摘要；`--json` 返回单对象，含 `command`、`version`、`workspace` 与 `tree_overview` 的领域结果字段。截断页只包含部分节点，按 `next_cursor` 翻页；同普通命令一样，打开已有数据库时执行迁移检查，并非 `doctor` 式只读连接。
 
 终端没有 MCP 宿主时，运行 `task-tree leaves [path]` 查看当前叶子队列。它复用 `leaf_list` 的有效状态、当前认领人、分支子树与归档过滤（条件按 AND 组合），只查询，不认领、不续租、不写任务或事件；输出不含 `claim_id`/fence。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化。
 
 可选参数：`--status STATUS`（`open`/`in_progress`/`blocked`/`done`/`dropped`）、`--claimed-by ACTOR`（仅未过期活动认领）、`--branch ID`（分支及后代分支）、`--limit LIMIT`（默认 50，1–200）、`--cursor CURSOR`、`--include-archived`、`--json`。默认输出有限行的人读视图；`--json` 返回单对象，包含筛选条件、叶子摘要、匹配总数、分页与截断信息。完成或释放认领仍用上表的 MCP 写工具。
+
+终端没有 MCP 宿主时，运行 `task-tree search "<query>" [path]` 在节点标题/说明、当前文档修订、产出与沉淀摘要中检索。它复用 `TaskTree.search` 的非空 Unicode 查询、不区分大小写匹配、有界摘要与稳定游标分页；只查询，不认领、不写任务或事件，缺库返回 `NOT_FOUND` 且不初始化。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录。可选参数：`--limit LIMIT`（默认 20，1–50）、`--cursor CURSOR`、`--include-archived`（默认隐藏归档节点及其文档）、`--json`。默认输出 Query、结果类型/标题/ID、文档修订与所属节点、摘要片段和分页信息；`--json` 返回单对象，包含 `command`、`version`、`workspace` 与 `search` 的领域结果字段。它不返回认领凭据，也不替代 `doc_get` 阅读全文。
 
 ## 建树与编辑
 

@@ -21,9 +21,11 @@ from .limits import (
     DEFAULT_LEAF_LIST_LIMIT,
     DEFAULT_OVERVIEW_DEPTH,
     DEFAULT_OVERVIEW_LIMIT,
+    DEFAULT_SEARCH_LIMIT,
     MAX_DORMANT_AFTER_DAYS,
     MAX_OVERVIEW_DEPTH,
     MAX_OVERVIEW_LIMIT,
+    MAX_SEARCH_LIMIT,
 )
 
 
@@ -261,6 +263,40 @@ def build_parser() -> argparse.ArgumentParser:
     overview.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
+
+    search = sub.add_parser(
+        "search",
+        help="Search nodes, current document revisions, outputs and sediments without MCP.",
+    )
+    search.add_argument(
+        "query",
+        help="Case-insensitive text to find in titles, briefs, documents and summaries.",
+    )
+    search.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    search.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_SEARCH_LIMIT,
+        help=(f"Maximum matches to print, 1-{MAX_SEARCH_LIMIT} (default: {DEFAULT_SEARCH_LIMIT})."),
+    )
+    search.add_argument(
+        "--cursor",
+        default=None,
+        help="Opaque next_cursor from a previous response, for the next page.",
+    )
+    search.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Include matches from archived branches and their descendants.",
+    )
+    search.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
     return parser
 
 
@@ -367,6 +403,50 @@ def _print_overview(payload: dict[str, object]) -> None:
     if payload["truncated"]:
         print(f"Truncated: {', '.join(payload['truncated_reasons'])}")
     if payload["next_cursor"] is not None:
+        print(f"More results available; next cursor: {payload['next_cursor']}")
+
+
+def _print_search(payload: dict[str, object]) -> None:
+    print(f"task-tree search {__version__}")
+    print(f"Query: {payload['query']}")
+    if payload["include_archived"]:
+        print("Filters: include_archived=true")
+    items = payload["items"]
+    print(
+        f"Results: {len(items)} shown, {payload['total_matches']} matched "
+        f"(limit {payload['limit']})"
+    )
+    for item in items:
+        item_type = item["type"]
+        if item_type == "node":
+            qualifiers = [item_type, item["node_kind"]]
+        elif item_type == "document":
+            qualifiers = [item_type, item["role"]]
+        elif item_type == "output":
+            qualifiers = [item_type, item["output_kind"]]
+        else:
+            qualifiers = [item_type]
+        if item["archived"]:
+            qualifiers.append("archived")
+        label = item["title"]
+        if label is None:
+            print(f"- [{'; '.join(qualifiers)}] {item['id']}")
+        else:
+            print(f"- [{'; '.join(qualifiers)}] {label} ({item['id']})")
+        if item_type == "document":
+            print(
+                f"  node: {item['node_title']} ({item['node_id']}); "
+                f"revision {item['revision_no']} ({item['revision_id']})"
+            )
+        elif item_type == "output":
+            print(f"  node: {item['node_title']} ({item['node_id']})")
+        elif item_type == "sediment":
+            print(
+                f"  node: {item['node_title']} ({item['node_id']}); "
+                f"source node: {item['source_node_id']}"
+            )
+        print(f"  {item['snippet']}")
+    if payload["truncated"]:
         print(f"More results available; next cursor: {payload['next_cursor']}")
 
 
@@ -501,6 +581,40 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_overview(payload)
+        return 0
+    if args.command == "search":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.search(
+                    args.query,
+                    limit=args.limit,
+                    cursor=args.cursor,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
+            else:
+                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            return 1
+        payload = {
+            "command": "search",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_search(payload)
         return 0
     if args.command == "mcp":
         from .mcp_server import run_server

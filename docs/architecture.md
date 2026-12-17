@@ -2,12 +2,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.8；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，工具面 20 个、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 增加只读 `active_claim`；`v0.4.1` 校准工具安全注解；`v0.5.0` 新增只读 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增 CLI 终端工作队列 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增 CLI 终端只读树总览 `overview`，MCP 工具面保持，共 21 个工具（schema 未变） |
+| 文档状态 | 实现说明 v0.9；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，工具面 20 个、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 增加只读 `active_claim`；`v0.4.1` 校准工具安全注解；`v0.5.0` 新增只读 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增 CLI 终端工作队列 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增 CLI 终端只读树总览 `overview`；`v0.9.0` 新增 CLI 终端只读知识检索 `search`，MCP 工具面保持，共 21 个工具（schema 未变） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.3.0` 补齐第 10.3 节的分发流水线、安装冒烟与默认关闭的 PyPI 可信发布配置；`v0.4.0` 仅在 `tree_overview` 的节点条目增加由现有有效认领派生的只读 `active_claim`（`actor`、`expires_at`）；`v0.4.1` 只校准工具安全注解与说明文字；`v0.5.0` 只新增读取侧的 `leaf_list` 工作队列；`v0.6.0` 只新增 CLI 侧的只读诊断 `doctor`（第 6.10 节）；`v0.7.0` 只新增 CLI 侧的终端工作队列视图 `leaves`（第 6.11 节），复用 `leaf_list` 而不新增 MCP 工具、表、状态或写路径；`v0.7.1` 只补齐第 8 节宿主可见技能文档中对该 CLI 的说明及文档回归测试；`v0.8.0` 只新增 CLI 侧的终端只读树总览 `overview`（第 6.12 节），复用 `tree_overview` 而不新增 MCP 工具、表、状态或写路径。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断；`v0.3.0` 发布后 Claude Code 与 DSH 各补录一次 M3 单会话实测（未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。安装、测试与 Python 用法见[开发与测试说明](development.md)。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.3.0` 补齐第 10.3 节的分发流水线、安装冒烟与默认关闭的 PyPI 可信发布配置；`v0.4.0` 仅在 `tree_overview` 的节点条目增加由现有有效认领派生的只读 `active_claim`（`actor`、`expires_at`）；`v0.4.1` 只校准工具安全注解与说明文字；`v0.5.0` 只新增读取侧的 `leaf_list` 工作队列；`v0.6.0` 只新增 CLI 侧的只读诊断 `doctor`（第 6.10 节）；`v0.7.0` 只新增 CLI 侧的终端工作队列视图 `leaves`（第 6.11 节），复用 `leaf_list` 而不新增 MCP 工具、表、状态或写路径；`v0.7.1` 只补齐第 8 节宿主可见技能文档中对该 CLI 的说明及文档回归测试；`v0.8.0` 只新增 CLI 侧的终端只读树总览 `overview`（第 6.12 节），复用 `tree_overview` 而不新增 MCP 工具、表、状态或写路径；`v0.9.0` 只新增 CLI 侧的终端只读知识检索 `search`（第 6.13 节），复用 `TaskTree.search` 而不新增 MCP 工具、表、状态或写路径。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断；`v0.3.0` 发布后 Claude Code 与 DSH 各补录一次 M3 单会话实测（未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
@@ -342,6 +342,12 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 - 人读输出先给出 CLI 版本、项目与 schema、已显示/可见节点总数及深度/上限、实际过滤条件与叶子状态计数，再按返回节点中的真实 `parent_id` 关系缩进渲染；每个节点显示 ID、标题、类型、子节点数或有效状态，以及归档/休眠、当前活动认领人/到期时间（若页内有）；被截断时打印 `truncated_reasons` 与 `next cursor`。若父节点不在当前页，子节点作为独立根显示，不虚构缺失的父子关系；截断页不是全量树。
 - `--json` 输出 `command="overview"`、`version`、解析后的 `workspace`，以及领域 `tree_overview` 的全部字段（`project`、`schema_version`、`nodes`、`total_visible_nodes`、`max_depth`、`limit`、`include_archived`、`dormant_after_days`、`leaf_status_counts`、`truncated`、`truncated_reasons`、`next_cursor`）。节点认领摘要仅含 `actor`/`expires_at`，不包含 `claim_id`/fence；领域参数错误沿用 `{"ok": false, "error": {...}}` 与退出码 1。`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录。
 - 目录或数据库缺失时返回 `NOT_FOUND` 而不初始化；已有库通过普通 `TaskTree.open` 打开并执行正常迁移检查，所以不是 `doctor` 式的只读连接，也不承诺文件系统零副作用。该命令只查询，不认领、不续租、不写任务、认领或事件；与 `leaves` 一样不是新的 MCP 工具，也不改变并发写入期间的分页快照语义。
+
+### 6.13 终端只读知识检索（v0.9.0，仅 CLI）
+
+- `task-tree search "<query>" [path]` 是领域 `TaskTree.search` 的终端适配层，不重复实现匹配或摘要生成：对节点标题/说明、当前文档修订、产出与沉淀摘要做不区分大小写匹配，返回与 MCP `search` 相同的有界片段、命中类型/所属节点、`total_matches` 与不透明 `next_cursor`。`limit` 默认 20（范围 1–50）；查询必须非空且不超过 200 字符，空白查询与非法分页参数返回 `INVALID_ARGUMENT`。
+- 默认隐藏归档节点及其文档，`--include-archived` 透传领域开关；`path` 省略时读取 `TASK_TREE_WORKSPACE`，再回退当前目录。人读输出显示 CLI 版本、Query、可选过滤条件、已显示/命中总数/limit，每条命中显示类型与子类型（及归档标记）、标题/ID 或仅有 ID、所属节点；文档显示修订号/修订 ID，沉淀显示来源节点，随后打印摘要片段与下一页提示。
+- `--json` 返回 `command="search"`、`version`、解析后的 `workspace` 以及领域 `search` 结果字段；领域错误沿用 `{"ok": false, "error": {...}}` 信封与退出码 1。目录或数据库缺失返回 `NOT_FOUND` 而不初始化；已有库通过普通 `TaskTree.open` 打开并执行正常迁移检查，因此不是 `doctor` 式的只读连接，也不承诺文件系统零副作用。该命令只查询，不认领、不续租、不写任务或事件，不返回认领凭据，也不替代 `doc_get` 阅读全文；它不是新的 MCP 工具，不改变并发写入期间的分页快照语义。
 
 ## 7. MCP 工具面（已实装）
 

@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)、[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)、[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)、[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)、[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)与 [v0.8.0 发布验证记录](evidence/v0.8.0-release-verification.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)、[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)、[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)、[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)、[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)、[v0.8.0 发布验证记录](evidence/v0.8.0-release-verification.md)与 [v0.9.0 发布验证记录](evidence/v0.9.0-release-verification.md)。
 
 ## 1. 结论摘要
 
@@ -195,6 +195,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### 0.8.0（终端只读树总览）
 
 `v0.8.0` 新增 CLI-only 终端只读树总览 `task-tree overview [path]`，复用 `tree_overview` 的可见节点、归档/休眠、活动认领摘要、稳定分页与截断原因；不新增 MCP 工具（仍为 21 个）、不改变 schema v3、既有字段、状态机或写路径。它只查询，不认领、不续租、不写任务或事件；缺库不初始化，已有库仍执行正常迁移检查。`0.8.0` 本地回归为 WSL2 完整套件 **170 passed**、Windows 非 MCP **160 passed**，Ruff、格式、`uv lock --check` 与候选 wheel 真实 MCP 冒烟通过；远端 CI、标签安装与 Claude Code/Codex 用户级同步结果以[v0.8.0 发布验证记录](evidence/v0.8.0-release-verification.md)为准。
+
+### 0.9.0（终端只读知识检索）
+
+`v0.9.0` 新增 CLI-only 终端只读知识检索 `task-tree search "<query>" [path]`，复用领域 `TaskTree.search` 的 Unicode 大小写不敏感匹配、四类命中、有限摘要、归档过滤与稳定游标分页；不新增 MCP 工具（仍为 21 个）、不改变 schema v3、既有字段、状态机或写路径。它只查询，不认领、不续租、不写任务或事件；缺库不初始化，已有库仍执行正常迁移检查。`0.9.0` 本地回归为 WSL2 完整套件 **182 passed**、Windows 非 MCP **172 passed**，Ruff、格式、`uv lock --check` 与候选 wheel 真实 MCP 冒烟通过；远端 CI、标签安装与 Claude Code/Codex 用户级同步结果以[v0.9.0 发布验证记录](evidence/v0.9.0-release-verification.md)为准。
 
 ## 4. 维护规则
 

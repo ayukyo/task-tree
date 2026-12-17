@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.9.0] - 2026-12-18
+
+### 新增
+
+- **CLI-only 终端只读知识检索 `task-tree search <query> [path]`**：复用 `TaskTree.search` 在节点标题/说明、当前文档修订、产出与沉淀摘要中做不区分大小写的 Unicode 检索，返回有界摘要、类型、所属节点与稳定游标分页。支持 `--limit`（默认 20，1–50）、`--cursor`、`--include-archived` 与 `--json`；默认隐藏归档内容。只查询，不认领、不续租、不写任务或事件；缺库返回 `NOT_FOUND` 且不初始化，已有库仍执行正常迁移检查。MCP 工具面保持 21 个且不新增工具，schema 仍为 v3，既有领域字段、状态机与写路径不变。
+- **技能参考同步**：`SKILL.md` 与 `references/tools.md` 说明 `search` 的命令、参数、人读/JSON 输出与只读边界，明确它是终端命令而不是第 22 个 MCP 工具；更新技能文档契约测试锁定宿主可见说明。
+
+### 验证
+
+- 新增 `tests/test_cli_search.py`（11 个测试）：覆盖节点/文档/产出/沉淀四类命中、Unicode 大小写折叠、归档默认隐藏与显式包含、游标分页无重漏、人读/JSON 与环境变量路径、查询和分页参数校验、缺库不初始化、错误信封以及读取前后数据库业务表不变。`0.9.0` 本地回归为 WSL2 完整套件 **182 passed**、Windows 排除 `tests/test_mcp.py` 后 **172 passed**，Ruff、格式与 `uv lock --check` 通过。
+- 候选与标签 wheel/sdist 摘要、全新 venv 安装与真实 MCP stdio 冒烟、四组 CI、标签 Release、WSL2 全局安装以及维护者本机 Claude Code/Codex 用户级技能同步和只读复测结果见[v0.9.0 发布验证记录](docs/evidence/v0.9.0-release-verification.md)。PyPI 上传仍 skipped。
+
 ## [0.8.0] - 2026-12-18
 
 ### 新增

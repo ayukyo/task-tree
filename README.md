@@ -44,7 +44,9 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.8.0：新增终端只读树总览 `task-tree overview [path]`。** 此前终端用户只能看 `leaves` 队列，或用 `doctor` 检查健康，无法像 MCP 宿主那样从主干阅读有界树骨架与活动认领人。本版新增 CLI-only `overview`，复用 `tree_overview` 的 `--max-depth`、`--limit`、`--cursor`、`--include-archived`、`--dormant-after-days` 与 `--json`，默认按真实父子关系输出人读树，JSON 复用领域字段并加 `command`/`version`/`workspace`；它只查询，不认领、不写任务或事件，输出不含凭据。MCP 工具面保持 21 个、不新增工具，schema 仍为 v3、既有领域行为与写路径不变。只读 `overview` 的 10 项 CLI 测试与技能文档防回归测试先失败后通过；本地回归与标签发布、双宿主同步结果见[v0.8.0 发布验证记录](docs/evidence/v0.8.0-release-verification.md)。
+**v0.9.0：新增终端只读知识检索 `task-tree search <query> [path]`。** 终端用户无需离开命令行即可在节点标题/说明、当前文档修订、产出与沉淀摘要中做不区分大小写的 Unicode 检索，获取有界摘要、结果类型/所属节点与稳定分页游标；默认每页 20 条、最多 50 条，支持 `--cursor`、`--include-archived`、`--json`，归档节点或文档默认不返回。它复用 `TaskTree.search`，只查询，不认领、不写任务或事件，输出不含凭据；缺库返回 `NOT_FOUND` 且不初始化数据库。MCP 工具面保持 21 个、不新增工具，schema 仍为 v3、既有领域行为与写路径不变。只读 `search` 的 11 项 CLI 测试与技能文档防回归测试先失败后通过；本地 WSL2 完整套件 **182 passed**、Windows 非 MCP **172 passed**，Ruff、格式与 `uv lock --check` 通过；发布与双宿主同步结果见[v0.9.0 发布验证记录](docs/evidence/v0.9.0-release-verification.md)。
+
+**v0.8.0（历史版本）：新增终端只读树总览 `task-tree overview [path]`。** 此前终端用户只能看 `leaves` 队列，或用 `doctor` 检查健康，无法像 MCP 宿主那样从主干阅读有界树骨架与活动认领人。本版新增 CLI-only `overview`，复用 `tree_overview` 的 `--max-depth`、`--limit`、`--cursor`、`--include-archived`、`--dormant-after-days` 与 `--json`，默认按真实父子关系输出人读树，JSON 复用领域字段并加 `command`/`version`/`workspace`；它只查询，不认领、不写任务或事件，输出不含凭据。MCP 工具面保持 21 个、不新增工具，schema 仍为 v3、既有领域行为与写路径不变。只读 `overview` 的 10 项 CLI 测试与技能文档防回归测试先失败后通过；本地回归与标签发布、双宿主同步结果见[v0.8.0 发布验证记录](docs/evidence/v0.8.0-release-verification.md)。
 
 **v0.6.0（历史版本）：新增只读工作区诊断命令 `task-tree doctor [path] [--json]`。** 它直接检查已有工作区的目录、数据库、schema、完整性、外键与项目主干，不初始化、不迁移、不修复、不改任务状态。MCP 工具面保持 21 个，schema 仍为 v3。发布证据见[v0.6.0 发布验证记录](docs/evidence/v0.6.0-release-verification.md)。
 
@@ -81,15 +83,15 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ### 1. 安装并初始化工作区
 
-**从 Git 标签安装（当前 `v0.8.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.8.0"`，不能省略为 `uvx --from task-tree`。
+**从 Git 标签安装（当前 `v0.9.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.9.0"`，不能省略为 `uvx --from task-tree`。
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.8.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.9.0" task-tree
 task-tree --version
 task-tree init ~/work/my-project --actor alice --json
 ```
 
-若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.8.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status in_progress --json`；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
+若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.9.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status in_progress --json`；检索已有知识可运行 `task-tree search "发布" ~/work/my-project --limit 10`（或 `--json`）；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
 
 **从源码安装（开发与贡献）：**
 
@@ -171,6 +173,7 @@ uv tool run ruff format --check .
 - **只读工作区诊断（CLI，非 MCP 工具）**：`task-tree doctor [path] [--json]` 检查已有目录和数据库的可用性、schema 版本、SQLite 完整性、外键、项目根与节点计数；不初始化、不迁移、不修复、不更改任务状态。旧 schema 为 warning、健康检查退出 0、错误退出 1；适合在升级、迁移或排障前确认当前状态，不是备份或自动修复器。
 - **终端叶子工作队列（CLI，非 MCP 工具）**：`task-tree leaves [path]` 复用 `leaf_list` 的过滤器、有效状态/认领人派生、归档边界、稳定分页与凭据隐藏规则，提供人读摘要和 `--json`。默认 `--limit 50`，支持 `--status`、`--claimed-by`、`--branch`、`--cursor`、`--include-archived`；仅查询，不认领、不写入任务。它打开已有数据库时与普通命令一样执行正常迁移检查，不是 `doctor` 那样的只读连接，也不承诺文件系统零副作用。
 - **终端只读树总览（CLI，非 MCP 工具）**：`task-tree overview [path]` 复用 `tree_overview` 的可见节点骨架、归档过滤、休眠提示、活动认领摘要（仅 `actor`/`expires_at`）、稳定分页与截断原因，默认输出按实际父子关系缩进的人读树，`--json` 返回 `command`/`version`/`workspace` 与领域结果。默认 `--max-depth 2`、`--limit 100`，支持 `--cursor`、`--include-archived`、`--dormant-after-days`；它不初始化、不认领、不写任务或事件，缺库返回 `NOT_FOUND`。与普通命令一样，打开已有数据库时执行正常迁移检查，不是 `doctor` 式只读连接。
+- **终端只读知识检索（CLI，非 MCP 工具）**：`task-tree search <query> [path]` 复用 `TaskTree.search` 在节点标题/说明、当前文档修订、产出与沉淀摘要中检索，不区分大小写并返回有界摘要、类型与所属节点。默认 `--limit 20`（1–50），支持 `--cursor`、`--include-archived`、`--json`；归档内容默认隐藏。它缺库返回 `NOT_FOUND` 且不初始化，不认领、不写任务或事件，输出不含认领凭据；打开已有数据库时仍经过正常迁移检查，不是 `doctor` 式只读连接。
 - **只做本地单机协作**：每个工作区一个 SQLite 数据库，同一机器上的多个 MCP 进程可共享；没有 HTTP 服务、账号体系或跨机同步。
 - **结构化错误**：领域错误以 `{"ok": false, "error": {"code": ...}, "meta": ...}` 返回，`isError` 为真；调用方按 `error.code` 分支，不解析文案。
 - **分发现状（v0.3.0）**：支持从 Git 标签用 `uv tool install` / `uvx` 安装运行；发布工作流生成 wheel 与 sdist 并在干净虚拟环境中验证 CLI 与 MCP stdio。PyPI 可信发布通道已写好但尚未配置启用（未上传任何包）；MCPB、MCP Registry、Claude Code 插件等打包未实现。
@@ -199,6 +202,7 @@ uv tool run ruff format --check .
 | [v0.7.0 发布验证记录](docs/evidence/v0.7.0-release-verification.md) | 终端 `leaves` 工作队列的自动化、构建冒烟、远端 CI/Release、标签安装与本机 Claude Code/Codex 同步验证。 |
 | [v0.7.1 发布验证记录](docs/evidence/v0.7.1-release-verification.md) | 宿主可见技能文档补齐、防回归测试、补丁发布与 Claude Code/Codex 真实只读复测。 |
 | [v0.8.0 发布验证记录](docs/evidence/v0.8.0-release-verification.md) | 终端只读树总览 `overview` 的自动化、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 技能同步与真实只读验证。 |
+| [v0.9.0 发布验证记录](docs/evidence/v0.9.0-release-verification.md) | 终端只读知识检索 `search` 的自动化、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 技能同步与真实只读验证。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |

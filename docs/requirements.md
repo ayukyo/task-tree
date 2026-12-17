@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.8（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`，其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`，其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -319,3 +319,9 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 `v0.8.0` 面向终端维护者与脚本新增 CLI-only `task-tree overview [path]`，让人不启动 MCP 宿主也能阅读可见树骨架与活动认领摘要。命令复用领域 `tree_overview`，支持 `--max-depth`（默认 2、范围 1–10，主干深度 0）、`--limit`（默认 100、范围 1–500）、`--cursor`、`--include-archived`、`--dormant-after-days`（默认 30、范围 1–3650）与 `--json`；人读输出按实际父子关系缩进显示节点种类、状态、子节点数、归档/休眠、活动认领人/到期时间，以及截断原因与下一页游标。`--json` 在领域结果上增加 `command="overview"`、`version` 与解析后的 `workspace`，不含 `claim_id`/fence。省略路径时读取 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 而不初始化，参数域错误返回 `INVALID_ARGUMENT`；与普通命令一样打开已有库并执行正常迁移检查，不是 `doctor` 式只读连接。它只查询，不认领、不续租、不写任务或事件。MCP 工具面保持 21 个、schema 仍为 v3，既有字段、状态机与写路径不变。
 
 新增 `tests/test_cli_overview.py`（10 个用例）覆盖人读树形父子缩进、归档/休眠/认领/阻塞标记、JSON 信封与领域复用、游标分页与截断、环境变量路径、参数域错误与缺库错误、只读不改任务数据；技能文档测试锁定 `overview` 的宿主可见说明。`0.8.0` 本地回归为 WSL2 完整套件 **170 passed**、Windows 排除 `tests/test_mcp.py` 后 **160 passed**，Ruff、格式与 `uv lock --check` 通过；远端 CI、标签发布、全局安装与 Claude Code/Codex 真实只读验证见[v0.8.0 发布验证记录](evidence/v0.8.0-release-verification.md)。其余未交付项和宿主支持边界不变。
+
+### 9.9 v0.9.0 实装与验收状态（2026-12-18）
+
+`v0.9.0` 为终端维护者、脚本与 CI 新增 CLI-only `task-tree search "<query>" [path]`，无需打开 MCP 宿主即可检索项目知识。命令复用领域 `TaskTree.search`，在节点标题/说明、当前文档修订、产出与沉淀摘要中做不区分大小写的 Unicode 匹配，返回有界摘要、命中类型/所属节点与稳定游标分页；支持 `--limit`（默认 20、范围 1–50）、`--cursor`、`--include-archived` 与 `--json`，归档内容默认隐藏。人读输出显示 Query、命中类型与标题/ID、文档修订与所属节点、摘要片段和下一页提示；`--json` 返回 `command="search"`、`version`、解析后的 `workspace` 与领域结果。查询不得为空或超过 200 字符；缺库返回 `NOT_FOUND` 且不初始化，参数域错误返回 `INVALID_ARGUMENT`。它只查询，不认领、不续租、不写任务或事件，不返回认领凭据，也不替代 `doc_get` 阅读全文；与普通命令一样打开已有库时执行正常迁移检查，不是 `doctor` 式只读连接。MCP 工具面保持 21 个、schema 仍为 v3，既有字段、状态机与写路径不变。
+
+新增 `tests/test_cli_search.py`（11 个用例）覆盖节点/文档/产出/沉淀四类命中、Unicode 大小写折叠、归档隐藏与显式包含、稳定分页无重漏、人读/JSON 与环境变量路径、非法查询/分页参数、缺库不初始化、错误信封和读取前后业务表不变；技能文档测试锁定 `search` 的宿主可见说明。`0.9.0` 本地回归为 WSL2 完整套件 **182 passed**、Windows 排除 `tests/test_mcp.py` 后 **172 passed**，Ruff、格式与 `uv lock --check` 通过；远端 CI、标签发布、全局安装与 Claude Code/Codex 真实只读验证见[v0.9.0 发布验证记录](evidence/v0.9.0-release-verification.md)。其余未交付项和宿主支持边界不变。

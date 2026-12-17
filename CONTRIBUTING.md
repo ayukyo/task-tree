@@ -4,7 +4,7 @@
 
 ## 当前最需要的贡献
 
-初始化阶段最有价值的不是大量代码，而是对**问题、边界与模型的反馈**：
+M1 领域内核已落地，现阶段既有模型反馈，也有具体的 M2 接入工作：
 
 - 需求文档中的场景是否真实？有没有关键反例或遗漏？
 - 概念模型（主干 / 分支 / 叶子 / 文档修订 / 认领 / 沉淀）是否清晰、是否混入了不应有的 Git/工作流假设？
@@ -17,7 +17,7 @@
 
 - **问题和建议**：开 issue，附场景/例子；概念与范围变更请先达成一致再写大段文档或代码。
 - **文档修正**：错别字、失效链接、表述不一致的小改动可直接提交 Pull Request。
-- **代码与功能**：先确认对应里程碑与需求编号；M1 开始后请附测试并遵循 [docs/development-plan.md](docs/development-plan.md) 的完成定义。当前仓库还没有功能代码，请不要依据规划目录假设命令已可用。
+- **代码与功能**：先确认对应里程碑与需求编号；M1 领域内核与 `init`/`version` CLI 已可用，MCP Server 与 SKILL 属于 M2。请附测试并遵循 [docs/development-plan.md](docs/development-plan.md) 的完成定义；不要依据规划目录假设命令已可用。
 - **宿主接入与验证**：M2 起欢迎提供真实宿主/版本/OS 的验证记录与问题复现；未亲自验证的宿主请标为“未验证”。
 
 ## Pull Request 约定
@@ -40,4 +40,12 @@
 
 ## 开发环境
 
-仓库目前只有文档基线，没有可运行的开发/测试命令。M1 落地后，本文档与 [README](README.md) 会给出实际可用的环境要求、安装、初始化与测试命令；在此之前请以文档为准，不要假设规划中的命令已存在。
+当前可运行的环境、安装、初始化、测试、Python 门面与构建冒烟命令见 [docs/development.md](docs/development.md)。最低要求 Python ≥ 3.10；开发依赖为 `pytest` 与 `ruff`。使用 `uv` 或标准 `venv` 均可：
+
+```powershell
+uv venv --python 3.12
+uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+当前不承诺任何真实宿主的端到端接入；MCP/SKILL 将在 M2 实装并记录验证过的宿主与版本。

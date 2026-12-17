@@ -1,0 +1,1961 @@
+"""TaskTree domain kernel.
+
+All state transitions go through this class. It deliberately has no MCP,
+Git, or host-agent imports: adapters translate their transport into calls
+here, and SQLite is the authority for every decision.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import json
+import uuid
+from collections import deque
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+from ..clock import Clock, SystemClock, format_time, normalize_utc
+from ..errors import ErrorCode, TaskTreeError
+from ..limits import (
+    DEFAULT_BUSY_TIMEOUT_MS,
+    DEFAULT_CHILDREN_LIMIT,
+    DEFAULT_DOCS_LIMIT,
+    DEFAULT_LEASE_SECONDS,
+    DEFAULT_OUTPUTS_LIMIT,
+    DEFAULT_OVERVIEW_DEPTH,
+    DEFAULT_OVERVIEW_LIMIT,
+    DEFAULT_SEDIMENTS_LIMIT,
+    MAX_ACTOR_LENGTH,
+    MAX_BLOCKED_REASON_LENGTH,
+    MAX_BRIEF_LENGTH,
+    MAX_CLOSING_NOTE_LENGTH,
+    MAX_DOC_CONTENT_LENGTH,
+    MAX_DOC_NOTE_LENGTH,
+    MAX_DONE_CRITERIA_LENGTH,
+    MAX_ID_LENGTH,
+    MAX_LEASE_SECONDS,
+    MAX_LIST_LIMIT,
+    MAX_OUTPUT_KIND_LENGTH,
+    MAX_OUTPUT_REF_LENGTH,
+    MAX_OUTPUT_SUMMARY_LENGTH,
+    MAX_OVERVIEW_DEPTH,
+    MAX_OVERVIEW_LIMIT,
+    MAX_PROJECT_NAME_LENGTH,
+    MAX_SEDIMENT_SUMMARY_LENGTH,
+    MAX_SOURCE_ANCHOR_LENGTH,
+    MAX_TITLE_LENGTH,
+    MIN_LEASE_SECONDS,
+)
+from ..store import Database, workspace_db_path
+from .validation import (
+    UNSET,
+    optional_text,
+    require_bool,
+    require_choice,
+    require_int,
+    require_text,
+)
+
+LEAF_STATUSES = ("open", "in_progress", "blocked", "done", "dropped")
+TERMINAL_STATUSES = ("done", "dropped")
+
+_NODE_SELECT = """
+SELECT n.*,
+       CASE
+           WHEN n.kind = 'leaf' THEN
+               CASE
+                   WHEN n.status IN ('done', 'dropped', 'blocked') THEN n.status
+                   WHEN EXISTS (
+                       SELECT 1 FROM claims c
+                       WHERE c.leaf_id = n.id
+                         AND c.released_at IS NULL
+                         AND c.expires_at > ?
+                   ) THEN 'in_progress'
+                   ELSE 'open'
+               END
+           ELSE NULL
+       END AS effective_status
+FROM nodes n
+"""
+
+
+def _normalize_actor(actor: Any) -> str:
+    return require_text(actor, "actor", max_length=MAX_ACTOR_LENGTH, single_line=True)
+
+
+def _require_id(value: Any, field: str) -> str:
+    text = require_text(value, field, max_length=MAX_ID_LENGTH, single_line=True)
+    try:
+        return str(uuid.UUID(text))
+    except (ValueError, AttributeError, TypeError):
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"{field} must be a valid UUID.",
+            details={"field": field},
+        ) from None
+
+
+def _encode_cursor(offset: int) -> str:
+    payload = json.dumps({"offset": offset}, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_cursor(cursor: Any, field: str) -> int:
+    if cursor is None:
+        return 0
+    if not isinstance(cursor, str) or not cursor:
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"{field} is not a valid pagination cursor.",
+            details={"field": field},
+        )
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+    except (ValueError, UnicodeError, binascii.Error):
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"{field} is not a valid pagination cursor.",
+            details={"field": field},
+        ) from None
+    if (
+        not isinstance(payload, dict)
+        or set(payload) != {"offset"}
+        or isinstance(payload["offset"], bool)
+        or not isinstance(payload["offset"], int)
+        or payload["offset"] < 0
+    ):
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"{field} is not a valid pagination cursor.",
+            details={"field": field},
+        )
+    return payload["offset"]
+
+
+def _section(items: list[dict[str, Any]], has_more: bool, next_offset: int) -> dict[str, Any]:
+    return {
+        "items": items,
+        "truncated": has_more,
+        "next_cursor": _encode_cursor(next_offset) if has_more else None,
+    }
+
+
+def _content_sha256(content: str) -> str:
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+class TaskTree:
+    """Single-project task-tree service bound to one actor identity."""
+
+    def __init__(self, db: Database, *, actor: str, clock: Clock | None = None) -> None:
+        self.db = db
+        self.actor = _normalize_actor(actor)
+        self.clock: Clock = clock if clock is not None else SystemClock()
+
+    # ------------------------------------------------------------------
+    # Lifecycle and connection helpers
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def initialize(
+        cls,
+        workspace: str | Path,
+        *,
+        actor: str,
+        project_name: str | None = None,
+        clock: Clock | None = None,
+        busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_MS,
+    ) -> dict[str, Any]:
+        """Create a workspace database and a trunk, idempotently."""
+
+        actor_value = _normalize_actor(actor)
+        explicit_name = (
+            None
+            if project_name is None
+            else require_text(
+                project_name,
+                "project_name",
+                max_length=MAX_PROJECT_NAME_LENGTH,
+                single_line=True,
+            )
+        )
+        timeout = require_int(busy_timeout_ms, "busy_timeout_ms", minimum=0, maximum=600_000)
+        clock_obj: Clock = clock if clock is not None else SystemClock()
+        _, now = cls._now_from_clock(clock_obj)
+
+        ws = Path(workspace)
+        if ws.exists() and not ws.is_dir():
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "workspace must be a directory.",
+                details={"field": "workspace"},
+            )
+        try:
+            ws.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise TaskTreeError(
+                ErrorCode.STORAGE_ERROR, "Workspace directory could not be created."
+            ) from exc
+        if not ws.is_dir():
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "workspace must be a directory.",
+                details={"field": "workspace"},
+            )
+
+        db_path = workspace_db_path(ws)
+        try:
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise TaskTreeError(
+                ErrorCode.STORAGE_ERROR, "Workspace directory could not be created."
+            ) from exc
+
+        db = Database.open(db_path, now=now, busy_timeout_ms=timeout)
+        tree = cls(db, actor=actor_value, clock=clock_obj)
+        try:
+            if project_name is None:
+                derived = db_path.resolve().parent.parent.name or "task-tree"
+                name = require_text(
+                    derived[:MAX_PROJECT_NAME_LENGTH],
+                    "project_name",
+                    max_length=MAX_PROJECT_NAME_LENGTH,
+                    single_line=True,
+                )
+            else:
+                name = explicit_name
+            with db.write_tx() as conn:
+                existing = conn.execute(
+                    "SELECT id, name, root_node_id, created_at FROM projects ORDER BY created_at, id LIMIT 1"
+                ).fetchone()
+                if existing is not None:
+                    return {
+                        "project": dict(existing),
+                        "schema_version": db.schema_version(),
+                        "already_initialized": True,
+                    }
+                project_id = str(uuid.uuid4())
+                root_id = str(uuid.uuid4())
+                conn.execute(
+                    "INSERT INTO projects(id, name, root_node_id, created_at) VALUES (?, ?, ?, ?)",
+                    (project_id, name, root_id, now),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO nodes(
+                        id, project_id, parent_id, kind, title, brief,
+                        fence_seq, revision, created_by, created_at, updated_at
+                    ) VALUES (?, ?, NULL, 'branch', ?, '', 0, 1, ?, ?, ?)
+                    """,
+                    (root_id, project_id, name, actor_value, now, now),
+                )
+                tree._event(
+                    conn,
+                    project_id,
+                    "project.initialized",
+                    "project",
+                    project_id,
+                    {"name": name, "root_node_id": root_id},
+                    now,
+                )
+                return {
+                    "project": {
+                        "id": project_id,
+                        "name": name,
+                        "root_node_id": root_id,
+                        "created_at": now,
+                    },
+                    "schema_version": db.schema_version(),
+                    "already_initialized": False,
+                }
+        finally:
+            tree.close()
+
+    @classmethod
+    def open(
+        cls,
+        db_path: str | Path,
+        *,
+        actor: str,
+        clock: Clock | None = None,
+        busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_MS,
+    ) -> TaskTree:
+        """Open an initialized workspace database and run pending migrations."""
+
+        actor_value = _normalize_actor(actor)
+        timeout = require_int(busy_timeout_ms, "busy_timeout_ms", minimum=0, maximum=600_000)
+        clock_obj: Clock = clock if clock is not None else SystemClock()
+        _, now = cls._now_from_clock(clock_obj)
+        db = Database.open(db_path, now=now, busy_timeout_ms=timeout)
+        tree = cls(db, actor=actor_value, clock=clock_obj)
+        try:
+            with db.read_tx() as conn:
+                row = conn.execute("SELECT id FROM projects LIMIT 1").fetchone()
+                if row is None:
+                    raise TaskTreeError(
+                        ErrorCode.NOT_FOUND,
+                        "No project is initialized in this workspace. Run tree initialize first.",
+                    )
+            return tree
+        except BaseException:
+            tree.close()
+            raise
+
+    def close(self) -> None:
+        self.db.close()
+
+    def __enter__(self) -> TaskTree:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        self.close()
+
+    @staticmethod
+    def _now_from_clock(clock: Clock) -> tuple[Any, str]:
+        now_dt = normalize_utc(clock.now())
+        return now_dt, format_time(now_dt)
+
+    def _now_pair(self) -> tuple[Any, str]:
+        return self._now_from_clock(self.clock)
+
+    def _project(self, conn: Any) -> dict[str, Any]:
+        row = conn.execute(
+            "SELECT id, name, root_node_id, created_at FROM projects ORDER BY created_at, id LIMIT 1"
+        ).fetchone()
+        if row is None:
+            raise TaskTreeError(ErrorCode.NOT_FOUND, "No project is initialized in this workspace.")
+        return dict(row)
+
+    def _event(
+        self,
+        conn: Any,
+        project_id: str,
+        event_type: str,
+        entity_type: str,
+        entity_id: str,
+        payload: dict[str, Any],
+        now: str,
+    ) -> None:
+        conn.execute(
+            """
+            INSERT INTO events(project_id, type, actor, entity_type, entity_id, payload_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                project_id,
+                event_type,
+                self.actor,
+                entity_type,
+                entity_id,
+                json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                now,
+            ),
+        )
+
+    def _node_row(self, conn: Any, node_id: str, now: str) -> Any:
+        row = conn.execute(_NODE_SELECT + " WHERE n.id = ?", (now, node_id)).fetchone()
+        if row is None:
+            raise TaskTreeError(
+                ErrorCode.NOT_FOUND,
+                "Node was not found.",
+                details={"entity": "node", "id": node_id},
+            )
+        return row
+
+    @staticmethod
+    def _node_dict(row: Any) -> dict[str, Any]:
+        kind = row["kind"]
+        source = None
+        if kind == "leaf":
+            source = {
+                "origin": row["origin"],
+                "document_id": row["source_doc_id"],
+                "revision_no": row["source_revision"],
+                "anchor": row["source_anchor"],
+            }
+        return {
+            "id": row["id"],
+            "project_id": row["project_id"],
+            "parent_id": row["parent_id"],
+            "kind": kind,
+            "title": row["title"],
+            "brief": row["brief"],
+            "done_criteria": row["done_criteria"],
+            "status": row["status"],
+            "effective_status": row["effective_status"],
+            "blocked_reason": row["blocked_reason"],
+            "origin": row["origin"],
+            "source": source,
+            "revision": row["revision"],
+            "archived_at": row["archived_at"],
+            "promoted_at": row["promoted_at"],
+            "created_by": row["created_by"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    @staticmethod
+    def _is_archived(conn: Any, node_id: str) -> bool:
+        row = conn.execute(
+            """
+            WITH RECURSIVE ancestors(id, parent_id, archived_at) AS (
+                SELECT id, parent_id, archived_at FROM nodes WHERE id = ?
+                UNION ALL
+                SELECT p.id, p.parent_id, p.archived_at
+                FROM nodes p JOIN ancestors a ON p.id = a.parent_id
+            )
+            SELECT 1 FROM ancestors WHERE archived_at IS NOT NULL LIMIT 1
+            """,
+            (node_id,),
+        ).fetchone()
+        return row is not None
+
+    def _require_branch(self, conn: Any, node_id: str, now: str) -> Any:
+        row = self._node_row(conn, node_id, now)
+        if row["kind"] != "branch":
+            raise TaskTreeError(
+                ErrorCode.INVALID_NODE_KIND,
+                "This operation requires a branch node.",
+                details={"node_id": node_id, "kind": row["kind"], "expected": "branch"},
+            )
+        if self._is_archived(conn, node_id):
+            raise TaskTreeError(
+                ErrorCode.ARCHIVED,
+                "The branch is archived; restore it before making changes.",
+                details={"node_id": node_id},
+            )
+        return row
+
+    def _require_leaf_unarchived(self, conn: Any, leaf_id: str, now: str) -> Any:
+        row = self._node_row(conn, leaf_id, now)
+        if row["kind"] != "leaf":
+            raise TaskTreeError(
+                ErrorCode.INVALID_NODE_KIND,
+                "This operation requires a leaf node.",
+                details={"node_id": leaf_id, "kind": row["kind"], "expected": "leaf"},
+            )
+        if self._is_archived(conn, leaf_id):
+            raise TaskTreeError(
+                ErrorCode.ARCHIVED,
+                "The leaf's branch is archived; restore it before making changes.",
+                details={"node_id": leaf_id},
+            )
+        return row
+
+    @staticmethod
+    def _claim_dict(row: Any) -> dict[str, Any]:
+        return {
+            "claim_id": row["id"],
+            "leaf_id": row["leaf_id"],
+            "actor": row["actor"],
+            "fence": row["fence"],
+            "lease_seconds": row["lease_seconds"],
+            "acquired_at": row["acquired_at"],
+            "last_renewed_at": row["last_renewed_at"],
+            "expires_at": row["expires_at"],
+            "released_at": row["released_at"],
+            "release_reason": row["release_reason"],
+        }
+
+    @staticmethod
+    def _doc_result(doc_row: Any, revision_row: Any) -> dict[str, Any]:
+        return {
+            "document": {
+                "id": doc_row["id"],
+                "node_id": doc_row["node_id"],
+                "role": doc_row["role"],
+                "created_by": doc_row["created_by"],
+                "created_at": doc_row["created_at"],
+            },
+            "revision": {
+                "id": revision_row["id"],
+                "revision_no": revision_row["revision_no"],
+                "title": revision_row["title"],
+                "content_sha256": revision_row["content_sha256"],
+                "note": revision_row["note"],
+                "created_by": revision_row["created_by"],
+                "created_at": revision_row["created_at"],
+            },
+        }
+
+    # ------------------------------------------------------------------
+    # Reads
+    # ------------------------------------------------------------------
+
+    def tree_overview(
+        self,
+        *,
+        max_depth: int = DEFAULT_OVERVIEW_DEPTH,
+        limit: int = DEFAULT_OVERVIEW_LIMIT,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        depth_limit = require_int(max_depth, "max_depth", minimum=1, maximum=MAX_OVERVIEW_DEPTH)
+        page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_OVERVIEW_LIMIT)
+        offset = _decode_cursor(cursor, "cursor")
+
+        with self.db.read_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            rows = conn.execute(
+                _NODE_SELECT + " WHERE n.project_id = ? ORDER BY n.created_at, n.rowid",
+                (now, project["id"]),
+            ).fetchall()
+            by_id = {row["id"]: row for row in rows}
+            root = by_id.get(project["root_node_id"])
+            if root is None:
+                raise TaskTreeError(
+                    ErrorCode.STORAGE_ERROR,
+                    "The project trunk is missing from the workspace database.",
+                )
+            children: dict[str, list[Any]] = {}
+            for row in rows:
+                if row["parent_id"] is not None:
+                    children.setdefault(row["parent_id"], []).append(row)
+
+            counts = {status: 0 for status in LEAF_STATUSES}
+            scoped: list[tuple[Any, int]] = []
+            queue: deque[tuple[Any, int]] = deque([(root, 0)])
+            depth_truncated = False
+            while queue:
+                row, depth = queue.popleft()
+                if row["archived_at"] is not None:
+                    continue
+                scoped.append((row, depth))
+                if row["kind"] == "leaf":
+                    counts[row["effective_status"]] += 1
+                child_rows = children.get(row["id"], [])
+                if row["kind"] == "branch" and depth < depth_limit:
+                    for child in child_rows:
+                        queue.append((child, depth + 1))
+                elif row["kind"] == "branch" and any(c["archived_at"] is None for c in child_rows):
+                    depth_truncated = True
+
+            page = scoped[offset : offset + page_limit]
+            has_more = offset + len(page) < len(scoped)
+            items: list[dict[str, Any]] = []
+            for row, depth in page:
+                visible_children = [
+                    c for c in children.get(row["id"], []) if c["archived_at"] is None
+                ]
+                items.append(
+                    {
+                        "id": row["id"],
+                        "parent_id": row["parent_id"],
+                        "kind": row["kind"],
+                        "title": row["title"],
+                        "effective_status": row["effective_status"],
+                        "depth": depth,
+                        "child_count": len(visible_children),
+                        "revision": row["revision"],
+                    }
+                )
+            reasons: list[str] = []
+            if depth_truncated:
+                reasons.append("max_depth")
+            if has_more:
+                reasons.append("max_nodes")
+            next_cursor = _encode_cursor(offset + len(page)) if has_more else None
+            return {
+                "project": project,
+                "schema_version": self.db.schema_version(),
+                "nodes": items,
+                "leaf_status_counts": counts,
+                "total_visible_nodes": len(scoped),
+                "truncated": bool(reasons),
+                "truncated_reasons": reasons,
+                "next_cursor": next_cursor,
+                "limit": page_limit,
+                "max_depth": depth_limit,
+            }
+
+    def node_get(
+        self,
+        node_id: str,
+        *,
+        children_limit: int = DEFAULT_CHILDREN_LIMIT,
+        children_cursor: str | None = None,
+        docs_limit: int = DEFAULT_DOCS_LIMIT,
+        docs_cursor: str | None = None,
+        outputs_limit: int = DEFAULT_OUTPUTS_LIMIT,
+        outputs_cursor: str | None = None,
+        sediments_limit: int = DEFAULT_SEDIMENTS_LIMIT,
+        sediments_cursor: str | None = None,
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        node_key = _require_id(node_id, "node_id")
+        c_limit = require_int(children_limit, "children_limit", minimum=1, maximum=MAX_LIST_LIMIT)
+        d_limit = require_int(docs_limit, "docs_limit", minimum=1, maximum=MAX_LIST_LIMIT)
+        o_limit = require_int(outputs_limit, "outputs_limit", minimum=1, maximum=MAX_LIST_LIMIT)
+        s_limit = require_int(sediments_limit, "sediments_limit", minimum=1, maximum=MAX_LIST_LIMIT)
+        c_offset = _decode_cursor(children_cursor, "children_cursor")
+        d_offset = _decode_cursor(docs_cursor, "docs_cursor")
+        o_offset = _decode_cursor(outputs_cursor, "outputs_cursor")
+        s_offset = _decode_cursor(sediments_cursor, "sediments_cursor")
+        include_archived = require_bool(include_archived, "include_archived")
+
+        with self.db.read_tx() as conn:
+            _, now = self._now_pair()
+            row = self._node_row(conn, node_key, now)
+            if not include_archived and self._is_archived(conn, node_key):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The node is archived. Re-read with include_archived=true to inspect it.",
+                    details={"node_id": node_key},
+                )
+
+            active_claim = None
+            if row["kind"] == "leaf":
+                claim = conn.execute(
+                    """
+                    SELECT actor, expires_at FROM claims
+                    WHERE leaf_id = ? AND released_at IS NULL AND expires_at > ?
+                    LIMIT 1
+                    """,
+                    (node_key, now),
+                ).fetchone()
+                if claim is not None:
+                    active_claim = {
+                        "actor": claim["actor"],
+                        "expires_at": claim["expires_at"],
+                    }
+
+            child_sql = _NODE_SELECT + " WHERE n.parent_id = ?"
+            if not include_archived:
+                child_sql += " AND n.archived_at IS NULL"
+            child_sql += " ORDER BY n.created_at, n.rowid LIMIT ? OFFSET ?"
+            child_rows = conn.execute(child_sql, (now, node_key, c_limit + 1, c_offset)).fetchall()
+            c_more = len(child_rows) > c_limit
+            children = [
+                {
+                    "id": child["id"],
+                    "parent_id": child["parent_id"],
+                    "kind": child["kind"],
+                    "title": child["title"],
+                    "effective_status": child["effective_status"],
+                    "revision": child["revision"],
+                    "archived_at": child["archived_at"],
+                }
+                for child in child_rows[:c_limit]
+            ]
+
+            doc_rows = conn.execute(
+                """
+                SELECT d.id, d.node_id, d.role, d.created_by, d.created_at,
+                       r.revision_no, r.title, r.content_sha256, r.created_at AS revision_created_at
+                FROM documents d
+                JOIN document_revisions r ON r.document_id = d.id
+                WHERE d.node_id = ?
+                  AND r.revision_no = (
+                      SELECT MAX(revision_no) FROM document_revisions WHERE document_id = d.id
+                  )
+                ORDER BY d.created_at, d.rowid
+                LIMIT ? OFFSET ?
+                """,
+                (node_key, d_limit + 1, d_offset),
+            ).fetchall()
+            d_more = len(doc_rows) > d_limit
+            documents = [
+                {
+                    "id": doc["id"],
+                    "node_id": doc["node_id"],
+                    "role": doc["role"],
+                    "title": doc["title"],
+                    "current_revision": doc["revision_no"],
+                    "content_sha256": doc["content_sha256"],
+                    "created_by": doc["created_by"],
+                    "created_at": doc["created_at"],
+                    "revision_created_at": doc["revision_created_at"],
+                }
+                for doc in doc_rows[:d_limit]
+            ]
+
+            output_rows = conn.execute(
+                """
+                SELECT id, node_id, kind, title, summary, ref, created_by, created_at
+                FROM outputs WHERE node_id = ?
+                ORDER BY created_at DESC, rowid DESC
+                LIMIT ? OFFSET ?
+                """,
+                (node_key, o_limit + 1, o_offset),
+            ).fetchall()
+            o_more = len(output_rows) > o_limit
+            outputs = [dict(output) for output in output_rows[:o_limit]]
+
+            sediment_rows = conn.execute(
+                """
+                SELECT id, target_node_id, source_node_id, source_output_id,
+                       source_doc_revision_id, summary, created_by, created_at
+                FROM sediments WHERE target_node_id = ?
+                ORDER BY created_at DESC, rowid DESC
+                LIMIT ? OFFSET ?
+                """,
+                (node_key, s_limit + 1, s_offset),
+            ).fetchall()
+            s_more = len(sediment_rows) > s_limit
+            sediments = [dict(item) for item in sediment_rows[:s_limit]]
+
+            return {
+                "node": self._node_dict(row),
+                "effective_status": row["effective_status"],
+                "active_claim": active_claim,
+                "children": _section(children, c_more, c_offset + c_limit),
+                "documents": _section(documents, d_more, d_offset + d_limit),
+                "outputs": _section(outputs, o_more, o_offset + o_limit),
+                "sediments": _section(sediments, s_more, s_offset + s_limit),
+            }
+
+    def doc_get(
+        self,
+        document_id: str,
+        *,
+        revision_no: int | None = None,
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        doc_key = _require_id(document_id, "document_id")
+        if revision_no is not None:
+            revision_no = require_int(revision_no, "revision_no", minimum=1)
+        include_archived = require_bool(include_archived, "include_archived")
+
+        with self.db.read_tx() as conn:
+            doc = conn.execute(
+                "SELECT id, node_id, role, created_by, created_at FROM documents WHERE id = ?",
+                (doc_key,),
+            ).fetchone()
+            if doc is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Document was not found.",
+                    details={"entity": "document", "id": doc_key},
+                )
+            if not include_archived and self._is_archived(conn, doc["node_id"]):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The document's branch is archived. Re-read with include_archived=true to inspect it.",
+                    details={"node_id": doc["node_id"]},
+                )
+            latest = int(
+                conn.execute(
+                    "SELECT MAX(revision_no) FROM document_revisions WHERE document_id = ?",
+                    (doc_key,),
+                ).fetchone()[0]
+            )
+            requested = latest if revision_no is None else revision_no
+            revision = conn.execute(
+                """
+                SELECT id, revision_no, title, content, content_sha256, note, created_by, created_at
+                FROM document_revisions WHERE document_id = ? AND revision_no = ?
+                """,
+                (doc_key, requested),
+            ).fetchone()
+            if revision is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Document revision was not found.",
+                    details={
+                        "entity": "document_revision",
+                        "document_id": doc_key,
+                        "revision_no": requested,
+                    },
+                )
+            return {
+                "document": dict(doc),
+                "revision": dict(revision),
+                "latest_revision": latest,
+                "is_latest": requested == latest,
+            }
+
+    # ------------------------------------------------------------------
+    # Tree and metadata writes
+    # ------------------------------------------------------------------
+
+    def branch_add(
+        self,
+        parent_id: str,
+        *,
+        title: str,
+        brief: str = "",
+    ) -> dict[str, Any]:
+        parent_key = _require_id(parent_id, "parent_id")
+        title_value = require_text(title, "title", max_length=MAX_TITLE_LENGTH, single_line=True)
+        brief_value = require_text(brief, "brief", max_length=MAX_BRIEF_LENGTH, allow_empty=True)
+
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            self._require_branch(conn, parent_key, now)
+            node_id = str(uuid.uuid4())
+            conn.execute(
+                """
+                INSERT INTO nodes(
+                    id, project_id, parent_id, kind, title, brief, fence_seq, revision,
+                    created_by, created_at, updated_at
+                ) VALUES (?, ?, ?, 'branch', ?, ?, 0, 1, ?, ?, ?)
+                """,
+                (
+                    node_id,
+                    project["id"],
+                    parent_key,
+                    title_value,
+                    brief_value,
+                    self.actor,
+                    now,
+                    now,
+                ),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "branch.created",
+                "node",
+                node_id,
+                {"parent_id": parent_key, "title": title_value},
+                now,
+            )
+            return self._node_dict(self._node_row(conn, node_id, now))
+
+    def leaf_add(
+        self,
+        parent_id: str,
+        *,
+        title: str,
+        brief: str = "",
+        done_criteria: str | None = None,
+        origin: str = "adhoc",
+        document_id: str | None = None,
+        doc_revision_id: str | None = None,
+        anchor: str | None = None,
+    ) -> dict[str, Any]:
+        parent_key = _require_id(parent_id, "parent_id")
+        title_value = require_text(title, "title", max_length=MAX_TITLE_LENGTH, single_line=True)
+        brief_value = require_text(brief, "brief", max_length=MAX_BRIEF_LENGTH, allow_empty=True)
+        criteria_value = optional_text(
+            done_criteria, "done_criteria", max_length=MAX_DONE_CRITERIA_LENGTH
+        )
+        origin_value = require_choice(origin, "origin", ("adhoc", "document"))
+        if origin_value == "adhoc":
+            if document_id is not None or doc_revision_id is not None or anchor is not None:
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "Ad-hoc leaves cannot reference a source document or anchor.",
+                    details={"field": "origin"},
+                )
+            doc_key = rev_key = anchor_value = None
+        else:
+            if document_id is None and doc_revision_id is None:
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "Document-origin leaves require document_id or doc_revision_id.",
+                    details={"field": "document_id"},
+                )
+            doc_key = _require_id(document_id, "document_id") if document_id is not None else None
+            rev_key = (
+                _require_id(doc_revision_id, "doc_revision_id")
+                if doc_revision_id is not None
+                else None
+            )
+            anchor_value = optional_text(anchor, "anchor", max_length=MAX_SOURCE_ANCHOR_LENGTH)
+
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            self._require_branch(conn, parent_key, now)
+            source_revision: int | None = None
+            if origin_value == "document":
+                if rev_key is not None:
+                    rev = conn.execute(
+                        """
+                        SELECT r.document_id, r.revision_no, d.node_id AS document_node_id
+                        FROM document_revisions r JOIN documents d ON d.id = r.document_id
+                        WHERE r.id = ?
+                        """,
+                        (rev_key,),
+                    ).fetchone()
+                    if rev is None:
+                        raise TaskTreeError(
+                            ErrorCode.NOT_FOUND,
+                            "Document revision was not found.",
+                            details={"entity": "document_revision", "id": rev_key},
+                        )
+                    if doc_key is not None and doc_key != rev["document_id"]:
+                        raise TaskTreeError(
+                            ErrorCode.INVALID_ARGUMENT,
+                            "document_id and doc_revision_id refer to different documents.",
+                            details={
+                                "field": "document_id",
+                                "document_id": doc_key,
+                                "revision_document_id": rev["document_id"],
+                            },
+                        )
+                    doc_key = rev["document_id"]
+                    source_revision = int(rev["revision_no"])
+                    document_node_id = rev["document_node_id"]
+                else:
+                    doc = conn.execute(
+                        "SELECT id, node_id FROM documents WHERE id = ?", (doc_key,)
+                    ).fetchone()
+                    if doc is None:
+                        raise TaskTreeError(
+                            ErrorCode.NOT_FOUND,
+                            "Document was not found.",
+                            details={"entity": "document", "id": doc_key},
+                        )
+                    source_revision = int(
+                        conn.execute(
+                            "SELECT MAX(revision_no) FROM document_revisions WHERE document_id = ?",
+                            (doc_key,),
+                        ).fetchone()[0]
+                    )
+                    document_node_id = doc["node_id"]
+                if document_node_id != parent_key:
+                    raise TaskTreeError(
+                        ErrorCode.INVALID_ARGUMENT,
+                        "The source document must belong to the selected parent branch.",
+                        details={
+                            "field": "document_id",
+                            "document_id": doc_key,
+                            "parent_node_id": parent_key,
+                            "document_node_id": document_node_id,
+                        },
+                    )
+
+            node_id = str(uuid.uuid4())
+            conn.execute(
+                """
+                INSERT INTO nodes(
+                    id, project_id, parent_id, kind, title, brief, done_criteria, status,
+                    blocked_reason, origin, source_doc_id, source_revision, source_anchor,
+                    fence_seq, revision, archived_at, promoted_at, created_by, created_at, updated_at
+                ) VALUES (?, ?, ?, 'leaf', ?, ?, ?, 'open', NULL, ?, ?, ?, ?, 0, 1, NULL, NULL, ?, ?, ?)
+                """,
+                (
+                    node_id,
+                    project["id"],
+                    parent_key,
+                    title_value,
+                    brief_value,
+                    criteria_value,
+                    origin_value,
+                    doc_key,
+                    source_revision,
+                    anchor_value,
+                    self.actor,
+                    now,
+                    now,
+                ),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "leaf.created",
+                "node",
+                node_id,
+                {
+                    "parent_id": parent_key,
+                    "title": title_value,
+                    "origin": origin_value,
+                    "document_id": doc_key,
+                    "revision_no": source_revision,
+                },
+                now,
+            )
+            return self._node_dict(self._node_row(conn, node_id, now))
+
+    def leaf_edit(
+        self,
+        leaf_id: str,
+        *,
+        revision: int,
+        title: Any = UNSET,
+        brief: Any = UNSET,
+        done_criteria: Any = UNSET,
+    ) -> dict[str, Any]:
+        leaf_key = _require_id(leaf_id, "leaf_id")
+        expected_revision = require_int(revision, "revision", minimum=1)
+        if title is UNSET and brief is UNSET and done_criteria is UNSET:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "Provide at least one of title, brief, or done_criteria.",
+                details={"field": "changes"},
+            )
+        new_title = (
+            None
+            if title is UNSET
+            else require_text(title, "title", max_length=MAX_TITLE_LENGTH, single_line=True)
+        )
+        new_brief = (
+            None
+            if brief is UNSET
+            else require_text(brief, "brief", max_length=MAX_BRIEF_LENGTH, allow_empty=True)
+        )
+        new_criteria = (
+            UNSET
+            if done_criteria is UNSET
+            else optional_text(done_criteria, "done_criteria", max_length=MAX_DONE_CRITERIA_LENGTH)
+        )
+
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            row = self._require_leaf_unarchived(conn, leaf_key, now)
+            if row["revision"] != expected_revision:
+                raise TaskTreeError(
+                    ErrorCode.NODE_REVISION_CONFLICT,
+                    "The leaf metadata changed since it was read.",
+                    details={
+                        "leaf_id": leaf_key,
+                        "current_revision": row["revision"],
+                        "provided_revision": expected_revision,
+                    },
+                )
+
+            changes: dict[str, dict[str, Any]] = {}
+            final_title, final_brief, final_criteria = (
+                row["title"],
+                row["brief"],
+                row["done_criteria"],
+            )
+            if title is not UNSET and new_title != row["title"]:
+                changes["title"] = {"from": row["title"], "to": new_title}
+                final_title = new_title
+            if brief is not UNSET and new_brief != row["brief"]:
+                changes["brief"] = {"from": row["brief"], "to": new_brief}
+                final_brief = new_brief
+            if done_criteria is not UNSET and new_criteria != row["done_criteria"]:
+                changes["done_criteria"] = {
+                    "from": row["done_criteria"],
+                    "to": new_criteria,
+                }
+                final_criteria = new_criteria
+            if not changes:
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "The submitted metadata values are identical to the current leaf.",
+                    details={"field": "changes"},
+                )
+            cursor = conn.execute(
+                """
+                UPDATE nodes
+                SET title = ?, brief = ?, done_criteria = ?, revision = revision + 1, updated_at = ?
+                WHERE id = ? AND revision = ?
+                """,
+                (
+                    final_title,
+                    final_brief,
+                    final_criteria,
+                    now,
+                    leaf_key,
+                    expected_revision,
+                ),
+            )
+            if cursor.rowcount != 1:
+                current = conn.execute(
+                    "SELECT revision FROM nodes WHERE id = ?", (leaf_key,)
+                ).fetchone()
+                raise TaskTreeError(
+                    ErrorCode.NODE_REVISION_CONFLICT,
+                    "The leaf metadata changed since it was read.",
+                    details={
+                        "leaf_id": leaf_key,
+                        "current_revision": current["revision"] if current else None,
+                        "provided_revision": expected_revision,
+                    },
+                )
+            self._event(
+                conn,
+                project["id"],
+                "leaf.edited",
+                "node",
+                leaf_key,
+                {"changes": changes, "revision": expected_revision + 1},
+                now,
+            )
+            return self._node_dict(self._node_row(conn, leaf_key, now))
+
+    def leaf_block(self, leaf_id: str, *, reason: str) -> dict[str, Any]:
+        leaf_key = _require_id(leaf_id, "leaf_id")
+        reason_value = require_text(reason, "reason", max_length=MAX_BLOCKED_REASON_LENGTH)
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            row = self._require_leaf_unarchived(conn, leaf_key, now)
+            if row["status"] != "open":
+                raise TaskTreeError(
+                    ErrorCode.INVALID_STATE,
+                    "Only an open leaf without an active claim can be blocked.",
+                    details={"leaf_id": leaf_key, "status": row["effective_status"]},
+                )
+            active = conn.execute(
+                """
+                SELECT actor, expires_at FROM claims
+                WHERE leaf_id = ? AND released_at IS NULL AND expires_at > ?
+                """,
+                (leaf_key, now),
+            ).fetchone()
+            if active is not None:
+                raise TaskTreeError(
+                    ErrorCode.HAS_ACTIVE_CLAIM,
+                    "The leaf has an active claim; release or finish it before blocking.",
+                    details={
+                        "leaf_id": leaf_key,
+                        "held_by": active["actor"],
+                        "expires_at": active["expires_at"],
+                    },
+                )
+            conn.execute(
+                """
+                UPDATE nodes
+                SET status = 'blocked', blocked_reason = ?, revision = revision + 1, updated_at = ?
+                WHERE id = ?
+                """,
+                (reason_value, now, leaf_key),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "leaf.blocked",
+                "node",
+                leaf_key,
+                {"reason": reason_value},
+                now,
+            )
+            return self._node_dict(self._node_row(conn, leaf_key, now))
+
+    def leaf_reopen(self, leaf_id: str) -> dict[str, Any]:
+        leaf_key = _require_id(leaf_id, "leaf_id")
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            row = self._require_leaf_unarchived(conn, leaf_key, now)
+            if row["status"] not in ("blocked", "done", "dropped"):
+                status = row["effective_status"]
+                raise TaskTreeError(
+                    ErrorCode.INVALID_STATE,
+                    "Only blocked, done, or dropped leaves can be reopened; active claims must be released or finished first.",
+                    details={"leaf_id": leaf_key, "status": status},
+                )
+            previous_status = row["status"]
+            conn.execute(
+                """
+                UPDATE nodes
+                SET status = 'open', blocked_reason = NULL, revision = revision + 1, updated_at = ?
+                WHERE id = ?
+                """,
+                (now, leaf_key),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "leaf.reopened",
+                "node",
+                leaf_key,
+                {"previous_status": previous_status},
+                now,
+            )
+            return self._node_dict(self._node_row(conn, leaf_key, now))
+
+    def leaf_promote(self, leaf_id: str) -> dict[str, Any]:
+        leaf_key = _require_id(leaf_id, "leaf_id")
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            raw = conn.execute("SELECT * FROM nodes WHERE id = ?", (leaf_key,)).fetchone()
+            if raw is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Node was not found.",
+                    details={"entity": "node", "id": leaf_key},
+                )
+            if raw["kind"] != "leaf":
+                raise TaskTreeError(
+                    ErrorCode.INVALID_NODE_KIND,
+                    "Only a leaf node can be promoted to a branch.",
+                    details={
+                        "node_id": leaf_key,
+                        "kind": raw["kind"],
+                        "expected": "leaf",
+                    },
+                )
+            if self._is_archived(conn, leaf_key):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The leaf's branch is archived; restore it before promoting.",
+                    details={"node_id": leaf_key},
+                )
+
+            expired_claim_closed = False
+            open_claim = conn.execute(
+                "SELECT id, actor, expires_at FROM claims WHERE leaf_id = ? AND released_at IS NULL",
+                (leaf_key,),
+            ).fetchone()
+            if open_claim is not None:
+                if open_claim["expires_at"] > now:
+                    raise TaskTreeError(
+                        ErrorCode.HAS_ACTIVE_CLAIM,
+                        "The leaf has an active claim; release or finish it before promoting.",
+                        details={
+                            "leaf_id": leaf_key,
+                            "held_by": open_claim["actor"],
+                            "expires_at": open_claim["expires_at"],
+                        },
+                    )
+                conn.execute(
+                    "UPDATE claims SET released_at = ?, release_reason = 'expired' WHERE id = ?",
+                    (now, open_claim["id"]),
+                )
+                expired_claim_closed = True
+
+            previous_status = raw["status"]
+            previous_origin = raw["origin"]
+            previous_revision = raw["revision"]
+            conn.execute(
+                """
+                UPDATE nodes
+                SET kind = 'branch', status = NULL, blocked_reason = NULL, done_criteria = NULL,
+                    origin = NULL, source_doc_id = NULL, source_revision = NULL, source_anchor = NULL,
+                    promoted_at = ?, revision = revision + 1, updated_at = ?
+                WHERE id = ?
+                """,
+                (now, now, leaf_key),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "leaf.promoted",
+                "node",
+                leaf_key,
+                {
+                    "previous_status": previous_status,
+                    "previous_origin": previous_origin,
+                    "previous_revision": previous_revision,
+                    "expired_claim_closed": expired_claim_closed,
+                    "promoted_at": now,
+                },
+                now,
+            )
+            return self._node_dict(self._node_row(conn, leaf_key, now))
+
+    # ------------------------------------------------------------------
+    # Documents (append-only revisions)
+    # ------------------------------------------------------------------
+
+    def doc_create(
+        self,
+        node_id: str,
+        *,
+        title: str,
+        content: str,
+        role: str = "material",
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        node_key = _require_id(node_id, "node_id")
+        role_value = require_choice(role, "role", ("material", "summary"))
+        title_value = require_text(title, "title", max_length=MAX_TITLE_LENGTH, single_line=True)
+        content_value = require_text(
+            content,
+            "content",
+            max_length=MAX_DOC_CONTENT_LENGTH,
+            allow_empty=True,
+            strip=False,
+        )
+        note_value = optional_text(note, "note", max_length=MAX_DOC_NOTE_LENGTH)
+
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            node = self._node_row(conn, node_key, now)
+            if self._is_archived(conn, node_key):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The node's branch is archived; restore it before adding documents.",
+                    details={"node_id": node_key},
+                )
+            if role_value == "summary":
+                if node["kind"] != "branch":
+                    raise TaskTreeError(
+                        ErrorCode.INVALID_ARGUMENT,
+                        "Summary documents can only be attached to branches.",
+                        details={
+                            "field": "role",
+                            "role": "summary",
+                            "node_kind": node["kind"],
+                        },
+                    )
+                existing = conn.execute(
+                    """
+                    SELECT d.id, MAX(r.revision_no) AS latest_revision
+                    FROM documents d JOIN document_revisions r ON r.document_id = d.id
+                    WHERE d.node_id = ? AND d.role = 'summary'
+                    GROUP BY d.id LIMIT 1
+                    """,
+                    (node_key,),
+                ).fetchone()
+                if existing is not None:
+                    raise TaskTreeError(
+                        ErrorCode.REVISION_CONFLICT,
+                        "This branch already has a summary document; create a new revision instead.",
+                        details={
+                            "node_id": node_key,
+                            "existing_document_id": existing["id"],
+                            "latest_revision": existing["latest_revision"],
+                            "role": "summary",
+                        },
+                    )
+
+            document_id = str(uuid.uuid4())
+            revision_id = str(uuid.uuid4())
+            digest = _content_sha256(content_value)
+            conn.execute(
+                "INSERT INTO documents(id, node_id, role, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+                (document_id, node_key, role_value, self.actor, now),
+            )
+            conn.execute(
+                """
+                INSERT INTO document_revisions(
+                    id, document_id, revision_no, title, content, content_sha256, note, created_by, created_at
+                ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    revision_id,
+                    document_id,
+                    title_value,
+                    content_value,
+                    digest,
+                    note_value,
+                    self.actor,
+                    now,
+                ),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "document.created",
+                "document",
+                document_id,
+                {
+                    "node_id": node_key,
+                    "role": role_value,
+                    "revision_no": 1,
+                    "content_sha256": digest,
+                },
+                now,
+            )
+            doc_row = conn.execute(
+                "SELECT id, node_id, role, created_by, created_at FROM documents WHERE id = ?",
+                (document_id,),
+            ).fetchone()
+            rev_row = conn.execute(
+                """
+                SELECT id, revision_no, title, content_sha256, note, created_by, created_at
+                FROM document_revisions WHERE id = ?
+                """,
+                (revision_id,),
+            ).fetchone()
+            return self._doc_result(doc_row, rev_row)
+
+    def doc_revise(
+        self,
+        document_id: str,
+        *,
+        base_revision: int,
+        title: str,
+        content: str,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        doc_key = _require_id(document_id, "document_id")
+        base = require_int(base_revision, "base_revision", minimum=1)
+        title_value = require_text(title, "title", max_length=MAX_TITLE_LENGTH, single_line=True)
+        content_value = require_text(
+            content,
+            "content",
+            max_length=MAX_DOC_CONTENT_LENGTH,
+            allow_empty=True,
+            strip=False,
+        )
+        note_value = optional_text(note, "note", max_length=MAX_DOC_NOTE_LENGTH)
+
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            doc = conn.execute(
+                "SELECT id, node_id, role, created_by, created_at FROM documents WHERE id = ?",
+                (doc_key,),
+            ).fetchone()
+            if doc is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Document was not found.",
+                    details={"entity": "document", "id": doc_key},
+                )
+            if self._is_archived(conn, doc["node_id"]):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The document's branch is archived; restore it before revising.",
+                    details={"node_id": doc["node_id"]},
+                )
+            current = int(
+                conn.execute(
+                    "SELECT MAX(revision_no) FROM document_revisions WHERE document_id = ?",
+                    (doc_key,),
+                ).fetchone()[0]
+            )
+            if base != current:
+                raise TaskTreeError(
+                    ErrorCode.REVISION_CONFLICT,
+                    "The document has a newer revision; read it and rebase the change.",
+                    details={
+                        "document_id": doc_key,
+                        "base_revision": base,
+                        "latest_revision": current,
+                    },
+                )
+            new_number = current + 1
+            revision_id = str(uuid.uuid4())
+            digest = _content_sha256(content_value)
+            conn.execute(
+                """
+                INSERT INTO document_revisions(
+                    id, document_id, revision_no, title, content, content_sha256, note, created_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    revision_id,
+                    doc_key,
+                    new_number,
+                    title_value,
+                    content_value,
+                    digest,
+                    note_value,
+                    self.actor,
+                    now,
+                ),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "document.revised",
+                "document",
+                doc_key,
+                {
+                    "role": doc["role"],
+                    "revision_no": new_number,
+                    "previous_revision": current,
+                    "content_sha256": digest,
+                },
+                now,
+            )
+            rev_row = conn.execute(
+                """
+                SELECT id, revision_no, title, content_sha256, note, created_by, created_at
+                FROM document_revisions WHERE id = ?
+                """,
+                (revision_id,),
+            ).fetchone()
+            return self._doc_result(doc, rev_row)
+
+    # ------------------------------------------------------------------
+    # Claims, outputs, and sedimentation
+    # ------------------------------------------------------------------
+
+    def leaf_claim(
+        self, leaf_id: str, *, lease_seconds: int = DEFAULT_LEASE_SECONDS
+    ) -> dict[str, Any]:
+        leaf_key = _require_id(leaf_id, "leaf_id")
+        ttl = require_int(
+            lease_seconds,
+            "lease_seconds",
+            minimum=MIN_LEASE_SECONDS,
+            maximum=MAX_LEASE_SECONDS,
+        )
+        with self.db.write_tx() as conn:
+            now_dt, now = self._now_pair()
+            project = self._project(conn)
+            row = self._node_row(conn, leaf_key, now)
+            if self._is_archived(conn, leaf_key):
+                raise TaskTreeError(
+                    ErrorCode.NOT_CLAIMABLE,
+                    "Archived leaves cannot be claimed.",
+                    details={"leaf_id": leaf_key, "status": "archived"},
+                )
+            if row["kind"] != "leaf":
+                raise TaskTreeError(
+                    ErrorCode.NOT_CLAIMABLE,
+                    "Only leaf nodes can be claimed.",
+                    details={"leaf_id": leaf_key, "kind": row["kind"]},
+                )
+            if row["status"] != "open":
+                raise TaskTreeError(
+                    ErrorCode.NOT_CLAIMABLE,
+                    "The leaf is not open for claiming.",
+                    details={"leaf_id": leaf_key, "status": row["effective_status"]},
+                )
+
+            open_claim = conn.execute(
+                "SELECT id, actor, expires_at FROM claims WHERE leaf_id = ? AND released_at IS NULL",
+                (leaf_key,),
+            ).fetchone()
+            if open_claim is not None:
+                if open_claim["expires_at"] > now:
+                    raise TaskTreeError(
+                        ErrorCode.CLAIM_HELD,
+                        "The leaf is already claimed by another active lease.",
+                        details={
+                            "leaf_id": leaf_key,
+                            "held_by": open_claim["actor"],
+                            "expires_at": open_claim["expires_at"],
+                        },
+                    )
+                conn.execute(
+                    "UPDATE claims SET released_at = ?, release_reason = 'expired' WHERE id = ?",
+                    (now, open_claim["id"]),
+                )
+
+            fence = int(row["fence_seq"]) + 1
+            claim_id = str(uuid.uuid4())
+            expires_at = format_time(now_dt + timedelta(seconds=ttl))
+            conn.execute(
+                "UPDATE nodes SET fence_seq = ?, updated_at = ? WHERE id = ?",
+                (fence, now, leaf_key),
+            )
+            conn.execute(
+                """
+                INSERT INTO claims(
+                    id, leaf_id, actor, fence, lease_seconds, acquired_at,
+                    last_renewed_at, expires_at, released_at, release_reason
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+                """,
+                (claim_id, leaf_key, self.actor, fence, ttl, now, now, expires_at),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "leaf.claimed",
+                "claim",
+                claim_id,
+                {
+                    "leaf_id": leaf_key,
+                    "fence": fence,
+                    "lease_seconds": ttl,
+                    "expires_at": expires_at,
+                },
+                now,
+            )
+            claim_row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
+            result = self._claim_dict(claim_row)
+            result["effective_status"] = "in_progress"
+            return result
+
+    def _require_claim(
+        self,
+        conn: Any,
+        leaf_id: str,
+        claim_id: str,
+        fence: int,
+        now: str,
+    ) -> tuple[Any, Any]:
+        claim = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
+        node = conn.execute("SELECT * FROM nodes WHERE id = ?", (leaf_id,)).fetchone()
+        if (
+            claim is None
+            or node is None
+            or claim["leaf_id"] != leaf_id
+            or claim["fence"] != fence
+            or claim["actor"] != self.actor
+        ):
+            raise TaskTreeError(
+                ErrorCode.INVALID_CLAIM,
+                "Claim credentials do not match the active claim.",
+            )
+        if node["kind"] != "leaf":
+            raise TaskTreeError(
+                ErrorCode.FENCE_STALE,
+                "These claim credentials have been superseded by a newer claim or lifecycle state.",
+            )
+        if claim["released_at"] is not None:
+            if claim["release_reason"] == "expired" and node["fence_seq"] == claim["fence"]:
+                raise TaskTreeError(
+                    ErrorCode.CLAIM_EXPIRED,
+                    "The claim lease expired. Claim the leaf again to obtain a new fence.",
+                )
+            raise TaskTreeError(
+                ErrorCode.FENCE_STALE,
+                "These claim credentials have been superseded by a newer claim or lifecycle state.",
+            )
+        if claim["expires_at"] <= now:
+            raise TaskTreeError(
+                ErrorCode.CLAIM_EXPIRED,
+                "The claim lease has expired. Claim the leaf again to obtain a new fence.",
+                details={"expires_at": claim["expires_at"]},
+            )
+        return claim, node
+
+    @staticmethod
+    def _credential_args(leaf_id: Any, claim_id: Any, fence: Any) -> tuple[str, str, int]:
+        return (
+            _require_id(leaf_id, "leaf_id"),
+            require_text(claim_id, "claim_id", max_length=MAX_ID_LENGTH, single_line=True),
+            require_int(fence, "fence", minimum=1),
+        )
+
+    def leaf_renew(
+        self,
+        leaf_id: str,
+        *,
+        claim_id: str,
+        fence: int,
+        lease_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        leaf_key, claim_key, fence_value = self._credential_args(leaf_id, claim_id, fence)
+        if lease_seconds is not None:
+            lease_seconds = require_int(
+                lease_seconds,
+                "lease_seconds",
+                minimum=MIN_LEASE_SECONDS,
+                maximum=MAX_LEASE_SECONDS,
+            )
+        with self.db.write_tx() as conn:
+            now_dt, now = self._now_pair()
+            project = self._project(conn)
+            claim, _ = self._require_claim(conn, leaf_key, claim_key, fence_value, now)
+            ttl = int(lease_seconds if lease_seconds is not None else claim["lease_seconds"])
+            expires_at = format_time(now_dt + timedelta(seconds=ttl))
+            conn.execute(
+                "UPDATE claims SET last_renewed_at = ?, expires_at = ?, lease_seconds = ? WHERE id = ?",
+                (now, expires_at, ttl, claim_key),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "leaf.renewed",
+                "claim",
+                claim_key,
+                {
+                    "leaf_id": leaf_key,
+                    "fence": fence_value,
+                    "lease_seconds": ttl,
+                    "expires_at": expires_at,
+                },
+                now,
+            )
+            return self._claim_dict(
+                conn.execute("SELECT * FROM claims WHERE id = ?", (claim_key,)).fetchone()
+            )
+
+    def leaf_release(self, leaf_id: str, *, claim_id: str, fence: int) -> dict[str, Any]:
+        leaf_key, claim_key, fence_value = self._credential_args(leaf_id, claim_id, fence)
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            self._require_claim(conn, leaf_key, claim_key, fence_value, now)
+            conn.execute(
+                "UPDATE claims SET released_at = ?, release_reason = 'released' WHERE id = ?",
+                (now, claim_key),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "leaf.released",
+                "claim",
+                claim_key,
+                {"leaf_id": leaf_key, "fence": fence_value},
+                now,
+            )
+            return self._claim_dict(
+                conn.execute("SELECT * FROM claims WHERE id = ?", (claim_key,)).fetchone()
+            )
+
+    def leaf_finish(
+        self,
+        leaf_id: str,
+        *,
+        claim_id: str,
+        fence: int,
+        outcome: str,
+        closing_note: str | None = None,
+    ) -> dict[str, Any]:
+        leaf_key, claim_key, fence_value = self._credential_args(leaf_id, claim_id, fence)
+        outcome_value = require_choice(outcome, "outcome", TERMINAL_STATUSES)
+        note_value = optional_text(closing_note, "closing_note", max_length=MAX_CLOSING_NOTE_LENGTH)
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            _, node = self._require_claim(conn, leaf_key, claim_key, fence_value, now)
+            reason = "completed" if outcome_value == "done" else "dropped"
+            conn.execute(
+                "UPDATE claims SET released_at = ?, release_reason = ? WHERE id = ?",
+                (now, reason, claim_key),
+            )
+            new_revision = int(node["revision"]) + 1
+            conn.execute(
+                """
+                UPDATE nodes
+                SET status = ?, blocked_reason = NULL, revision = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (outcome_value, new_revision, now, leaf_key),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "leaf.finished",
+                "node",
+                leaf_key,
+                {
+                    "claim_id": claim_key,
+                    "fence": fence_value,
+                    "outcome": outcome_value,
+                    "closing_note": note_value,
+                    "previous_revision": node["revision"],
+                    "revision": new_revision,
+                },
+                now,
+            )
+            return {
+                "leaf_id": leaf_key,
+                "claim_id": claim_key,
+                "fence": fence_value,
+                "outcome": outcome_value,
+                "effective_status": outcome_value,
+                "revision": new_revision,
+                "closed_at": now,
+                "closing_note": note_value,
+            }
+
+    def output_add(
+        self,
+        leaf_id: str,
+        *,
+        claim_id: str,
+        fence: int,
+        kind: str,
+        title: str,
+        summary: str | None = None,
+        ref: str | None = None,
+    ) -> dict[str, Any]:
+        leaf_key, claim_key, fence_value = self._credential_args(leaf_id, claim_id, fence)
+        kind_value = require_text(kind, "kind", max_length=MAX_OUTPUT_KIND_LENGTH, single_line=True)
+        title_value = require_text(title, "title", max_length=MAX_TITLE_LENGTH, single_line=True)
+        summary_value = (
+            ""
+            if summary is None
+            else require_text(
+                summary,
+                "summary",
+                max_length=MAX_OUTPUT_SUMMARY_LENGTH,
+                allow_empty=True,
+            )
+        )
+        ref_value = optional_text(ref, "ref", max_length=MAX_OUTPUT_REF_LENGTH)
+
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            node = conn.execute("SELECT id FROM nodes WHERE id = ?", (leaf_key,)).fetchone()
+            if node is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Node was not found.",
+                    details={"entity": "node", "id": leaf_key},
+                )
+            self._require_claim(conn, leaf_key, claim_key, fence_value, now)
+            output_id = str(uuid.uuid4())
+            conn.execute(
+                """
+                INSERT INTO outputs(id, node_id, claim_id, kind, title, summary, ref, created_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    output_id,
+                    leaf_key,
+                    claim_key,
+                    kind_value,
+                    title_value,
+                    summary_value,
+                    ref_value,
+                    self.actor,
+                    now,
+                ),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "output.created",
+                "output",
+                output_id,
+                {
+                    "leaf_id": leaf_key,
+                    "claim_id": claim_key,
+                    "fence": fence_value,
+                    "kind": kind_value,
+                    "title": title_value,
+                },
+                now,
+            )
+            return {
+                "id": output_id,
+                "node_id": leaf_key,
+                "kind": kind_value,
+                "title": title_value,
+                "summary": summary_value,
+                "ref": ref_value,
+                "created_by": self.actor,
+                "created_at": now,
+            }
+
+    def sediment_add(
+        self,
+        target_node_id: str,
+        *,
+        source_node_id: str,
+        summary: str,
+        source_output_id: str | None = None,
+        source_doc_revision_id: str | None = None,
+    ) -> dict[str, Any]:
+        target_key = _require_id(target_node_id, "target_node_id")
+        source_key = _require_id(source_node_id, "source_node_id")
+        summary_value = require_text(summary, "summary", max_length=MAX_SEDIMENT_SUMMARY_LENGTH)
+        if (source_output_id is None) == (source_doc_revision_id is None):
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "Provide exactly one of source_output_id or source_doc_revision_id.",
+                details={"field": "source_output_id"},
+            )
+        output_key = (
+            None if source_output_id is None else _require_id(source_output_id, "source_output_id")
+        )
+        revision_key = (
+            None
+            if source_doc_revision_id is None
+            else _require_id(source_doc_revision_id, "source_doc_revision_id")
+        )
+
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            target = self._node_row(conn, target_key, now)
+            if target["kind"] != "branch":
+                raise TaskTreeError(
+                    ErrorCode.INVALID_NODE_KIND,
+                    "Sediment can only be added to a branch node.",
+                    details={
+                        "node_id": target_key,
+                        "kind": target["kind"],
+                        "expected": "branch",
+                    },
+                )
+            if self._is_archived(conn, target_key):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The target branch is archived; restore it before adding sediment.",
+                    details={"node_id": target_key},
+                )
+            source = conn.execute("SELECT * FROM nodes WHERE id = ?", (source_key,)).fetchone()
+            if source is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Source node was not found.",
+                    details={"entity": "node", "id": source_key},
+                )
+            if source["kind"] != "leaf" and source["promoted_at"] is None:
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "Sediment source must be a leaf or a branch promoted from a leaf.",
+                    details={
+                        "field": "source_node_id",
+                        "source_node_id": source_key,
+                        "source_kind": source["kind"],
+                    },
+                )
+            if output_key is not None:
+                source_obj = conn.execute(
+                    "SELECT id, node_id FROM outputs WHERE id = ?", (output_key,)
+                ).fetchone()
+                if source_obj is None:
+                    raise TaskTreeError(
+                        ErrorCode.NOT_FOUND,
+                        "Source output was not found.",
+                        details={"entity": "output", "id": output_key},
+                    )
+                if source_obj["node_id"] != source_key:
+                    raise TaskTreeError(
+                        ErrorCode.INVALID_ARGUMENT,
+                        "The source output does not belong to source_node_id.",
+                        details={
+                            "field": "source_output_id",
+                            "output_node_id": source_obj["node_id"],
+                            "source_node_id": source_key,
+                        },
+                    )
+            else:
+                source_obj = conn.execute(
+                    """
+                    SELECT r.id, r.revision_no, d.node_id
+                    FROM document_revisions r JOIN documents d ON d.id = r.document_id
+                    WHERE r.id = ?
+                    """,
+                    (revision_key,),
+                ).fetchone()
+                if source_obj is None:
+                    raise TaskTreeError(
+                        ErrorCode.NOT_FOUND,
+                        "Source document revision was not found.",
+                        details={"entity": "document_revision", "id": revision_key},
+                    )
+                if source_obj["node_id"] != source_key:
+                    raise TaskTreeError(
+                        ErrorCode.INVALID_ARGUMENT,
+                        "The source document revision does not belong to source_node_id.",
+                        details={
+                            "field": "source_doc_revision_id",
+                            "document_node_id": source_obj["node_id"],
+                            "source_node_id": source_key,
+                        },
+                    )
+
+            sediment_id = str(uuid.uuid4())
+            conn.execute(
+                """
+                INSERT INTO sediments(
+                    id, target_node_id, source_node_id, source_output_id,
+                    source_doc_revision_id, summary, created_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sediment_id,
+                    target_key,
+                    source_key,
+                    output_key,
+                    revision_key,
+                    summary_value,
+                    self.actor,
+                    now,
+                ),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "sediment.created",
+                "sediment",
+                sediment_id,
+                {
+                    "target_node_id": target_key,
+                    "source_node_id": source_key,
+                    "source_output_id": output_key,
+                    "source_doc_revision_id": revision_key,
+                    "summary": summary_value,
+                },
+                now,
+            )
+            return {
+                "id": sediment_id,
+                "target_node_id": target_key,
+                "source_node_id": source_key,
+                "source_output_id": output_key,
+                "source_doc_revision_id": revision_key,
+                "summary": summary_value,
+                "created_by": self.actor,
+                "created_at": now,
+            }

@@ -1,6 +1,6 @@
 # 文档索引
 
-本目录保存 task-tree 的长期设计与计划文档。当前仓库处于初始化阶段，以下均为 v0.1 草案基线。
+本目录保存 task-tree 的长期设计、计划与开发说明。产品与架构设计以 v0.1 草案为基线；M1 领域内核已实装，真实用法见[开发与测试说明](development.md)。
 
 ## 建议阅读顺序
 
@@ -8,6 +8,7 @@
 2. [需求文档](requirements.md) —— 为什么做、做什么、不做什么、如何算完成。
 3. [架构设计草案](architecture.md) —— 由哪些部分组成、数据怎样存放、并发如何保证、接口草案。
 4. [开发计划](development-plan.md) —— 先做什么后做什么、每阶段的退出标准与验证方式。
+5. [开发与测试说明](development.md) —— 当前已可用的环境、安装、测试、CLI/Python 用法与 CI。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -16,8 +17,9 @@
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
 | [requirements.md](requirements.md) | 草案 v0.1，待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、MVP 验收。 |
-| [architecture.md](architecture.md) | 草案 v0.1，尚无实现 | 分层、技术选型、数据模型、并发协议、MCP 工具面草案、SKILL 协议草案、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v0.1 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [architecture.md](architecture.md) | 草案 v0.1；M1 表结构/错误码/事件已同步实装 | 分层、技术选型、数据模型、并发协议、MCP 工具面草案、SKILL 协议草案、安全与分发。 |
+| [development-plan.md](development-plan.md) | 草案 v0.1，M1 已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [development.md](development.md) | 生效，随 M1 实装 | 已实装环境的安装、测试、CLI/Python 用法、构建与 CI。 |
 
 ## 维护约定
 

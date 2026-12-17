@@ -15,6 +15,7 @@ dist/
 
 # Test, lint, type-check caches
 .pytest_cache/
+.pytest-tmp/
 .mypy_cache/
 .ruff_cache/
 .tox/

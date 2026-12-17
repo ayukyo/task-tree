@@ -1,0 +1,418 @@
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+
+from task_tree import ErrorCode, TaskTreeError
+
+
+def expect_error(code, fn, *args, **kwargs):
+    with pytest.raises(TaskTreeError) as caught:
+        fn(*args, **kwargs)
+    assert caught.value.code == code
+    return caught.value
+
+
+def test_hierarchy_overview_bfs_counts_and_child_summary(tree, root_id, clock):
+    plan = tree.branch_add(root_id, title="  Plan  ", brief="  main branch  ")
+    leaf_b = tree.leaf_add(root_id, title="Cross-cutting leaf", done_criteria="tests pass")
+    leaf_a = tree.leaf_add(plan["id"], title="Child leaf")
+
+    assert plan["title"] == "Plan"
+    assert plan["brief"] == "main branch"
+    assert plan["kind"] == "branch"
+    assert leaf_b["title"] == "Cross-cutting leaf"
+    assert leaf_b["done_criteria"] == "tests pass"
+    assert leaf_b["status"] == "open"
+    assert leaf_b["effective_status"] == "open"
+    assert leaf_b["origin"] == "adhoc"
+    assert leaf_a["parent_id"] == plan["id"]
+
+    overview = tree.tree_overview()
+    assert [node["id"] for node in overview["nodes"]] == [
+        root_id,
+        plan["id"],
+        leaf_b["id"],
+        leaf_a["id"],
+    ]
+    assert [node["depth"] for node in overview["nodes"]] == [0, 1, 1, 2]
+    assert overview["total_visible_nodes"] == 4
+    assert overview["truncated"] is False
+    assert overview["truncated_reasons"] == []
+    assert overview["next_cursor"] is None
+    assert overview["leaf_status_counts"] == {
+        "open": 2,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    by_id = {node["id"]: node for node in overview["nodes"]}
+    assert by_id[root_id]["child_count"] == 2
+    assert by_id[root_id]["effective_status"] is None
+    assert by_id[plan["id"]]["child_count"] == 1
+
+    detail = tree.node_get(plan["id"], children_limit=1)
+    assert detail["node"]["id"] == plan["id"]
+    assert detail["children"]["items"][0]["id"] == leaf_a["id"]
+    assert detail["children"]["truncated"] is False
+    assert detail["active_claim"] is None
+
+
+def test_overview_depth_and_node_limit_pagination(tree, root_id):
+    plan = tree.branch_add(root_id, title="Plan")
+    leaf_b = tree.leaf_add(root_id, title="B")
+    leaf_a = tree.leaf_add(plan["id"], title="A")
+
+    shallow = tree.tree_overview(max_depth=1)
+    assert [n["id"] for n in shallow["nodes"]] == [root_id, plan["id"], leaf_b["id"]]
+    assert shallow["total_visible_nodes"] == 3
+    assert shallow["truncated"] is True
+    assert "max_depth" in shallow["truncated_reasons"]
+
+    page1 = tree.tree_overview(limit=2)
+    assert [n["id"] for n in page1["nodes"]] == [root_id, plan["id"]]
+    assert page1["total_visible_nodes"] == 4
+    assert page1["truncated"] is True
+    assert "max_nodes" in page1["truncated_reasons"]
+    assert page1["next_cursor"] is not None
+    page2 = tree.tree_overview(limit=2, cursor=page1["next_cursor"])
+    assert [n["id"] for n in page2["nodes"]] == [leaf_b["id"], leaf_a["id"]]
+    assert page2["truncated"] is False
+    assert page2["next_cursor"] is None
+    assert page2["total_visible_nodes"] == 4
+
+    combined = tree.tree_overview(max_depth=1, limit=1)
+    assert [n["id"] for n in combined["nodes"]] == [root_id]
+    assert set(combined["truncated_reasons"]) == {"max_depth", "max_nodes"}
+    second = tree.tree_overview(max_depth=1, limit=1, cursor=combined["next_cursor"])
+    assert [n["id"] for n in second["nodes"]] == [plan["id"]]
+    assert second["truncated"] is True
+    assert set(second["truncated_reasons"]) == {"max_depth", "max_nodes"}
+
+    # A cursor only addresses already-visible nodes; it cannot resurrect depth-hidden nodes.
+    final = tree.tree_overview(max_depth=1, limit=1, cursor=second["next_cursor"])
+    assert [n["id"] for n in final["nodes"]] == [leaf_b["id"]]
+    assert final["truncated"] is True
+    assert final["truncated_reasons"] == ["max_depth"]
+    assert final["next_cursor"] is None
+
+
+@pytest.mark.parametrize("bad", [0, 11, True, -1, "2"])
+def test_overview_rejects_out_of_range_parameters(tree, bad):
+    field = "limit"
+    if bad == 11:
+        field = "max_depth"
+    elif bad == "2":
+        field = "limit"
+    with pytest.raises(TaskTreeError) as caught:
+        if bad == 11:
+            tree.tree_overview(max_depth=bad)
+        else:
+            tree.tree_overview(limit=bad)
+    assert caught.value.code == ErrorCode.INVALID_ARGUMENT
+    assert caught.value.details["field"] == field
+    with pytest.raises(TaskTreeError) as caught_depth:
+        tree.tree_overview(max_depth=-1)
+    assert caught_depth.value.details["field"] == "max_depth"
+
+
+def test_branch_and_leaf_validation(tree, root_id, db_path):
+    err = expect_error(
+        ErrorCode.NOT_FOUND,
+        tree.branch_add,
+        "00000000-0000-0000-0000-000000000000",
+        title="x",
+    )
+    assert err.details["entity"] == "node"
+    err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.branch_add, root_id, title="   ")
+    assert err.details["field"] == "title"
+    err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.branch_add, root_id, title="x" * 501)
+    assert err.details["field"] == "title"
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.branch_add,
+        root_id,
+        title="x",
+        brief="b" * 10001,
+    )
+    assert err.details["field"] == "brief"
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT, tree.branch_add, root_id, title="x\nwith newline"
+    )
+    assert err.details["field"] == "title"
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.branch_add,
+        root_id,
+        title="x",
+        brief="bad\x00brief",
+    )
+    assert err.details["field"] == "brief"
+    expect_error(ErrorCode.INVALID_ARGUMENT, tree.branch_add, "x", title="y")
+
+    leaf = tree.leaf_add(root_id, title="Leaf")
+    err = expect_error(ErrorCode.INVALID_NODE_KIND, tree.branch_add, leaf["id"], title="Under leaf")
+    assert err.details["expected"] == "branch"
+    err = expect_error(ErrorCode.INVALID_NODE_KIND, tree.leaf_add, leaf["id"], title="Under leaf")
+    assert err.details["expected"] == "branch"
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.leaf_add,
+        root_id,
+        title="Origin",
+        origin="magic",
+    )
+    assert err.details["field"] == "origin"
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.leaf_add,
+        root_id,
+        title="Adhoc with anchor",
+        anchor="Section 1",
+    )
+    assert err.details["field"] == "origin"
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.leaf_add,
+        root_id,
+        title="Doc",
+        origin="document",
+    )
+    assert err.details["field"] == "document_id"
+
+    nodes = tree.tree_overview(limit=100)["nodes"]
+    assert len(nodes) == 2
+    # Failed writes leave no partially created rows or events.
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 2
+
+
+def test_leaf_edit_is_optimistic_and_only_records_changed_fields(tree, root_id, db_path, clock):
+    leaf = tree.leaf_add(root_id, title="Draft", brief="old")
+    clock.advance(minutes=1)
+
+    updated = tree.leaf_edit(
+        leaf["id"],
+        revision=leaf["revision"],
+        title="  Final  ",
+        brief="  new brief  ",
+        done_criteria="  verified on Windows  ",
+    )
+    assert updated["revision"] == leaf["revision"] + 1
+    assert updated["title"] == "Final"
+    assert updated["brief"] == "new brief"
+    assert updated["done_criteria"] == "verified on Windows"
+    assert updated["updated_at"] != leaf["updated_at"]
+
+    err = expect_error(
+        ErrorCode.NODE_REVISION_CONFLICT,
+        tree.leaf_edit,
+        leaf["id"],
+        revision=leaf["revision"],
+        title="Stale",
+    )
+    assert err.details["current_revision"] == 2
+    assert err.details["provided_revision"] == 1
+    expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.leaf_edit,
+        leaf["id"],
+        revision=2,
+        title="Final",
+    )
+    expect_error(ErrorCode.INVALID_ARGUMENT, tree.leaf_edit, leaf["id"], revision=2)
+    expect_error(ErrorCode.INVALID_ARGUMENT, tree.leaf_edit, leaf["id"], revision=0, title="x")
+    expect_error(
+        ErrorCode.NOT_FOUND,
+        tree.leaf_edit,
+        "00000000-0000-0000-0000-000000000000",
+        revision=1,
+        title="x",
+    )
+
+    cleared = tree.leaf_edit(leaf["id"], revision=2, done_criteria=None)
+    assert cleared["revision"] == 3
+    assert cleared["done_criteria"] is None
+    expect_error(ErrorCode.INVALID_NODE_KIND, tree.leaf_edit, root_id, revision=1, title="x")
+
+    with sqlite3.connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT actor FROM events WHERE type='leaf.edited' ORDER BY seq DESC LIMIT 1"
+        ).fetchone()
+        assert row[0] == "owner"
+        payload = conn.execute(
+            "SELECT payload_json FROM events WHERE type='leaf.edited' ORDER BY seq DESC LIMIT 1"
+        ).fetchone()[0]
+        assert '"done_criteria"' in payload and '"title"' not in payload
+
+
+def test_block_reopen_and_fencing(tree, root_id, clock):
+    leaf = tree.leaf_add(root_id, title="Work")
+    blocked = tree.leaf_block(leaf["id"], reason="waiting for credentials")
+    assert blocked["effective_status"] == "blocked"
+    assert blocked["blocked_reason"] == "waiting for credentials"
+    assert blocked["revision"] == leaf["revision"] + 1
+
+    expect_error(ErrorCode.INVALID_STATE, tree.leaf_block, leaf["id"], reason="again")
+    expect_error(ErrorCode.NOT_CLAIMABLE, tree.leaf_claim, leaf["id"])
+    err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.leaf_block, leaf["id"], reason=" ")
+    assert err.details["field"] == "reason"
+
+    reopened = tree.leaf_reopen(leaf["id"])
+    assert reopened["effective_status"] == "open"
+    assert reopened["blocked_reason"] is None
+    assert reopened["revision"] == blocked["revision"] + 1
+    expect_error(ErrorCode.INVALID_STATE, tree.leaf_reopen, leaf["id"])
+
+    tree.leaf_claim(leaf["id"])
+    err = expect_error(
+        ErrorCode.HAS_ACTIVE_CLAIM,
+        tree.leaf_block,
+        leaf["id"],
+        reason="blocked while active",
+    )
+    assert err.details["held_by"] == "owner"
+    expect_error(ErrorCode.INVALID_STATE, tree.leaf_reopen, leaf["id"])
+
+
+def test_promote_leaf_to_branch_preserves_history_after_release_and_allows_children(
+    tree, root_id, db_path, clock
+):
+    leaf = tree.leaf_add(root_id, title="Becomes a branch", brief="scope", done_criteria="legacy")
+    claim = tree.leaf_claim(leaf["id"], lease_seconds=300)
+    output = tree.output_add(
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        kind="report",
+        title="Findings",
+        summary="Saved evidence",
+        ref="docs/report.md",
+    )
+    doc = tree.doc_create(leaf["id"], title="Leaf notes", content="Kept forever")
+    source = tree.sediment_add(
+        root_id,
+        source_node_id=leaf["id"],
+        summary="Useful before promotion",
+        source_output_id=output["id"],
+    )
+    clock.advance(seconds=10)
+    tree.leaf_release(leaf["id"], claim_id=claim["claim_id"], fence=claim["fence"])
+    clock.advance(seconds=10)
+    promoted = tree.leaf_promote(leaf["id"])
+
+    assert promoted["id"] == leaf["id"]
+    assert promoted["kind"] == "branch"
+    assert promoted["parent_id"] == root_id
+    assert promoted["effective_status"] is None
+    assert promoted["promoted_at"] is not None
+    assert promoted["revision"] == leaf["revision"] + 1
+    detail = tree.node_get(leaf["id"])
+    assert detail["node"]["kind"] == "branch"
+    assert detail["node"]["promoted_at"] is not None
+    assert detail["active_claim"] is None
+    assert [d["id"] for d in detail["documents"]["items"]] == [doc["document"]["id"]]
+    assert [o["id"] for o in detail["outputs"]["items"]] == [output["id"]]
+    assert detail["outputs"]["items"][0]["summary"] == "Saved evidence"
+    assert tree.doc_get(doc["document"]["id"])["revision"]["content"] == "Kept forever"
+
+    child = tree.branch_add(leaf["id"], title="New sub-branch")
+    child_leaf = tree.leaf_add(leaf["id"], title="New child leaf")
+    assert child["parent_id"] == leaf["id"]
+    assert child_leaf["parent_id"] == leaf["id"]
+    overview = tree.tree_overview()
+    assert overview["leaf_status_counts"]["open"] == 1
+    by_id = {n["id"]: n for n in overview["nodes"]}
+    assert by_id[leaf["id"]]["child_count"] == 2
+
+    # Finished claim remains auditable but can never write again.
+    expect_error(
+        ErrorCode.FENCE_STALE,
+        tree.output_add,
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        kind="note",
+        title="x",
+    )
+    expect_error(
+        ErrorCode.FENCE_STALE,
+        tree.leaf_finish,
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        outcome="done",
+    )
+    expect_error(ErrorCode.INVALID_NODE_KIND, tree.leaf_promote, leaf["id"])
+    assert tree.tree_overview()["leaf_status_counts"]["done"] == 0
+    with sqlite3.connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT release_reason, released_at FROM claims WHERE id = ?",
+            (claim["claim_id"],),
+        ).fetchone()
+        assert row[0] == "released"
+        assert row[1] is not None
+        assert (
+            conn.execute("SELECT fence_seq FROM nodes WHERE id = ?", (leaf["id"],)).fetchone()[0]
+            == claim["fence"]
+        )
+        assert (
+            conn.execute("SELECT COUNT(*) FROM sediments WHERE id = ?", (source["id"],)).fetchone()[
+                0
+            ]
+            == 1
+        )
+
+
+def test_promote_closes_expired_claim_without_changing_fence_seq(tree, root_id, db_path, clock):
+    leaf = tree.leaf_add(root_id, title="Idle work")
+    claim = tree.leaf_claim(leaf["id"], lease_seconds=60)
+    clock.advance(seconds=60)  # expiry boundary counts as expired
+    assert tree.node_get(leaf["id"])["node"]["effective_status"] == "open"
+    assert tree.node_get(leaf["id"])["active_claim"] is None
+    promoted = tree.leaf_promote(leaf["id"])
+    assert promoted["kind"] == "branch"
+    with sqlite3.connect(db_path) as conn:
+        assert (
+            conn.execute("SELECT fence_seq FROM nodes WHERE id = ?", (leaf["id"],)).fetchone()[0]
+            == claim["fence"]
+        )
+        row = conn.execute(
+            "SELECT released_at, release_reason FROM claims WHERE id = ?",
+            (claim["claim_id"],),
+        ).fetchone()
+        assert row[0] is not None and row[1] == "expired"
+    # Old claim on a now-branch is a stale fence, not an apparently usable credential.
+    expect_error(
+        ErrorCode.FENCE_STALE,
+        tree.leaf_finish,
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        outcome="done",
+    )
+
+
+def test_promote_does_not_allow_archived_nodes(tree, root_id, db_path):
+    branch = tree.branch_add(root_id, title="Archive parent")
+    leaf = tree.leaf_add(branch["id"], title="Will be archived")
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE nodes SET archived_at = ? WHERE id = ?",
+            ("2026-01-01T00:00:00.000Z", branch["id"]),
+        )
+    with pytest.raises(TaskTreeError) as caught:
+        tree.leaf_promote(leaf["id"])
+    assert caught.value.code == ErrorCode.ARCHIVED
+
+
+def test_ids_are_uuid4_and_unknown_leaf_is_not_found(tree, root_id):
+    leaf = tree.leaf_add(root_id, title="x")
+    assert leaf["id"] != root_id
+    assert len(leaf["id"]) == 36
+    assert leaf["id"][14] == "4"
+    expect_error(ErrorCode.NOT_FOUND, tree.node_get, "00000000-0000-0000-0000-000000000000")
+    expect_error(ErrorCode.NOT_FOUND, tree.doc_get, "00000000-0000-0000-0000-000000000000")

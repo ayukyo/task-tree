@@ -2,12 +2,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.1（初始化基线，尚无实现） |
+| 文档状态 | 草案 v0.1（M1 数据模型、事件与错误码已同步实装；M2 接口层仍为草案） |
 | 更新日期 | 2026-12-17 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述**准备如何实现**。其中工具名称、字段名与限额是进入实现前的草案，实现时可在不破坏需求与不变量的前提下调整，并同步更新本文档。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 协议（第 8 节）仍是 M2 草案，实现时可在不破坏需求与不变量的前提下调整，并同步更新本文档。当前可运行的安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
@@ -85,9 +85,9 @@ erDiagram
 
 每个项目恰好有一个主干根节点，由 `projects.root_node_id` 指向；其余节点属于该项目并形成父子树。
 
-id 统一为不透明 UUID 字符串；时间统一为 UTC ISO-8601（毫秒精度，字典序可比较），由注入的 `Clock` 产生（测试用假时钟）。表名与字段为拟用名。
+id 统一为不透明 UUID 字符串；时间统一为 UTC ISO-8601（毫秒精度，字典序可比较），由注入的 `Clock` 产生（测试用假时钟）。M1 已按以下表名与字段实装（`schema_version=2`）；后续字段变更通过新迁移完成，不改写既有迁移。
 
-### 5.2 表设计草案
+### 5.2 表设计与完整性约束（schema v2）
 
 **`schema_migrations`**：已有迁移版本；数据库结构版本高于服务端支持版本时拒绝打开。
 
@@ -173,7 +173,9 @@ v0.1 一个数据库只放一个项目；保留项目表便于未来扩展多项
 
 **`events`**
 
-`seq`（自增主键）、`project_id`、`type`（如 `leaf.claimed`、`doc.revised`、`sediment.added`）、`actor`、`entity_type`、`entity_id`、`payload_json`、`created_at`。只追加；`payload_json` 保存变更要点与前后状态，不重复保存整篇文档正文。用于审计、历史展示与后续排障，不要求仅靠事件重建整个数据库（修订表本身已保存全部历史正文）。
+`seq`（自增主键）、`project_id`、`type`、`actor`、`entity_type`、`entity_id`、`payload_json`、`created_at`。M1 事件类型为：`project.initialized`、`branch.created`、`leaf.created`、`leaf.edited`、`leaf.blocked`、`leaf.reopened`、`leaf.promoted`、`document.created`、`document.revised`、`leaf.claimed`、`leaf.renewed`、`leaf.released`、`leaf.finished`、`output.created`、`sediment.created`。只追加；`payload_json` 保存变更要点与前后状态，不重复保存整篇文档正文。用于审计、历史展示与后续排障，不要求仅靠事件重建整个数据库（修订表本身已保存全部历史正文）。
+
+**完整性守卫**：迁移 1 建立基表、外键、部分唯一索引与 CHECK；迁移 2 增加 SQLite 触发器作为内核校验之外的第二道防线。项目不可改删、节点不可物理删除且身份列（`id`/`project_id`/`parent_id`/创建信息）不可变、分支不可降级为叶子、`documents`/`document_revisions`/`outputs`/`sediments`/`events` 不可更新或删除、认领历史不可删除且关闭后不可重开。触发器还校验新建子节点的父级必须是同项目未归档分支、`summary` 文档只能挂在分支、修订号连续递增、新叶子从 `fence_seq=0` 开始、认领的叶子与 fence 匹配、升格时叶子专用字段已清空，以及产出/沉淀的来源确实属于声明节点。内核同时执行面向调用方的业务校验并返回稳定错误码；触发器错误只作为存储层兜底。
 
 ### 5.3 有效状态推导
 
@@ -192,7 +194,7 @@ else:
 
 ### 6.1 SQLite 配置
 
-- 打开时设置 `journal_mode=WAL`、`foreign_keys=ON`、`busy_timeout`（初始 5,000 ms，可配置）；持久性优先，初始采用 `synchronous=FULL`，M1 用基准测试决定是否放宽并在文档中记录。
+- 打开时设置 `journal_mode=WAL`、`foreign_keys=ON`、`busy_timeout`（默认 5,000 ms，可配置）；持久性优先，M1 保持 `synchronous=FULL`；尚未做放宽持久性的基准，后续调整必须记录测量依据。
 - 只支持本地磁盘工作区；WAL 不保证在多数网络共享文件系统上可靠，v0 不对此作承诺。
 - 每个写操作是一个独立事务，统一使用 `BEGIN IMMEDIATE` 预先获得写锁后再读取判断，避免“先读后写”的竞态；读操作使用只读事务/普通 SELECT。
 - 锁等待超时返回稳定错误 `STORE_BUSY`，提示客户端稍后重试；不静默丢失写入。
@@ -221,7 +223,7 @@ COMMIT
 返回 claim_id、fence、expires_at、lease_seconds
 ```
 
-`lease_seconds` 初始默认 1,800 秒（30 分钟），有合理上下限（如 60 秒至 24 小时，最终值在 M1 工具 schema 定稿）；所有校验与写入在同一 `BEGIN IMMEDIATE` 事务内。并发调用被 SQLite 写锁串行化，后到者看到前者的有效认领并得到 `CLAIM_HELD`。
+`lease_seconds` 默认 1,800 秒（30 分钟），范围为 60 秒至 24 小时（86,400 秒）；所有校验与写入在同一 `BEGIN IMMEDIATE` 事务内。并发调用被 SQLite 写锁串行化，后到者看到前者的有效认领并得到 `CLAIM_HELD`。
 
 ### 6.3 续租、释放、完成与交付写入
 
@@ -258,11 +260,13 @@ COMMIT
 - **升格**：`BEGIN IMMEDIATE`；确认是叶子、清理过期未关闭 claim、确认无未过期认领，否则 `HAS_ACTIVE_CLAIM`；把 `kind` 置为 `branch` 并清空叶子专用字段，写事件。不触碰文档、产出、沉淀来源与 claim 历史。
 - **归档**（P1）：仅分支且非主干；查询该分支子树内是否存在未过期的有效认领，有则 `HAS_ACTIVE_CLAIM`；否则写入 `archived_at` 并写事件。默认读取隐藏已归档子树；恢复只清除该分支自身 `archived_at`，后代的归档状态各自保留。
 
-### 6.6 稳定错误码（草案）
+### 6.6 稳定错误码（M1 已实装）
 
 | 错误码 | 触发场景 | 客户端应做什么 |
 | --- | --- | --- |
 | `INVALID_ARGUMENT` | 参数缺失/格式非法、标题为空等。 | 修正参数后重试。 |
+| `INVALID_NODE_KIND` | 操作要求的节点类型不符，例如对分支执行仅限叶子的认领/编辑。 | 重新读取节点类型并选择正确工具。 |
+| `INVALID_STATE` | 当前状态不允许该转换，例如对非阻塞叶子解除阻塞、对已认领叶子修改元数据等。 | 重新读取有效状态，按允许的转换操作。 |
 | `NOT_FOUND` | 节点、文档、修订、产出等不存在。 | 重新读取，不要重复盲写。 |
 | `CLAIM_HELD` | 叶子已有未过期有效认领。 | 停止重试；查看持有者与到期时间，改做其他叶子或等待。 |
 | `NOT_CLAIMABLE` | 叶子被阻塞、已完成/放弃、已归档，或节点不是叶子。 | 重新读取状态；需要时先解除阻塞/重新打开。 |
@@ -273,8 +277,10 @@ COMMIT
 | `NODE_REVISION_CONFLICT` | 叶子元数据编辑基准号过期。 | 读取最新元数据后重试。 |
 | `HAS_ACTIVE_CLAIM` | 升格或归档时仍有有效认领。 | 先完成或释放相关认领。 |
 | `ARCHIVED` | 目标节点或祖先已归档。 | 恢复分支后再操作。 |
-| `CYCLE_DETECTED` | 依赖关系成环（P1）。 | 调整依赖。 |
+| `CYCLE_DETECTED` | 依赖关系成环（P1 预留，M1 尚未提供依赖功能）。 | 调整依赖。 |
+| `SCHEMA_TOO_NEW` | 数据库结构版本高于当前服务端支持版本。 | 升级 task-tree；不要用旧版本写入或尝试降级数据库。 |
 | `STORE_BUSY` | 数据库写锁等待超时。 | 短暂退避后重试同一操作；交付写入仍需重新校验凭证。 |
+| `STORAGE_ERROR` | 未预期的本地存储/SQLite 故障。 | 保留现场并查看服务端日志；不要假定操作成功，先重新读取再决定。 |
 
 MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isError: true` 的 JSON 内容），不通过解析人类可读文案判断错误类型；未知内部错误返回通用错误并记录日志，不泄露文件路径或堆栈给模型。
 
@@ -331,7 +337,7 @@ SKILL 的规则与内核强制点要区分：例如“先读树干”是行为�
 
 ## 9. 计划仓库结构与模块边界
 
-以下为 M1/M2 的目标结构（当前仅有文档与基线文件）：
+M1 已实装 `src/task_tree/`（`__init__.py`、`cli.py`、`errors.py`、`limits.py`、`store.py`、`core/`）与 `tests/`；`skills/task-tree/` 与 `mcp_server.py` 是 M2 规划，`examples/` 在后续里程碑加入：
 
 ```text
 task-tree/

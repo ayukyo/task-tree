@@ -44,16 +44,29 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**初始化基线阶段（M0）**：已完成产品定位、需求、架构与开发计划文档，以及仓库治理文件。**目前还没有可运行代码、安装包或可执行命令；下文规划中的命令与目录在对应里程碑才落地。**
+**M1 领域内核已落地（`0.1.0.dev0`）**：Python 包与最小 CLI 已可安装运行，提供本地 SQLite 任务树、文档修订 CAS、叶子认领/租约/fencing、产出、沉淀与升格。MCP Server、独立 SKILL 与多宿主接入属于 M2，尚未提供 `task-tree mcp` 命令。
 
 - [x] 需求文档、架构设计草案、开发计划
 - [x] 仓库基线：README、许可证、贡献指南、Agent 说明、忽略规则
-- [ ] M1：领域内核与持久化闭环（并发认领、租约/fencing、文档修订）
+- [x] M1：领域内核与持久化闭环（多进程并发认领、租约/fencing、文档修订 CAS、产出/沉淀/升格）
+- [ ] 推送后由 GitHub Actions 验证 Windows/Linux × Python 3.10/3.14 的 CI 矩阵
 - [ ] M2：MCP Server、SKILL、多宿主接入与 v0.1.0
 - [ ] M3：搜索、归档、导出与自举使用（v0.2）
 - [ ] M4：分发与按需增强
 
 部分决策仍为暂定（Apache-2.0、Python ≥ 3.10 等），见需求文档的“开放问题与暂定决议”；首次公开发布前可调整。
+
+### 快速体验（当前已可用）
+
+```powershell
+uv venv --python 3.12
+uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+.\.venv\Scripts\task-tree.exe --version
+.\.venv\Scripts\task-tree.exe init D:\work\my-project --actor alice --json
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+完整的环境要求、测试矩阵、Python 门面示例与构建冒烟见 [开发与测试说明](docs/development.md)。当前仅提供 `task-tree init`、`task-tree version` 与 Python 门面 `TaskTree`；其余命令为后续里程碑规划。
 
 ## 文档导航
 
@@ -62,11 +75,12 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 | [需求文档](docs/requirements.md) | 定位、目标与非目标、核心概念与不变量、分级功能需求、非功能需求、MVP 验收口径。 |
 | [架构设计草案](docs/architecture.md) | 组件分层、数据模型、认领/租约/fencing 并发协议、修订 CAS、MCP 工具面与 SKILL 协议草案、安全与分发。 |
 | [开发计划](docs/development-plan.md) | M0–M4 里程碑、退出标准、测试策略、风险、需求追踪与完成定义。 |
+| [开发与测试说明](docs/development.md) | 已实装 M1 的安装、测试、CLI/Python 用法、构建冒烟与 CI 说明。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |
 
 ## 参与贡献
 
-现在最需要的是对需求边界、概念模型与架构草案的反馈，尤其是真实使用场景和反例。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)；在本仓库中工作的 AI Agent 请先阅读 [AGENTS.md](AGENTS.md)。
+现在最需要的是对需求边界、概念模型与 M1 实现的反馈，以及真实使用场景和反例。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)；在本仓库中工作的 AI Agent 请先阅读 [AGENTS.md](AGENTS.md)。
 
 ## 许可证
 

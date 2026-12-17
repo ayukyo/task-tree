@@ -1,0 +1,465 @@
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+
+import pytest
+
+from task_tree import ErrorCode, TaskTreeError
+
+
+def expect_error(code, fn, *args, **kwargs):
+    with pytest.raises(TaskTreeError) as caught:
+        fn(*args, **kwargs)
+    assert caught.value.code == code
+    return caught.value
+
+
+def test_create_and_read_document_revision_one(tree, root_id, clock):
+    content = "  heading\n\nline with trailing spaces   \n"
+    result = tree.doc_create(
+        root_id, title="  Shared context  ", content=content, note="  initial  "
+    )
+
+    doc = result["document"]
+    rev = result["revision"]
+    assert doc["node_id"] == root_id
+    assert doc["role"] == "material"
+    assert doc["created_by"] == "owner"
+    assert rev["revision_no"] == 1
+    assert rev["title"] == "Shared context"
+    assert rev["note"] == "initial"
+    assert rev["content_sha256"] == hashlib.sha256(content.encode("utf-8")).hexdigest()
+    assert rev["created_by"] == "owner"
+    assert "content" not in rev  # writes return metadata; bodies are fetched explicitly
+
+    fetched = tree.doc_get(doc["id"])
+    assert fetched["document"] == doc
+    assert fetched["revision"]["id"] == rev["id"]
+    assert fetched["revision"]["content"] == content
+    assert fetched["revision"]["title"] == "Shared context"
+    assert fetched["latest_revision"] == 1
+    assert fetched["is_latest"] is True
+
+    detail = tree.node_get(root_id)
+    listed = detail["documents"]["items"]
+    assert len(listed) == 1
+    assert listed[0]["id"] == doc["id"]
+    assert listed[0]["role"] == "material"
+    assert listed[0]["title"] == "Shared context"
+    assert listed[0]["current_revision"] == 1
+    assert listed[0]["content_sha256"] == rev["content_sha256"]
+    assert "content" not in listed[0]
+    assert detail["documents"]["truncated"] is False
+    assert detail["documents"]["next_cursor"] is None
+    expect_error(ErrorCode.NOT_FOUND, tree.doc_get, doc["id"], revision_no=2)
+    expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_get, doc["id"], revision_no=0)
+
+
+def test_empty_document_body_and_validation(tree, root_id, db_path):
+    empty = tree.doc_create(root_id, title="Empty", content="")
+    assert tree.doc_get(empty["document"]["id"])["revision"]["content"] == ""
+    assert empty["revision"]["content_sha256"] == hashlib.sha256(b"").hexdigest()
+    assert empty["revision"]["note"] is None
+
+    err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_create, root_id, title=" ", content="x")
+    assert err.details["field"] == "title"
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT, tree.doc_create, root_id, title="x", content=None
+    )
+    assert err.details["field"] == "content"
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_create,
+        root_id,
+        title="x",
+        content="x",
+        note="n" * 2001,
+    )
+    assert err.details["field"] == "note"
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_create,
+        root_id,
+        role="other",
+        title="x",
+        content="x",
+    )
+    assert err.details["field"] == "role"
+    expect_error(
+        ErrorCode.NOT_FOUND,
+        tree.doc_create,
+        "00000000-0000-0000-0000-000000000000",
+        title="x",
+        content="x",
+    )
+    expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_create,
+        root_id,
+        title="x",
+        content="x" * 1_000_001,
+    )
+
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM document_revisions").fetchone()[0] == 1
+
+
+def test_revise_is_append_only_and_optimistic(tree, root_id, db_path, clock):
+    created = tree.doc_create(root_id, title="Guide", content="v1 body", note="first")
+    doc_id = created["document"]["id"]
+    clock.advance(seconds=30)
+
+    revised = tree.doc_revise(
+        doc_id,
+        base_revision=1,
+        title="Guide v2",
+        content="v2 body",
+        note="add examples",
+    )
+    assert revised["document"] == created["document"]
+    assert revised["revision"]["revision_no"] == 2
+    assert revised["revision"]["title"] == "Guide v2"
+    assert revised["revision"]["note"] == "add examples"
+    assert revised["revision"]["id"] != created["revision"]["id"]
+    assert revised["revision"]["content_sha256"] == hashlib.sha256(b"v2 body").hexdigest()
+    assert revised["revision"]["created_at"] > created["revision"]["created_at"]
+
+    latest = tree.doc_get(doc_id)
+    assert latest["revision"]["content"] == "v2 body"
+    assert latest["latest_revision"] == 2
+    assert latest["is_latest"] is True
+    old = tree.doc_get(doc_id, revision_no=1)
+    assert old["revision"]["id"] == created["revision"]["id"]
+    assert old["revision"]["title"] == "Guide"
+    assert old["revision"]["content"] == "v1 body"
+    assert old["latest_revision"] == 2
+    assert old["is_latest"] is False
+
+    err = expect_error(
+        ErrorCode.REVISION_CONFLICT,
+        tree.doc_revise,
+        doc_id,
+        base_revision=1,
+        title="Stale",
+        content="bad",
+    )
+    assert err.details == {
+        "document_id": doc_id,
+        "base_revision": 1,
+        "latest_revision": 2,
+    }
+    expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_revise,
+        doc_id,
+        base_revision=0,
+        title="x",
+        content="x",
+    )
+    expect_error(
+        ErrorCode.NOT_FOUND,
+        tree.doc_revise,
+        "00000000-0000-0000-0000-000000000000",
+        base_revision=1,
+        title="x",
+        content="x",
+    )
+
+    # A revision with the same body is still a distinct immutable record.
+    third = tree.doc_revise(doc_id, base_revision=2, title="Guide v2", content="v2 body")
+    assert third["revision"]["revision_no"] == 3
+    assert third["revision"]["id"] not in {
+        created["revision"]["id"],
+        revised["revision"]["id"],
+    }
+
+    detail = tree.node_get(root_id)
+    assert detail["documents"]["items"][0]["current_revision"] == 3
+    assert detail["documents"]["items"][0]["title"] == "Guide v2"
+    with sqlite3.connect(db_path) as conn:
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM document_revisions WHERE document_id = ?",
+                (doc_id,),
+            ).fetchone()[0]
+            == 3
+        )
+        events = [
+            row[0]
+            for row in conn.execute(
+                "SELECT type FROM events WHERE entity_id = ? ORDER BY seq", (doc_id,)
+            )
+        ]
+        assert events == ["document.created", "document.revised", "document.revised"]
+
+
+def test_summary_document_is_unique_per_branch_and_not_allowed_on_leaves(tree, root_id, db_path):
+    leaf = tree.leaf_add(root_id, title="Task")
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_create,
+        leaf["id"],
+        role="summary",
+        title="Summary",
+        content="x",
+    )
+    assert err.details["field"] == "role"
+    assert err.details["role"] == "summary"
+    assert err.details["node_kind"] == "leaf"
+
+    # Multiple material documents are allowed on a leaf and on a branch.
+    tree.doc_create(leaf["id"], title="Material A", content="a")
+    tree.doc_create(leaf["id"], title="Material B", content="b")
+    tree.doc_create(root_id, title="Branch context", content="ctx")
+    summary = tree.doc_create(
+        root_id, role="summary", title="Trunk summary", content="first summary"
+    )
+    summary_id = summary["document"]["id"]
+    assert summary["document"]["role"] == "summary"
+    summary["revision"]["content_sha256"]
+
+    err = expect_error(
+        ErrorCode.REVISION_CONFLICT,
+        tree.doc_create,
+        root_id,
+        role="summary",
+        title="Another",
+        content="x",
+    )
+    assert err.details == {
+        "node_id": root_id,
+        "existing_document_id": summary_id,
+        "latest_revision": 1,
+        "role": "summary",
+    }
+    revised = tree.doc_revise(
+        summary_id, base_revision=1, title="Trunk summary", content="second summary"
+    )
+    assert revised["revision"]["revision_no"] == 2
+    err = expect_error(
+        ErrorCode.REVISION_CONFLICT,
+        tree.doc_create,
+        root_id,
+        role="summary",
+        title="Again",
+        content="x",
+    )
+    assert err.details["existing_document_id"] == summary_id
+    assert err.details["latest_revision"] == 2
+
+    # A summary on a non-root branch is independent from the trunk summary.
+    branch = tree.branch_add(root_id, title="Branch")
+    other = tree.doc_create(branch["id"], role="summary", title="Branch summary", content="own")
+    assert other["document"]["id"] != summary_id
+    expect_error(
+        ErrorCode.REVISION_CONFLICT,
+        tree.doc_create,
+        branch["id"],
+        role="summary",
+        title="Second",
+        content="bad",
+    )
+    # A duplicate summary attempt must not leak a document shell or revision.
+    with sqlite3.connect(db_path) as conn:
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM documents WHERE node_id = ? AND role='summary'",
+                (branch["id"],),
+            ).fetchone()[0]
+            == 1
+        )
+
+
+def test_promoted_branch_can_gain_summary_beside_historical_leaf_material(tree, root_id):
+    leaf = tree.leaf_add(root_id, title="Growing task")
+    material = tree.doc_create(leaf["id"], title="Investigation", content="facts")
+    promoted = tree.leaf_promote(leaf["id"])
+    summary = tree.doc_create(
+        promoted["id"], role="summary", title="Synthesis", content="conclusions"
+    )
+    detail = tree.node_get(promoted["id"])
+    roles = {item["id"]: item["role"] for item in detail["documents"]["items"]}
+    assert roles == {
+        material["document"]["id"]: "material",
+        summary["document"]["id"]: "summary",
+    }
+    assert tree.doc_get(material["document"]["id"])["revision"]["content"] == "facts"
+
+
+def test_leaf_source_snapshot_and_origin_validation(tree, root_id, clock):
+    plan = tree.branch_add(root_id, title="Plan")
+    other = tree.branch_add(root_id, title="Other")
+    doc = tree.doc_create(plan["id"], title="Requirements", content="R1")
+    doc_id = doc["document"]["id"]
+    first = tree.leaf_add(
+        plan["id"],
+        title="Implement R1",
+        origin="document",
+        document_id=doc_id,
+        anchor="  R1  ",
+    )
+    assert first["origin"] == "document"
+    assert first["source"] == {
+        "origin": "document",
+        "document_id": doc_id,
+        "revision_no": 1,
+        "anchor": "R1",
+    }
+
+    clock.advance(seconds=1)
+    tree.doc_revise(doc_id, base_revision=1, title="Requirements", content="R1 and R2")
+    by_latest = tree.leaf_add(
+        plan["id"], title="Implement latest", origin="document", document_id=doc_id
+    )
+    assert by_latest["source"]["revision_no"] == 2
+    by_revision = tree.leaf_add(
+        plan["id"],
+        title="Pinned",
+        origin="document",
+        doc_revision_id=doc["revision"]["id"],
+    )
+    assert by_revision["source"]["document_id"] == doc_id
+    assert by_revision["source"]["revision_no"] == 1
+    assert by_revision["source"]["anchor"] is None
+
+    # Reading old leaves does not follow later revisions.
+    assert tree.node_get(first["id"])["node"]["source"]["revision_no"] == 1
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.leaf_add,
+        other["id"],
+        title="Wrong parent",
+        origin="document",
+        document_id=doc_id,
+    )
+    assert err.details["field"] == "document_id"
+    assert err.details["document_node_id"] == plan["id"]
+    assert err.details["parent_node_id"] == other["id"]
+    expect_error(
+        ErrorCode.NOT_FOUND,
+        tree.leaf_add,
+        plan["id"],
+        title="Missing",
+        origin="document",
+        document_id="00000000-0000-0000-0000-000000000000",
+    )
+    expect_error(
+        ErrorCode.NOT_FOUND,
+        tree.leaf_add,
+        plan["id"],
+        title="Missing",
+        origin="document",
+        doc_revision_id="00000000-0000-0000-0000-000000000000",
+    )
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.leaf_add,
+        plan["id"],
+        title="Mismatch",
+        origin="document",
+        document_id=doc_id,
+        doc_revision_id=doc["revision"]["id"],
+        anchor="x" * 501,
+    )
+    assert err.details["field"] == "anchor"
+
+    other_doc = tree.doc_create(other["id"], title="Other", content="O")
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.leaf_add,
+        plan["id"],
+        title="Conflicting identity",
+        origin="document",
+        document_id=doc_id,
+        doc_revision_id=tree.doc_get(other_doc["document"]["id"])["revision"]["id"],
+    )
+    assert err.details["field"] == "document_id"
+    assert err.details["document_id"] == doc_id
+    assert err.details["revision_document_id"] == other_doc["document"]["id"]
+
+
+def test_documents_and_children_paginate_independently(tree, root_id, clock):
+    children = []
+    docs = []
+    for index in range(3):
+        clock.advance(seconds=1)
+        children.append(tree.leaf_add(root_id, title=f"Child {index}"))
+        docs.append(
+            tree.doc_create(root_id, title=f"Doc {index}", content=f"body {index}")["document"][
+                "id"
+            ]
+        )
+    clock.advance(seconds=1)
+    summary = tree.doc_create(root_id, role="summary", title="Summary", content="sum")["document"][
+        "id"
+    ]
+    docs.append(summary)
+
+    page1 = tree.node_get(root_id, children_limit=2, docs_limit=2)
+    assert [c["id"] for c in page1["children"]["items"]] == [
+        children[0]["id"],
+        children[1]["id"],
+    ]
+    assert page1["children"]["truncated"] is True
+    assert page1["children"]["next_cursor"] is not None
+    assert [d["id"] for d in page1["documents"]["items"]] == [docs[0], docs[1]]
+    assert page1["documents"]["truncated"] is True
+    assert page1["documents"]["next_cursor"] is not None
+
+    page2 = tree.node_get(
+        root_id,
+        children_limit=2,
+        children_cursor=page1["children"]["next_cursor"],
+        docs_limit=3,
+        docs_cursor=page1["documents"]["next_cursor"],
+    )
+    assert [c["id"] for c in page2["children"]["items"]] == [children[2]["id"]]
+    assert page2["children"]["truncated"] is False
+    assert page2["children"]["next_cursor"] is None
+    assert [d["id"] for d in page2["documents"]["items"]] == [docs[2], docs[3]]
+    assert page2["documents"]["truncated"] is False
+    assert page2["documents"]["next_cursor"] is None
+    assert page2["documents"]["items"][1]["role"] == "summary"
+
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT, tree.node_get, root_id, children_cursor="bad-cursor"
+    )
+    assert err.details["field"] == "children_cursor"
+    err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.node_get, root_id, docs_limit=0)
+    assert err.details["field"] == "docs_limit"
+    expect_error(ErrorCode.INVALID_ARGUMENT, tree.node_get, root_id, include_archived=1)
+
+
+def test_archived_nodes_hide_documents_unless_explicitly_requested(tree, root_id, db_path):
+    branch = tree.branch_add(root_id, title="Old work")
+    doc = tree.doc_create(branch["id"], title="Archive me", content="old")
+    doc_id = doc["document"]["id"]
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE nodes SET archived_at = ? WHERE id = ?",
+            ("2026-01-01T00:00:00.000Z", branch["id"]),
+        )
+
+    expect_error(ErrorCode.ARCHIVED, tree.node_get, branch["id"])
+    hidden = tree.node_get(root_id)
+    assert [c["id"] for c in hidden["children"]["items"]] == []
+    expect_error(ErrorCode.ARCHIVED, tree.doc_get, doc_id)
+    visible = tree.doc_get(doc_id, include_archived=True)
+    assert visible["revision"]["content"] == "old"
+    included = tree.node_get(branch["id"], include_archived=True)
+    assert included["node"]["archived_at"] is not None
+    assert [d["id"] for d in included["documents"]["items"]] == [doc_id]
+    expect_error(
+        ErrorCode.ARCHIVED,
+        tree.doc_revise,
+        doc_id,
+        base_revision=1,
+        title="x",
+        content="new",
+    )
+    expect_error(ErrorCode.ARCHIVED, tree.doc_create, branch["id"], title="new", content="new")
+    err = expect_error(ErrorCode.ARCHIVED, tree.branch_add, branch["id"], title="child")
+    assert err.details["node_id"] == branch["id"]
+    expect_error(ErrorCode.ARCHIVED, tree.leaf_add, branch["id"], title="child")

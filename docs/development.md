@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：M1 领域内核与 M2 的 MCP stdio 适配、17 个 P0 工具、独立 SKILL 均已交付，包版本为 `0.1.0`。真实宿主验收结果与未验证边界见[兼容性记录](compat.md)，原始记录摘要见[验收证据](evidence/v0.1.0-host-acceptance.md)。
+> 当前实现进度：`v0.1.0` 已交付 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL。当前主分支为 M3 第一切片开发版 **`0.2.0.dev0`**（未发布、未打 `v0.2.0` 标签）：新增搜索、分支归档/恢复、休眠/来源提示与追加写入幂等，MCP 共 20 个工具、schema v3。`v0.1.0` 的真实宿主验收历史见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)；新工具尚未在真实宿主重测。
 
 ## 1. 环境要求
 
@@ -12,7 +12,7 @@
 - 开发/测试依赖：`pytest`、`ruff`
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-截至本版本，本地直接验证过的组合包括：Windows + CPython 3.15.0 的内核、CLI 与并发测试；WSL Linux + CPython 3.10.12 的完整测试套件（含 MCP stdio 协议测试）。跨平台 CI 矩阵配置为 Windows/Linux × Python 3.10/3.14，远端结果以 GitHub Actions 与 [兼容性记录](compat.md) 为准。真实 Cursor CLI / Codex CLI 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
+本地直接验证过的组合包括：Windows + CPython 3.15.0 的 106 个非 MCP 用例（内核、CLI、并发、SKILL 契约与 M3 内核测试）；WSL2 Linux + CPython 3.10.12 的完整 115 个用例（含 MCP stdio 协议测试）。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。跨平台 CI 矩阵配置为 Windows/Linux × Python 3.10/3.14，当前提交的远端结果以 GitHub Actions 与 [兼容性记录](compat.md) 为准。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
 
 ## 2. 获取代码与安装开发环境
 
@@ -78,11 +78,11 @@ uv tool run ruff format --check .
 
 某些受限 Windows 沙箱禁止 loopback 连接。此时 CPython 的 `asyncio.run(asyncio.sleep(0))` 会卡在 Windows `_fallback_socketpair`，与 task-tree 代码无关；受影响的是 `tests/test_mcp.py` 中的异步/stdio 用例。遇到这种情况请在 WSL/Linux 或正常 Windows 环境运行完整测试，不要将环境卡死误判为内核失败。普通内核/CLI 测试不依赖 asyncio，可直接在 Windows 运行。
 
-`v0.1.0` 发布前，完整套件在同一 WSL2 环境重跑为 **87 passed**；远端四组 CI 结果见[兼容性记录](compat.md#3-自动化协议客户端与平台记录)。
+`0.2.0.dev0` 当前开发切片的完整套件在同一 WSL2 环境运行，结果为 **115 passed**（CPython 3.10.12，包含真实 stdio MCP 协议与 M3 新工具）；同一工作区在 Windows CPython 3.15.0 上排除 `tests/test_mcp.py` 后为 **106 passed**。`v0.1.0` 发布前的 87 项历史结果与 CI 运行见[兼容性记录](compat.md#3-自动化协议客户端与平台记录)。
 
 ### 测试覆盖概览
 
-当前测试共 87 个用例（`pytest` 收集口径）：
+当前测试共 115 个用例（`pytest` 收集口径）：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -94,7 +94,8 @@ uv tool run ruff format --check .
 | `tests/test_invariants.py` | 追加写事件、不可变表触发器、失败 CAS 不破坏状态 |
 | `tests/test_concurrency.py` | 真实多进程抢同一叶子恰好一个成功、不同叶子并行、持锁进程被杀后的接手与 WAL 单写入者 |
 | `tests/test_cli.py` | `task-tree init/version` 人类与 JSON 输出、退出码、actor 注入 |
-| `tests/test_mcp.py` | 17 个工具的注册与 schema、只读/写工具注解、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环 |
+| `tests/test_mcp.py` | 20 个工具的注册与 schema（含搜索、归档/恢复）、只读/写工具注解、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
+| `tests/test_m3_features.py` | 搜索的中文/Unicode 命中、类型、有界片段、归档过滤与分页；归档隐藏/恢复边界、有效认领拒绝与事务回滚；休眠阈值与全子树活动汇总；来源更新提示；幂等重放/冲突/并发重试/失败不占键/凭据失效后的重放/记录不可改删；v2→v3 向前迁移与 v3 新高版本拒绝 |
 | `tests/test_skill.py` | `SKILL.md` frontmatter、体量预算、相对参考链接、工具参考覆盖全部暴露工具、恢复参考覆盖关键错误码与凭证保密提示 |
 
 ## 4. CLI 用法
@@ -171,7 +172,7 @@ with TaskTree.open(workspace / ".task-tree" / "tree.db", actor="alice") as tree:
 
 - 入口位于 [`src/task_tree/core/service.py`](../src/task_tree/core/service.py) 的 `TaskTree`；导出错误码与异常见 [`src/task_tree/errors.py`](../src/task_tree/errors.py)；MCP 薄适配位于 [`src/task_tree/mcp_server.py`](../src/task_tree/mcp_server.py)。
 - 所有修改类调用记录事件与 actor；时间由可注入 `Clock` 产生。失败抛出 `TaskTreeError`，`code` 为稳定字符串，`details` 含字段/实体信息。
-- 文档修订、产出、沉淀与事件不可改删。搜索、归档/恢复、导出/导入、幂等键与宿主插件属于后续里程碑。
+- 文档修订、产出、沉淀、事件与幂等记录不可改删。当前 `0.2.0.dev0` 可通过 `search`、`branch_archive`、`branch_restore` 与 `tree_overview(include_archived=..., dormant_after_days=...)` 使用搜索/归档/休眠能力；`output_add`/`sediment_add` 可传 `idempotency_key`。导出/导入与宿主插件仍未实装，属于后续范围。
 
 ## 7. 构建与安装冒烟
 
@@ -204,7 +205,9 @@ uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 
 本地未运行过的平台/版本不要宣称已通过；以 GitHub Actions 结果与 [兼容性记录](compat.md) 为准。
 
+`0.1.0` 的候选提交曾在四组远端 CI 上通过；`0.2.0.dev0` 开发切片的远端 CI 结果在提交后记录到[兼容性记录](compat.md)，不要将前一版本的运行结果当作当前提交的证明。
+
 ## 9. 文档与实现状态
 
-- 需求与架构文档保留“草案”措辞的是产品/协议层面的设计；M1 字段、错误码与 M2 的 17 工具、信封格式、SKILL 文件均已同步到架构文档第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与 [工具参考](../skills/task-tree/references/tools.md) 为准。
-- 当前包版本 `0.1.0`：M2 已交付；Cursor CLI 与 Codex CLI 的真实多会话验收记录见[兼容性记录](compat.md)，Claude Code 与 DSH 未验证。下一阶段 M3 的范围以[开发计划](development-plan.md)为准，不把规划中的搜索、归档、导出或幂等键当作已可用功能。
+- 需求与架构文档保留“草案”措辞的是产品/协议层面的设计；当前开发版已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、20 个 MCP 工具与信封格式同步到架构文档第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与 [工具参考](../skills/task-tree/references/tools.md) 为准。
+- 当前包版本 `0.2.0.dev0`（未发布）：M3 第一切片已实装并通过 WSL 完整自动化，但导出/导入、真实自举与真实宿主新工具重测尚未完成。Cursor CLI 与 Codex CLI 的双会话验收属于 `v0.1.0`，见[兼容性记录](compat.md)；Claude Code 与 DSH 未验证。后续范围以[开发计划](development-plan.md)为准，不把规划中的导出/导入等能力当作已可用功能。

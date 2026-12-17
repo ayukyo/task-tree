@@ -2,6 +2,25 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [未发布] - 2026-12-17
+
+### 新增
+
+- **搜索与发现**：新增只读 MCP 工具 `search`，不区分大小写地检索节点标题/说明、当前文档修订、产出与沉淀摘要；返回有界片段、命中类型、所在节点与不透明分页游标，默认隐藏已归档子树。
+- **长期使用与归档**：`tree_overview` 新增 `include_archived` 与 `dormant_after_days`；节点条目带 `archived`、`dormant` 与 `last_activity_at`。新增 `branch_archive` / `branch_restore`，归档前检查子树内是否有未过期认领；恢复只清除分支自身的归档标记。`node_get` 对固定文档来源的叶子返回 `source_update` 提示来源是否已更新，但不改写叶子。
+- **幂等重试**：`output_add` 与 `sediment_add` 支持可选 `idempotency_key`；同 actor、同操作、同键且请求相同则重放首次结果，请求不同返回 `IDEMPOTENCY_CONFLICT`。幂等记录在数据库 schema v3 中只追加、不可修改或删除，随事务提交。
+- **测试与文档**：新增 `tests/test_m3_features.py`，并扩展 MCP、CLI、SKILL 契约测试；MCP 工具面为 20 个。架构、需求追踪、开发说明与 SKILL 参考同步更新。
+
+### 变更
+
+- 数据库 schema 由 2 升为 3（自动向前迁移，新增 `idempotency_keys` 表与守卫）；开发版本号 `0.2.0.dev0`。
+- `tree_overview` 默认仍返回有界骨架；归档只改变可见性，不改变叶子状态，休眠是由子树最近活动派生的展示提示。
+
+### 已知限制
+
+- 本版本仍在 M3 开发中：Markdown/JSON 导出与受控导入、真实自举试运行尚未交付；叶子依赖、写范围提示与宿主分发封装仍属后续里程碑。
+- 自动化验证覆盖内核与 MCP 协议层；v0.2 新工具尚未在 Cursor/Codex 等真实宿主中重新执行多会话验收，不把 v0.1.0 的宿主记录外推到新工具。
+
 ## [0.1.0] - 2026-12-17
 
 ### 新增

@@ -2,17 +2,17 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.1；M1 数据模型、事件与错误码、M2 的 17 个 MCP 工具与 SKILL 文件已同步实装并随 `0.1.0` 发布 |
+| 文档状态 | 草案 v0.2（开发中）；`0.1.0` 已交付 17 个工具；当前主分支 `0.2.0.dev0` 已实装搜索、归档/恢复、休眠/来源提示与幂等键，共 20 个 MCP 工具、schema v3 |
 | 更新日期 | 2026-12-17 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按当前版本落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.1.0` 的真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)。当前可运行的安装、测试与 Python 用法见[开发与测试说明](development.md)。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 开发版新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按当前开发版本落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。导出/导入与真实自举尚未交付，仍是 M3 剩余范围。`v0.1.0` 的真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)；当前开发版只在 WSL 的内核与 MCP SDK 协议自动化层验证，尚未在真实宿主重测新工具。安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
 1. **一个内核，两种接口，多家宿主。** 领域规则只实现一次；MCP 暴露可执行能力，SKILL 教 Agent 何时以及按什么顺序使用这些能力。
-2. **内核强制，SKILL 引导。** 独占认领、fencing、修订冲突、不可变历史必须由内核与存储保证；SKILL 不承担安全职责，只负责行为流程。
+2. **内核强制，SKILL 引导。** 独占认领、fencing、修订冲突、幂等键冲突与不可变历史必须由内核与存储保证；SKILL 不承担安全职责，只负责行为流程。
 3. **本地优先、进程无状态。** 每个宿主可启动自己的 MCP Server 进程；状态全部在本地数据库中，通过 SQLite 事务协调，不依赖常驻 daemon。
 4. **追加便宜，改写谨慎。** 树生长、产出、沉淀、事件记录以追加为主；修改已有文档必须产生新修订并校验基准版本。
 5. **不绑定执行器。** 内核不知道 Git、PR、IDE 或具体宿主；执行外部动作是 Agent 宿主的事，结果以产出引用记录回来。
@@ -85,9 +85,9 @@ erDiagram
 
 每个项目恰好有一个主干根节点，由 `projects.root_node_id` 指向；其余节点属于该项目并形成父子树。
 
-id 统一为不透明 UUID 字符串；时间统一为 UTC ISO-8601（毫秒精度，字典序可比较），由注入的 `Clock` 产生（测试用假时钟）。M1 已按以下表名与字段实装（`schema_version=2`）；后续字段变更通过新迁移完成，不改写既有迁移。
+id 统一为不透明 UUID 字符串；时间统一为 UTC ISO-8601（毫秒精度，字典序可比较），由注入的 `Clock` 产生（测试用假时钟）。M1 已按以下表名与字段实装，M3 开发版迁移至 `schema_version=3`（新增幂等表与守卫）；后续字段变更通过新迁移完成，不改写既有迁移。
 
-### 5.2 表设计与完整性约束（schema v2）
+### 5.2 表设计与完整性约束（schema v3）
 
 **`schema_migrations`**：已有迁移版本；数据库结构版本高于服务端支持版本时拒绝打开。
 
@@ -115,7 +115,7 @@ v0.1 一个数据库只放一个项目；保留项目表便于未来扩展多项
 | `source_doc_id`, `source_revision`, `source_anchor` | 来源文档、固定修订号、可选锚点；`document` 来源时文档与修订必须存在。 |
 | `fence_seq` | 该叶子历史上签发过的最大 fence，单调递增。 |
 | `revision` | 节点元数据的乐观并发版本，每次 `leaf_edit` 等修改递增。 |
-| `archived_at` | 仅分支使用；归档不改变子树数据。 |
+| `archived_at` | 仅分支使用；归档只写该分支自身标记、不改变子树数据，恢复只清自身标记；默认读取隐藏自身或祖先已归档的子树。 |
 | `promoted_at` | 叶子升格为分支的时间，保留历史。 |
 | `created_by`, `created_at`, `updated_at` | 归属与时间。 |
 
@@ -124,7 +124,7 @@ v0.1 一个数据库只放一个项目；保留项目表便于未来扩展多项
 - 子节点父级必须是 `branch`；叶子的 `status`、`done_criteria`、`origin` 等字段仅按叶子语义校验。`parent_id` 不能指向自身；跨行约束（父节点存在、未归档且为分支）在事务中校验。
 - 主干是 `kind='branch'` 且 `parent_id IS NULL` 的特殊节点，不可归档、不可删除。
 - 升格在同一事务中完成：清理过期未关闭的 claim、确认无未过期认领，`kind: leaf → branch`，叶子专用字段清空，`promoted_at` 记录，ID、文档、产出、沉淀与外键不变；旧任务状态留在事件历史中。
-- 归档分支时写入 `archived_at`；节点是否“已归档”看自身或任意祖先是否归档。归档与恢复为 P1。
+- 归档分支时写入 `archived_at`；节点是否“已归档”看自身或任意祖先是否归档。归档/恢复是 M3 已实装能力，只能经内核校验后执行。
 
 **`claims`**
 
@@ -171,11 +171,22 @@ v0.1 一个数据库只放一个项目；保留项目表便于未来扩展多项
 
 只追加；不修改目标节点任何文档。摘要是沉淀记录自身的内容，不是对被沉淀正文的自动改写。
 
+**`idempotency_keys`（schema v3）**
+
+| 字段 | 说明 |
+| --- | --- |
+| `project_id`, `actor`, `operation`, `idempotency_key` | 四列联合主键：同一项目、同一 actor、同一写操作、同一个键只允许一条记录；`operation` 为 `output_add` 或 `sediment_add`。 |
+| `request_hash` | 规范化请求参数的 SHA-256；重放时若同一键的请求哈希不同，返回 `IDEMPOTENCY_CONFLICT`，不执行写入。 |
+| `result_json` | 首次成功写入时生成的冻结结果数据；重放直接返回它，不再插入产出/沉淀。 |
+| `created_at` | 首次记录时间。 |
+
+幂等记录与业务写入（产出或沉淀及其事件）在同一事务提交；失败回滚不留下键。表只允许插入，SQLite 触发器禁止更新与删除，内核没有改写路径。`output_add` 的请求包含叶子、认领凭据与产出字段；`sediment_add` 的请求包含目标、来源、来源引用与摘要；两者都把规范化后的摘要等参数纳入哈希。重放先于当前凭证/状态校验，因此网络超时后用同一组参数重试可拿回首次结果；但用同一键提交不同参数会被 `IDEMPOTENCY_CONFLICT` 拒绝。
+
 **`events`**
 
 `seq`（自增主键）、`project_id`、`type`、`actor`、`entity_type`、`entity_id`、`payload_json`、`created_at`。M1 事件类型为：`project.initialized`、`branch.created`、`leaf.created`、`leaf.edited`、`leaf.blocked`、`leaf.reopened`、`leaf.promoted`、`document.created`、`document.revised`、`leaf.claimed`、`leaf.renewed`、`leaf.released`、`leaf.finished`、`output.created`、`sediment.created`。只追加；`payload_json` 保存变更要点与前后状态，不重复保存整篇文档正文。用于审计、历史展示与后续排障，不要求仅靠事件重建整个数据库（修订表本身已保存全部历史正文）。
 
-**完整性守卫**：迁移 1 建立基表、外键、部分唯一索引与 CHECK；迁移 2 增加 SQLite 触发器作为内核校验之外的第二道防线。项目不可改删、节点不可物理删除且身份列（`id`/`project_id`/`parent_id`/创建信息）不可变、分支不可降级为叶子、`documents`/`document_revisions`/`outputs`/`sediments`/`events` 不可更新或删除、认领历史不可删除且关闭后不可重开。触发器还校验新建子节点的父级必须是同项目未归档分支、`summary` 文档只能挂在分支、修订号连续递增、新叶子从 `fence_seq=0` 开始、认领的叶子与 fence 匹配、升格时叶子专用字段已清空，以及产出/沉淀的来源确实属于声明节点。内核同时执行面向调用方的业务校验并返回稳定错误码；触发器错误只作为存储层兜底。
+**完整性守卫**：迁移 1 建立基表、外键、部分唯一索引与 CHECK；迁移 2 增加 SQLite 触发器作为内核校验之外的第二道防线；迁移 3 新增 `idempotency_keys` 表并增加禁止更新/删除幂等记录的触发器。项目不可改删、节点不可物理删除且身份列（`id`/`project_id`/`parent_id`/创建信息）不可变、分支不可降级为叶子、`documents`/`document_revisions`/`outputs`/`sediments`/`events`/`idempotency_keys` 不可更新或删除、认领历史不可删除且关闭后不可重开。触发器还校验新建子节点的父级必须是同项目未归档分支、`summary` 文档只能挂在分支、修订号连续递增、新叶子从 `fence_seq=0` 开始、认领的叶子与 fence 匹配、升格时叶子专用字段已清空，以及产出/沉淀的来源确实属于声明节点。内核同时执行面向调用方的业务校验并返回稳定错误码；触发器错误只作为存储层兜底。
 
 ### 5.3 有效状态推导
 
@@ -189,6 +200,8 @@ else:
 ```
 
 因此租约到期后无需后台任务“把状态改回 open”：有效认领一失效，叶子自动显示为 `open` 并可被认领。所有查询与写入判断使用同一时钟与同一事务快照。
+
+归档与休眠是叠加在上述任务状态上的可见性/导航信息：归档隐藏整棵子树，但不把叶子改成完成或放弃，也不改变认领的存储；休眠（`dormant`）由节点子树的最近活动时间与请求阈值按需派生，默认 30 天，仅作提示且不阻止认领。文档来源叶子可附带 `source_update`，比较固定来源修订与文档最新修订并提示 `stale`，不自动改写叶子来源。
 
 ## 6. 并发与一致性协议
 
@@ -231,9 +244,9 @@ COMMIT
 - **`leaf_renew`**：`BEGIN IMMEDIATE`，校验凭证；把 `expires_at` 设为 `now + ttl`（可指定不超过上限的新租期），更新 `last_renewed_at`，写事件。已过期的租约不能续租，必须重新走 `leaf_claim` 并重新阅读状态。
 - **`leaf_release`**：校验凭证；关闭 claim（`release_reason='released'`），叶子基态仍为 `open`，立即可被任何人重新认领（获得新 fence）。
 - **`leaf_finish(outcome=done|dropped, closing_note?)`**：校验凭证；同一事务把节点 `status` 设为 `done` 或 `dropped`、关闭 claim，写事件与收尾说明。完成后不存在有效认领；旧凭证永久失效（该行已关闭）。
-- **`output_add`**：校验凭证；插入产出与事件。凭证无效时不写入任何数据。
+- **`output_add`**：校验凭证；插入产出与事件。凭证无效时不写入任何数据。可选 `idempotency_key` 启用重试保护，语义见 6.7 与表定义。
 - **`leaf_block` / `leaf_reopen`**：`leaf_block` 仅允许作用于基态为 `open` 且无未过期有效认领的叶子，写入 `blocked` 与必填原因；存在有效认领时返回 `HAS_ACTIVE_CLAIM`。`leaf_reopen` 把阻塞叶子解除为 `open`，或把 `done`/`dropped` 叶子显式重新打开为 `open`；回到 `open` 时清空 `blocked_reason`，但不改写历史，也不重置 `fence_seq`，后续执行仍需重新 `leaf_claim`。两类操作不需要现有认领凭证，但都记录 actor 与事件。
-- **`sediment_add`**：不要求有效认领（历史成果在认领结束后仍可沉淀）；校验来源属于指定叶子、目标为未归档的分支/主干，写沉淀与事件。归属记录为当前 actor，不修改目标节点正文。
+- **`sediment_add`**：不要求有效认领（历史成果在认领结束后仍可沉淀）；校验来源属于指定叶子、目标为未归档的分支/主干，写沉淀与事件。归属记录为当前 actor，不修改目标节点正文。可选 `idempotency_key` 启用重试保护，语义见 6.7。
 - **不做自动续租**：服务端没有后台线程替 Agent 续租。长任务由 SKILL 指导 Agent 在到期前显式续租；这是对执行者的诚实约束，也避免失联进程被服务端“保活”。
 - **v0 不支持提前强制抢占**：未过期租约只能由持有者释放或完成。需要人工解锁的场景先作为后续需求评估，不提供绕过 fencing 的默认后门。
 
@@ -258,9 +271,9 @@ COMMIT
 ### 6.5 归档与升格
 
 - **升格**：`BEGIN IMMEDIATE`；确认是叶子、清理过期未关闭 claim、确认无未过期认领，否则 `HAS_ACTIVE_CLAIM`；把 `kind` 置为 `branch` 并清空叶子专用字段，写事件。不触碰文档、产出、沉淀来源与 claim 历史。
-- **归档**（P1）：仅分支且非主干；查询该分支子树内是否存在未过期的有效认领，有则 `HAS_ACTIVE_CLAIM`；否则写入 `archived_at` 并写事件。默认读取隐藏已归档子树；恢复只清除该分支自身 `archived_at`，后代的归档状态各自保留。
+- **归档**（M3 已实装）：仅分支且非主干；查询该分支子树内是否存在未过期的有效认领，有则 `HAS_ACTIVE_CLAIM`；否则写入该分支 `archived_at` 并写事件。默认读取隐藏已归档子树；恢复只清除该分支自身 `archived_at`，祖先与后代的归档状态各自保留，因此恢复后可能仍因祖先已归档而不可见/不可写。归档重复调用幂等返回已归档节点；对自身未归档但祖先已归档的分支写入归档返回 `ARCHIVED`。
 
-### 6.6 稳定错误码（M1 已实装）
+### 6.6 稳定错误码（已实装）
 
 | 错误码 | 触发场景 | 客户端应做什么 |
 | --- | --- | --- |
@@ -275,28 +288,39 @@ COMMIT
 | `FENCE_STALE` | 凭证已被更新的认领取代或已释放/结束，属于旧执行者。 | 停止写入，视为失去执行权；不要原样重放。 |
 | `REVISION_CONFLICT` | 文档修订基准号过期。 | 读取最新修订，人工合并内容后再提交新修订。 |
 | `NODE_REVISION_CONFLICT` | 叶子元数据编辑基准号过期。 | 读取最新元数据后重试。 |
-| `HAS_ACTIVE_CLAIM` | 升格或归档时仍有有效认领。 | 先完成或释放相关认领。 |
+| `HAS_ACTIVE_CLAIM` | 升格、阻塞或归档时仍有有效认领（归档检查整个分支子树）。 | 先完成或释放相关认领。 |
 | `ARCHIVED` | 目标节点或祖先已归档。 | 恢复分支后再操作。 |
 | `CYCLE_DETECTED` | 依赖关系成环（P1 预留，M1 尚未提供依赖功能）。 | 调整依赖。 |
 | `SCHEMA_TOO_NEW` | 数据库结构版本高于当前服务端支持版本。 | 升级 task-tree；不要用旧版本写入或尝试降级数据库。 |
 | `STORE_BUSY` | 数据库写锁等待超时。 | 短暂退避后重试同一操作；交付写入仍需重新校验凭证。 |
 | `STORAGE_ERROR` | 未预期的本地存储/SQLite 故障。 | 保留现场并查看服务端日志；不要假定操作成功，先重新读取再决定。 |
+| `IDEMPOTENCY_CONFLICT` | 同一 actor 用同一幂等键提交了与首次成功请求不同的参数。 | 读取已有产出/沉淀确认首次结果；不要改写历史，确需不同结果时用新键并说明。 |
 
 MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isError: true` 的 JSON 内容），不通过解析人类可读文案判断错误类型；未知内部错误返回通用错误并记录日志，不泄露文件路径或堆栈给模型。
 
+### 6.7 搜索、归档与幂等实现（M3 开发版已实装）
+
+- **搜索 `search`**：在单个读事务内按固定顺序检索节点标题/说明、每篇文档的当前修订（标题与正文）、产出（标题与摘要）和沉淀摘要；不区分大小写，查询最长 200 字符，最少 1 个非空白字符。文本归一化使用 Unicode `casefold`，中文子串匹配直接生效。节点或文档/产出/沉淀所属节点被归档时默认隐藏（判断自身或祖先归档）；`include_archived=true` 时包含，但归档分支及其后代不提供写入或认领。命中返回类型、节点 ID、可选文档/产出/沉淀 ID、标题、有界片段与截断标记，不返回完整长正文。结果按节点→文档→产出→沉淀的固定类型顺序排列，游标为不透明偏移量；跨页期间若有新写入，偏移分页不保证同一快照，需要强一致遍历时应重新查询。每次响应最多 50 条，默认 20 条。
+- **归档/恢复**：`branch_archive` 与 `branch_restore` 只接受分支；主干不可归档；归档前在同一 `BEGIN IMMEDIATE` 事务中检查该分支自身与全部后代的未关闭且未过期认领，存在则 `HAS_ACTIVE_CLAIM`。归档只更新目标分支的 `archived_at` 与时间并写事件，不修改任何叶子状态、文档或认领行；`branch_restore` 只清除目标分支自身标记。所有读写统一以“自身或任意祖先已归档”判断隐藏/拒绝写入；已归档节点只读访问需显式 `include_archived`。
+- **休眠与来源提示**：`tree_overview` 返回的节点条目带 `archived`、`dormant` 与 `last_activity_at`；`node_get` 返回 `source_update` 而不重复计算休眠。最近活动时间为节点子树中以下时间的最大值：各节点的 `updated_at`，认领的获取/续租/释放时间，文档修订、产出与沉淀的创建时间（沉淀同时计入目标与来源节点）；汇总覆盖完整子树，不受概览深度或分页影响。仅非主干、自身及祖先均未归档、子树内无有效认领且最近活动距今不少于 `dormant_after_days` 的分支标记 `dormant=true`；主干、叶子、已归档分支及子树内仍有有效认领的分支始终 `false`。`dormant_after_days` 默认 30、范围 1–3650，是只读派生值，不落库。`node_get` 对固定到来源文档的叶子（`origin=document`）返回 `source_update`，包含来源文档、锚定修订、最新修订、最新标题与创建时间及 `stale`（最新修订号大于锚定修订号）；内核不改变来源或任务状态。
+- **幂等写入**：`output_add` 与 `sediment_add` 在写事务内先按 `(project_id, actor, operation, idempotency_key)` 查记录：存在且请求哈希一致则直接返回首次的 `result_json`（不再做当前凭证/归档/来源校验，也不再写事件）；存在但哈希不同则 `IDEMPOTENCY_CONFLICT`；不存在才校验凭证/来源、写入业务行与事件并保存幂等记录。请求哈希是规范化 JSON 的 SHA-256，`output_add` 纳入叶子、认领、fence、kind、标题、摘要与引用，`sediment_add` 纳入目标、来源、摘要与两类来源引用之一（不含时间戳与 actor；actor 是键的一部分）。键为去除首尾空白后 1–128 个字符的单行文本，不允许控制字符，不可跨 actor/项目共享；首次失败回滚不占键。若业务写入后事务提交前中断，SQLite 原子性保证两者都不存在，客户端可用同键安全重试；提交成功后的重试得到首次结果，不重复追加。该保证只覆盖这两个追加操作，不扩展成通用命令去重。
+
 ## 7. MCP 工具面（已实装）
 
-入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 17 个。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
+入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 20 个（17 个 P0 + 3 个 M3 开发版工具）。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
 
 | 类别 | 工具 | 已实装作用与要点 |
 | --- | --- | --- |
 | 读取 | `tree_overview` | 项目身份、schema 版本、骨架与叶子状态计数；`max_depth` 1–10（默认 2）、`limit` 1–500（默认 100）、`cursor`。 |
 | 读取 | `node_get` | 节点元数据、有效状态、认领摘要（仅 actor/expires_at）与子节点/文档/产出/沉淀分页列表；不含文档正文。 |
 | 读取 | `doc_get` | 读取最新或指定修订的标题、正文、哈希与元数据；归档节点文档默认拒绝，可显式 `include_archived`。 |
+| 读取 | `search` | 只读检索节点、当前文档修订、产出与沉淀摘要；返回有界片段、定位信息与分页游标，默认隐藏归档子树。 |
 | 结构 | `branch_add` | 在主干或分支下添加子分支。 |
 | 结构 | `leaf_add` | 在分支下添加叶子（内核也接受主干，优先分支）；默认 `origin="adhoc"`，或 `origin="document"` 并固定文档/修订与可选锚点。 |
 | 结构 | `leaf_edit` | 以 `revision` 对 `open` 叶子做标题/说明/完成标准 CAS 编辑；字段省略不变，`done_criteria` 用空字符串清除。 |
 | 结构 | `leaf_promote` | 把终止态叶子原地升格为分支；保留历史与文档/产出/沉淀来源。 |
+| 结构 | `branch_archive` | 归档非主干分支；检查其子树内无有效认领后只写该分支归档标记，不改变任务状态与数据。 |
+| 结构 | `branch_restore` | 只清除该分支自身归档标记；不连带恢复祖先或后代。 |
 | 状态 | `leaf_block` | 未认领的 `open` 叶子标记阻塞并填写原因。 |
 | 状态 | `leaf_reopen` | 无活动认领的 `blocked`/`done`/`dropped` 叶子恢复为 `open`；不改变 `promoted`。 |
 | 文档 | `doc_create` | 在未归档主干/分支/节点上建修订 1：主干/分支可建多篇 `material` 或唯一 `summary`，叶子只能建 `material`。 |
@@ -305,10 +329,10 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 | 认领 | `leaf_renew` | 仅当前有效持有者续租；不会自动续租。 |
 | 认领 | `leaf_release` | 有效持有者主动释放，叶子回到 `open`，不视为完成。 |
 | 认领 | `leaf_finish` | 有效持有者以 `done` 或 `dropped` 结束认领，并写可选结论文本。 |
-| 知识 | `output_add` | 有效持有者为叶子追加产出（`kind`、标题、可选摘要与引用）；不改变叶子状态。 |
-| 知识 | `sediment_add` | 把来源叶子/已升格分支的产出或文档修订的结论沉淀到主干或分支，必填摘要且来源二选一；不自动改文档。 |
+| 知识 | `output_add` | 有效持有者为叶子追加产出（`kind`、标题、可选摘要与引用）；不改变叶子状态；可选 `idempotency_key` 保护超时重试。 |
+| 知识 | `sediment_add` | 把来源叶子/已升格分支的产出或文档修订的结论沉淀到主干或分支，必填摘要且来源二选一；不自动改文档；可选 `idempotency_key`。 |
 
-后续 P1 能力（搜索、归档/恢复、导出）不在本版本工具面内。
+导出/导入、叶子依赖等 P1/P2 能力仍不在本版本工具面内。
 
 工具返回与错误约定（已实装）：
 
@@ -316,25 +340,25 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 - 领域 `TaskTreeError` 保留稳定 `code` 与受控 `message/hint/details`；schema 校验失败、未知工具、多余的工具参数统一映射为 `INVALID_ARGUMENT`（未知工具为 `NOT_FOUND`），多余 actor/workspace 等参数会被拒绝并提示身份由服务端配置。未初始化的工作区返回 `NOT_FOUND` 并提示运行 `task-tree init`。未预期异常记录在服务端日志，只向模型返回通用 `INTERNAL_ERROR`，不泄露堆栈、绝对路径或凭证。
 - 有界读取：`tree_overview` 按深度与节点数裁剪；`node_get` 的 `children/docs/outputs/sediments` 分别是 `{items, truncated, next_cursor}`；归档文档/节点默认隐藏。调用方须根据 `truncated`/`next_cursor` 决定继续读取，不能把截断页当全量。
 - 服务端启动配置：`--workspace PATH`（其次 `TASK_TREE_WORKSPACE`，最后当前目录），`--actor LABEL`（其次 `TASK_TREE_ACTOR`）。未配置 actor 时生成该进程内稳定的临时标签 `agent-<6 位十六进制>`，在初始化说明、服务端日志与每次结果 `meta` 中标注 `temporary_actor: true`。工具 schema 不接受 actor/workspace 覆盖。
-- MCP `initialize` 报告服务名 `task-tree` 与包版本；`meta.schema_version` 在数据库打开成功后报告当前 schema 版本（v2），未打开时为 `null`。工具注解：读取工具 `readOnlyHint=true`、`idempotentHint=true`；写入工具 `readOnlyHint=false`、`destructiveHint=false`、`idempotentHint=false`、`openWorldHint=false`。
+- MCP `initialize` 报告服务名 `task-tree` 与包版本；`meta.schema_version` 在数据库打开成功后报告当前 schema 版本（v3），未打开时为 `null`。工具注解：读取工具（含 `search`）`readOnlyHint=true`、`idempotentHint=true`；写入工具 `readOnlyHint=false`、`destructiveHint=false`、`idempotentHint=false`、`openWorldHint=false`（即使支持可选幂等键，也不对所有调用宣称天然幂等）。
 - 传输与 SDK 版本：官方 Python MCP SDK `mcp 2.3.0`、pydantic `2.14.4`；协议握手由 SDK 处理，自动化测试用官方客户端进行真实 stdio 子进程握手与调用。兼容性实测见 [兼容性记录](compat.md)。
 
 ## 8. SKILL 使用协议（已落地）
 
-SKILL 是独立发布的指令包，核心文件为 [`skills/task-tree/SKILL.md`](../skills/task-tree/SKILL.md)，附带 [`references/tools.md`](../skills/task-tree/references/tools.md)（17 工具参数与信封速查）与 [`references/recovery.md`](../skills/task-tree/references/recovery.md)（按错误码的恢复流程）。它**不实现业务逻辑**，只规定 Agent 的工作方式：
+SKILL 是独立发布的指令包，核心文件为 [`skills/task-tree/SKILL.md`](../skills/task-tree/SKILL.md)，附带 [`references/tools.md`](../skills/task-tree/references/tools.md)（20 工具参数与信封速查）与 [`references/recovery.md`](../skills/task-tree/references/recovery.md)（按错误码的恢复流程）。它**不实现业务逻辑**，只规定 Agent 的工作方式：
 
 1. **判断是否适用**：用户提到任务树；工作区已有 `.task-tree/`；需要把长期项目拆成可协作任务与可沉淀知识时使用。普通一次性问答不强行使用。未初始化时先询问/引导用户运行 `task-tree init`，不擅自创建。
-2. **先读树，再行动**：调用 `tree_overview`，阅读主干共性资料、目标分支摘要与相关文档；节点详情按需 `node_get`/`doc_get`。只读自己需要的部分，避免把整棵树灌入上下文。
+2. **先读树，再行动**：调用 `tree_overview`，树大或只知道关键词时先用 `search` 定位；阅读主干共性资料、目标分支摘要与相关文档；节点详情按需 `node_get`/`doc_get`。理解 `archived`/`dormant` 是可见性与派生提示，`source_update.stale` 只提醒来源文档已有更新；只读自己需要的部分，避免把整棵树灌入上下文。
 3. **选择或创建叶子**：优先认领已有叶子；用户临时给出的任务若树中没有，按最小必填创建叶子（标题必需，说明与完成标准尽量补全但不阻塞）；来源若来自文档，固定文档修订与章节。任务明显是长期主题时创建分支，或把持续生长的叶子 `leaf_promote`。
 4. **认领并记录凭证**：`leaf_claim` 获取 `claim_id`/`fence`；认领冲突时不要反复抢，改做其他叶子或向用户报告。认领后重新确认叶子状态与相关背景（可能刚被他人更新）。
 5. **执行任务**：实际工作在宿主提供的工具中完成；遵守宿主权限、仓库规范与用户约束。任务树不替 Agent 修改代码，也不授权其访问外部系统。
 6. **长任务续租**：在租期到期前 `leaf_renew`；不要假设服务端会自动续租。收到 `CLAIM_EXPIRED`/`FENCE_STALE` 时立即停止交付性写入，重新读取叶子；不要用旧凭证重试或覆盖他人工作。
 7. **记录产出**：把关键结论、文件位置、提交/PR 链接、测试证据用 `output_add` 记录到当前叶子；链接与摘要不足以替代在宿主中真正完成工作。
 8. **沉淀**：识别可复用结论，向所属主干或分支追加沉淀（`sediment_add`，写清摘要与来源）；主干摘要文档由维护者授权后用 `doc_create(role="summary")` 首次创建、之后用 `doc_revise` 更新；普通分支摘要同理。完成叶子不等于自动修改分支或主干知识，沉淀本身不修改任何文档。
-9. **完成或释放**：成果记录并沉淀后，`leaf_finish(done)`；不再继续时 `leaf_finish(dropped)` 或 `leaf_release`。不得用完成状态掩盖未做的任务，也不得把分支标记为完成。
+9. **完成或释放**：成果记录并沉淀后，`leaf_finish(done)`；不再继续时 `leaf_finish(dropped)` 或 `leaf_release`。不得用完成状态掩盖未做的任务，也不得把分支标记为完成。超时重试 `output_add`/`sediment_add` 时复用同一 `idempotency_key`；不再关注的分支由维护者 `branch_archive`，需要时 `branch_restore`，归档不等于完成。
 10. **报告**：向用户简洁汇报叶子 ID、状态、产出、沉淀与任何未决阻塞；把树当作项目共享现实，而不是隐藏的内部推理草稿。
 
-SKILL 的规则与内核强制点要区分：例如“先读主干”是行为规范，内核无法也不应强制；独占认领与令牌校验由内核强制，SKILL 不能宣称仅凭提示词即可防并发冲突。自动化持续验证 SKILL 文件契约（frontmatter、体量、链接、17 工具与错误码覆盖）。`v0.1.0` 的 M2 验收已在 Cursor CLI 与 Codex CLI 上记录真实多会话行为；覆盖范围与 Cursor 上受配额限制而未验证的原会话恢复子场景以[兼容性记录](compat.md)为准，不外推到其它宿主。
+SKILL 的规则与内核强制点要区分：例如“先读主干”是行为规范，内核无法也不应强制；独占认领、令牌校验与幂等键冲突由内核强制，SKILL 不能宣称仅凭提示词即可防并发冲突。自动化持续验证 SKILL 文件契约（frontmatter、体量、链接、20 工具与错误码覆盖）。`v0.1.0` 的 M2 验收已在 Cursor CLI 与 Codex CLI 上记录真实多会话行为；覆盖范围与 Cursor 上受配额限制而未验证的原会话恢复子场景以[兼容性记录](compat.md)为准，不外推到其它宿主。`0.2.0.dev0` 的 M3 新增工具目前仅由内核与 MCP 协议自动化覆盖，真实宿主上的新工具验收仍待执行。
 
 ## 9. 仓库结构与模块边界
 
@@ -352,7 +376,7 @@ task-tree/
 │   └── task_tree/
 │       ├── core/                 # 领域模型、服务、不变量（不依赖 MCP）
 │       ├── store.py              # SQLite 连接、事务、迁移
-│       ├── mcp_server.py         # 薄 MCP 适配（已实装，17 工具）
+│       ├── mcp_server.py         # 薄 MCP 适配（已实装，20 工具）
 │       └── cli.py                # task-tree init / mcp / version
 ├── tests/                        # 单元、并发、迁移、协议测试
 ├── pyproject.toml / uv.lock
@@ -366,7 +390,7 @@ task-tree/
 ### 10.1 工作区与数据库
 
 - `task-tree init [path]` 在目标工作区创建 `.task-tree/tree.db`（及必要的目录），写入迁移、项目与主干；不对已有 Git 仓库做任何修改，只提供忽略 `.task-tree/` 的规则。重复初始化已存在项目应安全失败或幂等返回，不覆盖数据。
-- MCP Server 通过启动参数或环境变量确定工作区与 actor；多个 Host 配置指向同一工作区路径即可共享同一棵树。跨机共享不在 v0.1 范围。
+- MCP Server 通过启动参数或环境变量确定工作区与 actor；多个 Host 配置指向同一工作区路径即可共享同一棵树。跨机共享不在 v0.1/v0.2 范围。
 - 备份：v0.1 依赖 SQLite 文件与 WAL 的正确关闭/快照（实现提供可靠备份方式或在文档中说明停止写入后复制）；P1 的 `export_tree` 面向可读分享，不宣传为实时热备份方案。
 
 ### 10.2 宿主接入形态
@@ -379,11 +403,11 @@ task-tree/
 | DSH | 通过配置式插件/bundle 接入 MCP stdio。 | 按 DSH 技能机制提供 SKILL。 | 未验证。 |
 | 其他宿主 | 只要支持 MCP stdio 即可接入；协议层已用官方客户端自动验证。 | 能读取 SKILL 指令文件，或由用户手动按流程操作。 | 未验证。 |
 
-已验证的配置结构与证据位置见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)。其它宿主或平台的具体配置片段、目录位置与是否需要重启等细节，必须由对应版本实测后写入指南；当前文档不虚构已验证结论。MCP 与 SKILL 是两个独立发布物，宿主可只用其一，但完整体验需要两者。
+上表的真实宿主验收针对 `v0.1.0` 的 17 个 P0 工具；`0.2.0.dev0` 新增搜索/归档/恢复及幂等重试尚未在真实宿主执行会话验收，协议层通过不等于宿主验证。已验证的配置结构与证据位置见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)。其它宿主或平台的具体配置片段、目录位置与是否需要重启等细节，必须由对应版本实测后写入指南；当前文档不虚构已验证结论。MCP 与 SKILL 是两个独立发布物，宿主可只用其一，但完整体验需要两者。
 
 ### 10.3 分发路线
 
-- **v0.1**：源码/本地安装运行，README 给出通用 stdio 配置与 SKILL 目录。尚未发布到 PyPI；`uvx --from task-tree task-tree mcp` 是发布后的目标启动方式，当前不可用。
+- **v0.1/v0.2 开发版**：源码/本地安装运行，README 给出通用 stdio 配置与 SKILL 目录。`v0.2.0` 尚未发布，主分支版本为 `0.2.0.dev0`；尚未发布到 PyPI，`uvx --from task-tree task-tree mcp` 是发布后的目标启动方式，当前不可用。
 - **M4**：PyPI 可信发布、版本标签与变更日志；评估 MCP Registry（发布 `server.json` 元数据，实际运行仍由宿主拉取包）、MCPB 单文件打包（含 Node 启动器）以及 pip/npm 替代分发。注册表命名空间、验证方式与包大小在动手前再核实，避免提前承诺。
 - **Skills 分发**：`skills/task-tree/` 可作为独立目录/压缩包/插件资源分发；不依赖特定宿主的私有格式作为真源。
 
@@ -405,6 +429,7 @@ task-tree/
 3. **持久化与迁移**：重启后数据与不可变历史不变、WAL 行为、迁移从空库/旧版本升级、数据库损坏/高版本 schema 的明确报错。
 4. **MCP 协议测试**：stdio 握手、工具列表与 schema、错误结构化、截断与分页；用真实宿主做端到端双会话验收并留存版本与记录。
 5. **跨平台与打包**：Windows/Linux CI；发布后在干净环境用 `uvx` 启动，核对 README 命令确实是可运行命令。
+6. **M3 增强**：中文搜索与游标分页、归档默认隐藏与恢复的祖先/后代边界、有效认领阻止归档、休眠阈值与活动汇总、来源更新提示、幂等重放/冲突/并发/不可改删、v2→v3 迁移，以及 MCP 协议层的新工具覆盖；导出/导入与真实自举仍按开发计划推进。
 
 ## 13. 架构决策摘要
 
@@ -417,5 +442,6 @@ task-tree/
 | AD-05 | 文档修订、产出、沉淀、事件只追加；改写走 CAS 新修订 | 保留知识演进与审计链，避免覆盖和丢更新。 |
 | AD-06 | 沉淀仅追加条目，摘要由显式修订更新 | 避免自动“合入”污染主干；保持人工/维护者对共识的控制。 |
 | AD-07 | Python + SQLite，uvx 分发 | 低运维、跨平台、团队熟悉（语言与分发暂定，待确认 OD-02；许可证另见 OD-01）。 |
+| AD-08 | 归档按分支写标记、休眠按需派生、幂等记录与业务写入同事务追加 | 不删除历史、不引入后台任务；重试不产生重复知识记录；不把一次性迁移状态写进文档正文。 |
 
 未决问题与暂定项见 [需求文档第 8 节](requirements.md#8-开放问题与暂定决议)。

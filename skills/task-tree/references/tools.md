@@ -1,35 +1,36 @@
 # task-tree 工具速查
 
-这 17 个是 P0 工具面。MCP 宿主可能给工具名加前缀（如 `mcp__task-tree__leaf_claim`）；按末尾的任务树工具名识别即可。`actor` 与 `workspace` 由 MCP Server 启动配置决定，**不是工具参数**。
+当前共 20 个工具：v0.1 的 17 个 P0 工具，加上 v0.2 开发版已实装的 `search`、`branch_archive`、`branch_restore`。MCP 宿主可能给工具名加前缀（如 `mcp__task-tree__leaf_claim`）；按末尾的任务树工具名识别即可。`actor` 与 `workspace` 由 MCP Server 启动配置决定，**不是工具参数**。
 
 ## 返回约定
 
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.1.0", "actor": "alice", "temporary_actor": false, "schema_version": 2}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.2.0.dev0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
 
 ```json
-{"ok": false, "error": {"code": "CLAIM_HELD", "message": "...", "hint": "...", "details": {}}, "meta": {"schema_version": 2}}
+{"ok": false, "error": {"code": "CLAIM_HELD", "message": "...", "hint": "...", "details": {}}, "meta": {"schema_version": 3}}
 ```
 
 - 先看 `error.code`，再看 `hint`/`details` 决定下一步；不要匹配英文报错句子。
 - `meta.actor` 是服务端实际写入的归属标签；`meta.temporary_actor=true` 表示本次进程没有持久身份。
 - `meta.schema_version` 在尚未成功打开数据库时可能为 `null`；能打开数据库后的领域错误会带真实版本。
-- `tree_overview` 的 `data` 顶层含 `project`、`schema_version`、`nodes`、`leaf_status_counts`、`total_visible_nodes`、`truncated`、`truncated_reasons`、`next_cursor`、`limit`、`max_depth`。`truncated_reasons` 可能含 `max_depth` 或 `max_nodes`。
-- `node_get` 的 `children`、`documents`、`outputs`、`sediments` 各自是 `{items, truncated, next_cursor}`。`node.documents` 仅有元数据，读正文必须用 `doc_get`。`active_claim` 只显示 `actor` 与 `expires_at`，不会向其他会话泄露 `claim_id`。
+- `tree_overview` 的 `data` 顶层含 `project`、`schema_version`、`nodes`、`leaf_status_counts`、`total_visible_nodes`、`truncated`、`truncated_reasons`、`next_cursor`、`limit`、`max_depth`、`include_archived`、`dormant_after_days`。`truncated_reasons` 可能含 `max_depth` 或 `max_nodes`。每个节点条目另有 `archived`、`dormant`、`last_activity_at`。`dormant` 只根据整个子树的活动判断，是展示提示，不是状态，也不会阻止认领。
+- `node_get` 的 `children`、`documents`、`outputs`、`sediments` 各自是 `{items, truncated, next_cursor}`。`node.documents` 仅有元数据，读正文必须用 `doc_get`。`active_claim` 只显示 `actor` 与 `expires_at`，不会向其他会话泄露 `claim_id`。对从托管文档创建的叶子，`source_update` 给出原文档已锚定版本与最新版本；`stale=true` 表示来源有更新，需重新阅读后判断是否调整任务。
 - 列表的 `next_cursor` 是下一页游标；`truncated=true` 表示只读到了部分结果。不要把空页或截断页当成全量。
 
 ## 读取
 
 | 工具 | 参数（* 必填） | 说明 |
 | --- | --- | --- |
-| `tree_overview` | `max_depth` 默认 2（1–10），`limit` 默认 100（1–500），`cursor` | 读项目信息、可见节点骨架与叶子状态计数；从主干开始。 |
+| `tree_overview` | `max_depth` 默认 2（1–10），`limit` 默认 100（1–500），`cursor`、`include_archived`（false）、`dormant_after_days` 默认 30（1–3650） | 读项目信息、可见节点骨架与叶子状态计数；从主干开始。默认隐藏归档分支及其整棵子树。`dormant` 只作提示。 |
 | `node_get` | `node_id`*；`children_limit`（50）、`children_cursor`、`docs_limit`（50）、`docs_cursor`、`outputs_limit`（20）、`outputs_cursor`、`sediments_limit`（20）、`sediments_cursor`、`include_archived`（false） | 读单节点元数据、有效状态、活动认领摘要与分页列表。默认不返回已归档节点。 |
 | `doc_get` | `document_id`*、`revision_no`（省略取最新）、`include_archived`（false） | 读指定修订或最新修订的标题、正文、哈希与元数据。历史修订不可修改。 |
+| `search` | `query`*（非空，最多 200 字符）、`limit` 默认 20（1–50）、`cursor`、`include_archived`（false） | 不区分大小写地搜索节点标题/说明、当前文档修订、产出与沉淀摘要。返回有界片段、类型与所属节点；分页游标见 `next_cursor`。 |
 
 ## 建树与编辑
 
@@ -39,6 +40,8 @@
 | `leaf_add` | `parent_id`*、`title`*、`brief` 默认 `""`、`done_criteria`、`origin` 默认 `"adhoc"`、`document_id`、`doc_revision_id`、`anchor` | 在分支下加叶子（内核也接受主干，但优先归类到分支）。来自文档时 `origin="document"`，来源固定到真实修订 ID 或文档 ID，可带锚点。新叶子初始为 `open`。 |
 | `leaf_edit` | `leaf_id`*、`revision`*、`title`、`brief`、`done_criteria` | 编辑 `open` 叶子，`revision` 来自最近一次 `node_get`/`tree_overview`；省略字段不变。`done_criteria` 用空字符串清除。 |
 | `leaf_promote` | `leaf_id`* | 把 `done`/`dropped` 且无有效认领的叶子原地升格为分支，保留其历史与来源。 |
+| `branch_archive` | `branch_id`*（非主干分支） | 只给该分支写归档标记并隐藏其整棵子树，不删除数据、不改变叶子工作状态。子树中任一叶子有未过期认领时返回 `HAS_ACTIVE_CLAIM`；主干不可归档。对已直接归档的分支重复调用是幂等的。 |
+| `branch_restore` | `branch_id`* | 只清除该分支自身的归档标记；不会连带修改祖先或后代的标记。 |
 | `leaf_block` | `leaf_id`*、`reason`* | 把未认领的 `open` 叶子标为阻塞，写明具体原因。 |
 | `leaf_reopen` | `leaf_id`* | 把无有效认领的 `blocked`/`done`/`dropped` 叶子恢复为 `open`；不能恢复 `promoted`，有活动认领时先释放或完成。 |
 
@@ -57,13 +60,13 @@
 | `leaf_renew` | `leaf_id`*、`claim_id`*、`fence`*、`lease_seconds` | 仅当前有效持有者续租；省略租期沿用旧值。返回更新后的到期时间。不会自动续租。 |
 | `leaf_release` | `leaf_id`*、`claim_id`*、`fence`* | 有效持有者主动释放，叶子回到 `open`，不记为完成。 |
 | `leaf_finish` | `leaf_id`*、`claim_id`*、`fence`*、`outcome`*、`closing_note` | `outcome` 为 `"done"` 或 `"dropped"`；用当前凭证结束认领并写结论/原因。 |
-| `output_add` | `leaf_id`*、`claim_id`*、`fence`*、`kind`*、`title`*、`summary`、`ref` | 当前持有者追加产出记录；`kind` 例如 `artifact`、`commit`、`finding`、`test`。不改变叶子状态。 |
-| `sediment_add` | `target_node_id`*、`source_node_id`*、`summary`*、`source_output_id`、`source_doc_revision_id` | 把来源结论沉淀到未归档分支或主干。`source_output_id` 与 `source_doc_revision_id` 必须且只能给一个；来源必须确实属于 `source_node_id`。不需要 claim 凭证，也不自动修改任何文档。 |
+| `output_add` | `leaf_id`*、`claim_id`*、`fence`*、`kind`*、`title`*、`summary`、`ref`、`idempotency_key` | 当前持有者追加产出记录；`kind` 例如 `artifact`、`commit`、`finding`、`test`。不改变叶子状态。传 `idempotency_key` 后，同 actor、同工具、同键且参数相同会直接返回首次结果，不重复写入；参数不同返回 `IDEMPOTENCY_CONFLICT`。 |
+| `sediment_add` | `target_node_id`*、`source_node_id`*、`summary`*、`source_output_id`、`source_doc_revision_id`、`idempotency_key` | 把来源结论沉淀到未归档分支或主干。`source_output_id` 与 `source_doc_revision_id` 必须且只能给一个；来源必须确实属于 `source_node_id`。不需要 claim 凭证，也不自动修改任何文档。`idempotency_key` 语义同 `output_add`。 |
 
 ## 最小协作闭环
 
 ```text
-tree_overview
+tree_overview / search
   → node_get / doc_get（相关背景）
   → leaf_claim（保存 claim_id + fence + expires_at）
   → 执行 → output_add

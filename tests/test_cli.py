@@ -25,7 +25,7 @@ def test_init_json_success_and_repeat(workspace, capsys):
     assert payload["ok"] is True
     assert payload["already_initialized"] is False
     assert payload["project"]["name"] == "CLI Demo"
-    assert payload["schema_version"] == 2
+    assert payload["schema_version"] == 3
 
     code = main(["init", str(workspace), "--actor", "cli-user", "--json"])
     assert code == 0

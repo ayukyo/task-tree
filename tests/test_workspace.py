@@ -12,7 +12,7 @@ def test_initialize_creates_database_trunk_and_event(workspace, clock):
     result = TaskTree.initialize(workspace, actor="alice", project_name="Alpha", clock=clock)
 
     assert result["already_initialized"] is False
-    assert result["schema_version"] == 2
+    assert result["schema_version"] == 3
     assert result["project"]["name"] == "Alpha"
     db_path = workspace_db_path(workspace)
     assert db_path == workspace / ".task-tree" / "tree.db"
@@ -22,7 +22,7 @@ def test_initialize_creates_database_trunk_and_event(workspace, clock):
     with TaskTree.open(db_path, actor="alice", clock=clock) as tree:
         overview = tree.tree_overview()
         assert overview["project"]["id"] == result["project"]["id"]
-        assert overview["schema_version"] == 2
+        assert overview["schema_version"] == 3
         assert len(overview["nodes"]) == 1
         trunk = overview["nodes"][0]
         assert trunk["id"] == result["project"]["root_node_id"]
@@ -72,7 +72,7 @@ def test_initialize_is_idempotent_and_does_not_reset_data(workspace, clock):
 
     assert second["already_initialized"] is True
     assert second["project"] == first["project"]
-    assert second["schema_version"] == 2
+    assert second["schema_version"] == 3
     with sqlite3.connect(workspace_db_path(workspace)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0] == 2
@@ -146,10 +146,10 @@ def test_refuses_schema_newer_than_binary(db_path, tree, workspace, clock):
     with pytest.raises(TaskTreeError) as caught:
         TaskTree.open(db_path, actor="owner", clock=clock)
     assert caught.value.code == ErrorCode.SCHEMA_TOO_NEW
-    assert caught.value.details == {"database_version": 999, "supported_version": 2}
+    assert caught.value.details == {"database_version": 999, "supported_version": 3}
 
 
-def test_database_migration_from_v1_to_v2(tmp_path):
+def test_database_migration_from_v1_to_current(tmp_path):
     db_dir = tmp_path / "legacy" / ".task-tree"
     db_dir.mkdir(parents=True)
     path = db_dir / "tree.db"
@@ -166,18 +166,18 @@ def test_database_migration_from_v1_to_v2(tmp_path):
 
     reopened = Database.open(path, now="2026-01-01T00:00:00.000Z")
     try:
-        assert reopened.schema_version() == 2
+        assert reopened.schema_version() == 3
         triggers = reopened.conn.execute(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger'"
         ).fetchone()[0]
-        assert triggers == 28
+        assert triggers == 30
         versions = [
             row[0]
             for row in reopened.conn.execute(
                 "SELECT version FROM schema_migrations ORDER BY version"
             )
         ]
-        assert versions == [1, 2]
+        assert versions == [1, 2, 3]
     finally:
         reopened.close()
 
@@ -192,7 +192,7 @@ def test_initialize_upgrades_v1_workspace_and_creates_project(tmp_path, clock):
     legacy.close()
 
     result = TaskTree.initialize(workspace, actor="owner", project_name="Upgraded", clock=clock)
-    assert result["schema_version"] == 2
+    assert result["schema_version"] == 3
     assert result["already_initialized"] is False
     with TaskTree.open(path, actor="owner", clock=clock) as tree:
         assert tree.tree_overview()["project"]["name"] == "Upgraded"

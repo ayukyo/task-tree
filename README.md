@@ -44,14 +44,16 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.1.0 已发布：[M1 内核与 M2 的 MCP Server、17 个 P0 工具、独立 SKILL 均已交付。](https://github.com/ayukyo/task-tree/releases/tag/v0.1.0)** 已提供 `task-tree init`、`task-tree version` 与 `task-tree mcp`。同日，在同一隔离工作区使用 **Cursor CLI 与 Codex CLI** 完成了真实多会话验收：两家都覆盖独立交付与并发冲突，Codex 完整覆盖租约接手、旧凭证拒绝及恢复原会话后的停止盲写；Cursor 的原会话恢复尝试受周配额限制，覆盖边界见[兼容性记录](docs/compat.md)。**Claude Code 与 DeepSeek Harness 尚未实测。**
+**v0.1.0 已发布：[M1 内核与 M2 的 MCP Server、17 个 P0 工具、独立 SKILL 均已交付。](https://github.com/ayukyo/task-tree/releases/tag/v0.1.0)** 当前主分支是 **M3 开发版 `0.2.0.dev0`**（尚未发布、未打新标签）：在原有 17 个工具之上已实装 `search`、`branch_archive`、`branch_restore`、休眠与来源更新提示，以及 `output_add`/`sediment_add` 的可选幂等键；MCP 工具面共 20 个，数据库自动迁移到 schema v3。导出/导入、真实自举与 v0.2.0 发布仍待完成，见[开发计划](docs/development-plan.md)。
+
+`v0.1.0` 的宿主验收在隔离工作区使用 **Cursor CLI 与 Codex CLI** 完成：两家都覆盖独立交付与并发冲突，Codex 完整覆盖租约接手、旧凭证拒绝及恢复原会话后的停止盲写；Cursor 的原会话恢复尝试受周配额限制，覆盖边界见[兼容性记录](docs/compat.md)。M3 新工具目前只有内核与 MCP 协议层自动化验证，尚未在真实宿主中重新验收。**Claude Code 与 DeepSeek Harness 尚未实测。**
 
 - [x] 需求文档、架构设计草案、开发计划
 - [x] 仓库基线：README、许可证、贡献指南、Agent 说明、忽略规则
 - [x] M1：领域内核与持久化闭环（多进程并发认领、租约/fencing、文档修订 CAS、产出/沉淀/升格）
 - [x] M2 实现：官方 Python MCP SDK stdio 适配、结构化的成功/错误信封、SKILL 与参考文档、本地自动化测试
 - [x] M2 验收：Cursor CLI 与 Codex CLI 真实多会话实测记录、发布 `v0.1.0`
-- [ ] M3（下一阶段）：搜索、归档、导出与自举使用（v0.2）
+- [ ] M3（进行中）：搜索、归档/恢复、休眠与来源提示、幂等键已实装；导出/导入、真实自举与 v0.2.0 发布待完成
 - [ ] M4：分发与按需增强
 
 ## 快速开始
@@ -114,10 +116,11 @@ uv tool run ruff format --check .
 ## 当前能力与限制
 
 - **17 个 P0 MCP 工具**：读取（`tree_overview`、`node_get`、`doc_get`）；结构（`branch_add`、`leaf_add`、`leaf_edit`、`leaf_promote`）；状态（`leaf_block`、`leaf_reopen`）；文档（`doc_create`、`doc_revise`）；认领（`leaf_claim`、`leaf_renew`、`leaf_release`、`leaf_finish`）；知识（`output_add`、`sediment_add`）。参数、结果信封和错误码见 [SKILL 工具参考](skills/task-tree/references/tools.md)。
+- **20 个 MCP 工具**：上述 17 个 P0 工具，加上 M3 开发版新增的只读搜索 `search`、分支归档 `branch_archive` 与恢复 `branch_restore`。`tree_overview` 可显示派生休眠提示与按需包含归档节点；`node_get` 对文档来源叶子提示来源是否已更新；`output_add`/`sediment_add` 支持可选 `idempotency_key`。参数、结果信封和错误码见 [SKILL 工具参考](skills/task-tree/references/tools.md)。
 - **真实宿主覆盖**：`v0.1.0` 在 Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2` 上完成多会话验收；已验证路径为 Windows 宿主 + WSL2 MCP Server。覆盖细节、未验证宿主与原始记录摘要见[兼容性记录](docs/compat.md)和[验收证据](docs/evidence/v0.1.0-host-acceptance.md)。
 - **只做本地单机协作**：每个工作区一个 SQLite 数据库，同一机器上的多个 MCP 进程可共享；没有 HTTP 服务、账号体系或跨机同步。
 - **结构化错误**：领域错误以 `{"ok": false, "error": {"code": ...}, "meta": ...}` 返回，`isError` 为真；调用方按 `error.code` 分支，不解析文案。
-- **尚未实装**：全文搜索、分支归档/恢复、导出/导入、幂等键、叶子依赖、写范围提示、宿主插件/单文件分发。它们属于 M3/M4，不在当前版本中。
+- **尚未实装**：Markdown/JSON 导出与受控导入、叶子依赖、写范围提示、宿主插件/单文件分发。它们属于 M3 后续/M4，不在当前版本中。
 
 ## 文档导航
 

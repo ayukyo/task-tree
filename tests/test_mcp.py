@@ -29,7 +29,7 @@ from task_tree.mcp_server import (
     resolve_workspace,
 )
 
-READ_TOOLS = {"tree_overview", "node_get", "doc_get"}
+READ_TOOLS = {"tree_overview", "node_get", "doc_get", "search"}
 
 EXPECTED_TOOL_NAMES = [
     "tree_overview",
@@ -39,6 +39,9 @@ EXPECTED_TOOL_NAMES = [
     "leaf_add",
     "leaf_edit",
     "leaf_promote",
+    "search",
+    "branch_archive",
+    "branch_restore",
     "leaf_block",
     "leaf_reopen",
     "doc_create",
@@ -52,7 +55,13 @@ EXPECTED_TOOL_NAMES = [
 ]
 
 EXPECTED_PARAMETERS = {
-    "tree_overview": {"max_depth", "limit", "cursor"},
+    "tree_overview": {
+        "max_depth",
+        "limit",
+        "cursor",
+        "include_archived",
+        "dormant_after_days",
+    },
     "node_get": {
         "node_id",
         "children_limit",
@@ -79,6 +88,9 @@ EXPECTED_PARAMETERS = {
     },
     "leaf_edit": {"leaf_id", "revision", "title", "brief", "done_criteria"},
     "leaf_promote": {"leaf_id"},
+    "search": {"query", "limit", "cursor", "include_archived"},
+    "branch_archive": {"branch_id"},
+    "branch_restore": {"branch_id"},
     "leaf_block": {"leaf_id", "reason"},
     "leaf_reopen": {"leaf_id"},
     "doc_create": {"node_id", "title", "content", "role", "note"},
@@ -87,13 +99,23 @@ EXPECTED_PARAMETERS = {
     "leaf_renew": {"leaf_id", "claim_id", "fence", "lease_seconds"},
     "leaf_release": {"leaf_id", "claim_id", "fence"},
     "leaf_finish": {"leaf_id", "claim_id", "fence", "outcome", "closing_note"},
-    "output_add": {"leaf_id", "claim_id", "fence", "kind", "title", "summary", "ref"},
+    "output_add": {
+        "leaf_id",
+        "claim_id",
+        "fence",
+        "kind",
+        "title",
+        "summary",
+        "ref",
+        "idempotency_key",
+    },
     "sediment_add": {
         "target_node_id",
         "source_node_id",
         "summary",
         "source_output_id",
         "source_doc_revision_id",
+        "idempotency_key",
     },
 }
 
@@ -105,6 +127,9 @@ EXPECTED_REQUIRED = {
     "leaf_add": ["parent_id", "title"],
     "leaf_edit": ["leaf_id", "revision"],
     "leaf_promote": ["leaf_id"],
+    "search": ["query"],
+    "branch_archive": ["branch_id"],
+    "branch_restore": ["branch_id"],
     "leaf_block": ["leaf_id", "reason"],
     "leaf_reopen": ["leaf_id"],
     "doc_create": ["node_id", "title", "content"],
@@ -158,7 +183,7 @@ def _success(result: Any) -> dict[str, Any]:
         "schema_version",
     }
     assert meta["server"] == "task-tree"
-    assert meta["schema_version"] == 2
+    assert meta["schema_version"] == 3
     return payload
 
 
@@ -694,6 +719,230 @@ def test_all_tools_workflow_guards_and_persistence(tmp_path: Path) -> None:
     _run(persisted())
 
 
+def test_m3_discovery_archive_source_drift_and_idempotency_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        overview = _success(
+            await call("tree_overview", include_archived=True, dormant_after_days=45)
+        )["data"]
+        assert overview["schema_version"] == 3
+        assert overview["include_archived"] is True
+        assert overview["dormant_after_days"] == 45
+        assert overview["nodes"][0]["id"] == root_id
+        assert overview["nodes"][0]["dormant"] is False
+        assert overview["nodes"][0]["archived"] is False
+        assert overview["nodes"][0]["last_activity_at"]
+
+        plan = _success(await call("branch_add", parent_id=root_id, title="Plan rocket"))["data"]
+        document = _success(
+            await call(
+                "doc_create",
+                node_id=plan["id"],
+                title="Launch specification",
+                content="Phoenix launch specification, revision one.",
+            )
+        )["data"]
+        document_id = document["document"]["id"]
+        leaf = _success(
+            await call(
+                "leaf_add",
+                parent_id=plan["id"],
+                title="Implement launch checklist",
+                brief="Derived work item",
+                origin="document",
+                document_id=document_id,
+                anchor="section-1",
+            )
+        )["data"]
+        leaf_id = leaf["id"]
+
+        detail = _success(await call("node_get", node_id=leaf_id))["data"]
+        assert detail["source_update"] == {
+            "document_id": document_id,
+            "anchored_revision": 1,
+            "latest_revision": 1,
+            "latest_title": "Launch specification",
+            "latest_revision_created_at": document["revision"]["created_at"],
+            "stale": False,
+        }
+        revised = _success(
+            await call(
+                "doc_revise",
+                document_id=document_id,
+                base_revision=1,
+                title="Launch specification v2",
+                content="Phoenix launch specification, revision two.",
+            )
+        )["data"]
+        detail = _success(await call("node_get", node_id=leaf_id))["data"]
+        assert detail["source_update"]["stale"] is True
+        assert detail["source_update"]["anchored_revision"] == 1
+        assert detail["source_update"]["latest_revision"] == 2
+        assert detail["source_update"]["latest_title"] == "Launch specification v2"
+        assert (
+            detail["source_update"]["latest_revision_created_at"]
+            == revised["revision"]["created_at"]
+        )
+        assert detail["node"]["source"]["revision_no"] == 1
+        assert detail["node"]["source"]["anchor"] == "section-1"
+
+        claim = _success(await call("leaf_claim", leaf_id=leaf_id, lease_seconds=120))["data"]
+        output_request = {
+            "leaf_id": leaf_id,
+            "claim_id": claim["claim_id"],
+            "fence": claim["fence"],
+            "kind": "finding",
+            "title": "Falcon benchmark",
+            "summary": "Falcon latency halves under the new scheduler.",
+            "ref": "docs/benchmark.md",
+            "idempotency_key": "mcp-output-1",
+        }
+        output = _success(await call("output_add", **output_request))["data"]
+        output_replay = _success(await call("output_add", **output_request))["data"]
+        assert output_replay == output
+        output_conflict = _error(
+            await call("output_add", **{**output_request, "title": "Changed title"}),
+            "IDEMPOTENCY_CONFLICT",
+        )
+        assert output_conflict["error"]["details"] == {
+            "operation": "output_add",
+            "idempotency_key": "mcp-output-1",
+        }
+        assert _success(await call("output_add", **output_request))["data"] == output
+        another_output = _success(
+            await call("output_add", **{**output_request, "idempotency_key": "mcp-output-2"})
+        )["data"]
+        assert another_output["id"] != output["id"]
+
+        phoenix = _success(await call("search", query="PHOENIX"))["data"]
+        assert phoenix["total_matches"] == 1
+        assert phoenix["items"][0]["type"] == "document"
+        assert phoenix["items"][0]["id"] == document_id
+        assert phoenix["items"][0]["revision_no"] == 2
+        assert phoenix["items"][0]["node_id"] == plan["id"]
+        assert phoenix["items"][0]["archived"] is False
+        rocket = _success(await call("search", query="rocket"))["data"]
+        assert [item["id"] for item in rocket["items"]] == [plan["id"]]
+        assert rocket["items"][0]["type"] == "node"
+        falcon = _success(await call("search", query="falcon"))["data"]
+        assert falcon["total_matches"] == 2
+        assert {item["type"] for item in falcon["items"]} == {"output"}
+        assert {item["id"] for item in falcon["items"]} == {output["id"], another_output["id"]}
+
+        sediment_request = {
+            "target_node_id": root_id,
+            "source_node_id": leaf_id,
+            "summary": "Reusable mcp sediment lesson",
+            "source_output_id": output["id"],
+            "idempotency_key": "mcp-sediment-1",
+        }
+        sediment = _success(await call("sediment_add", **sediment_request))["data"]
+        assert _success(await call("sediment_add", **sediment_request))["data"] == sediment
+        sediment_conflict = _error(
+            await call("sediment_add", **{**sediment_request, "summary": "Changed lesson"}),
+            "IDEMPOTENCY_CONFLICT",
+        )
+        assert sediment_conflict["error"]["details"] == {
+            "operation": "sediment_add",
+            "idempotency_key": "mcp-sediment-1",
+        }
+        reusable = _success(await call("search", query="reusable"))["data"]
+        assert reusable["total_matches"] == 1
+        assert reusable["items"][0]["type"] == "sediment"
+        assert reusable["items"][0]["id"] == sediment["id"]
+        assert reusable["items"][0]["node_id"] == root_id
+        assert reusable["items"][0]["source_node_id"] == leaf_id
+
+        for index in range(3):
+            _success(await call("leaf_add", parent_id=root_id, title=f"Page token {index}"))
+        first_page = _success(await call("search", query="page token", limit=2))["data"]
+        assert first_page["total_matches"] == 3
+        assert len(first_page["items"]) == 2
+        assert first_page["truncated"] is True
+        assert first_page["next_cursor"] is not None
+        second_page = _success(
+            await call(
+                "search",
+                query="page token",
+                limit=2,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert second_page["total_matches"] == 3
+        assert len(second_page["items"]) == 1
+        assert second_page["truncated"] is False
+        assert second_page["next_cursor"] is None
+        assert len({item["id"] for item in first_page["items"] + second_page["items"]}) == 3
+
+        invalid_query = await call("search", query="   ")
+        _error(invalid_query, "INVALID_ARGUMENT")
+        invalid_days = await call("tree_overview", dormant_after_days=0)
+        _error(invalid_days, "INVALID_ARGUMENT")
+
+        finished = _success(
+            await call(
+                "leaf_finish",
+                leaf_id=leaf_id,
+                claim_id=claim["claim_id"],
+                fence=claim["fence"],
+                outcome="done",
+            )
+        )["data"]
+        assert finished["outcome"] == "done"
+        archived = _success(await call("branch_archive", branch_id=plan["id"]))["data"]
+        assert archived["id"] == plan["id"]
+        assert archived["archived_at"]
+
+        visible = _success(await call("tree_overview", max_depth=3, limit=100))["data"]
+        assert plan["id"] not in {node["id"] for node in visible["nodes"]}
+        assert leaf_id not in {node["id"] for node in visible["nodes"]}
+        assert visible["total_visible_nodes"] == 4
+        hidden_search = _success(await call("search", query="phoenix"))["data"]
+        assert hidden_search["total_matches"] == 0
+        archived_search = _success(await call("search", query="phoenix", include_archived=True))[
+            "data"
+        ]
+        assert archived_search["total_matches"] == 1
+        assert archived_search["items"][0]["archived"] is True
+        with_archived = _success(
+            await call("tree_overview", max_depth=3, limit=100, include_archived=True)
+        )["data"]
+        archived_nodes = {node["id"]: node for node in with_archived["nodes"]}
+        assert archived_nodes[plan["id"]]["archived"] is True
+        assert archived_nodes[leaf_id]["archived"] is True
+        assert archived_nodes[leaf_id]["depth"] == 2
+        hidden_detail = await call("node_get", node_id=plan["id"])
+        _error(hidden_detail, "ARCHIVED")
+        archived_detail = _success(
+            await call("node_get", node_id=plan["id"], include_archived=True)
+        )["data"]
+        assert archived_detail["node"]["archived_at"] == archived["archived_at"]
+
+        restored = _success(await call("branch_restore", branch_id=plan["id"]))["data"]
+        assert restored["id"] == plan["id"]
+        assert restored["archived_at"] is None
+        visible_again = _success(await call("tree_overview", max_depth=3, limit=100))["data"]
+        assert plan["id"] in {node["id"] for node in visible_again["nodes"]}
+        assert leaf_id in {node["id"] for node in visible_again["nodes"]}
+        assert visible_again["total_visible_nodes"] == 6
+        restored_search = _success(await call("search", query="phoenix"))["data"]
+        assert restored_search["total_matches"] == 1
+        assert restored_search["items"][0]["archived"] is False
+
+        restored_detail = _success(await call("node_get", node_id=leaf_id))["data"]
+        assert restored_detail["effective_status"] == "done"
+        assert restored_detail["source_update"]["stale"] is True
+        assert len(restored_detail["outputs"]["items"]) == 2
+
+    _run(scenario())
+
+
 def test_uninitialized_and_invalid_requests_use_the_same_envelope(
     tmp_path: Path,
 ) -> None:
@@ -745,7 +994,7 @@ def test_uninitialized_and_invalid_requests_use_the_same_envelope(
             await initialized_server.call_tool("doc_get", {"document_id": "not-a-uuid"}),
             "INVALID_ARGUMENT",
         )
-        assert blank["meta"]["schema_version"] == 2
+        assert blank["meta"]["schema_version"] == 3
 
         uninitialized_by_reader = await missing_server.call_tool("no_such_tool", {})
         _error(uninitialized_by_reader, "NOT_FOUND")

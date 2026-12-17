@@ -25,6 +25,7 @@ class ErrorCode:
     NODE_REVISION_CONFLICT = "NODE_REVISION_CONFLICT"
     HAS_ACTIVE_CLAIM = "HAS_ACTIVE_CLAIM"
     ARCHIVED = "ARCHIVED"
+    IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT"
     CYCLE_DETECTED = "CYCLE_DETECTED"
     STORE_BUSY = "STORE_BUSY"
     SCHEMA_TOO_NEW = "SCHEMA_TOO_NEW"
@@ -45,6 +46,7 @@ ERROR_HINTS = {
     ErrorCode.NODE_REVISION_CONFLICT: "Read the latest node metadata and retry the edit.",
     ErrorCode.HAS_ACTIVE_CLAIM: "Wait for, release, or finish the active claim first.",
     ErrorCode.ARCHIVED: "Restore the archived branch before operating on it.",
+    ErrorCode.IDEMPOTENCY_CONFLICT: "Use a new idempotency_key for a different request.",
     ErrorCode.CYCLE_DETECTED: "Remove the dependency that creates a cycle.",
     ErrorCode.STORE_BUSY: "Back off briefly and retry the same operation.",
     ErrorCode.SCHEMA_TOO_NEW: "Use a newer task-tree version that supports this workspace database.",

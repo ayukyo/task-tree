@@ -12,6 +12,8 @@
 
 这里的“支持”仅限于表中写明的宿主版本与验证范围，不代表所有操作系统、终端或分发方式均已验证。
 
+上述真实宿主记录针对已发布的 `v0.1.0`（17 个 P0 工具）。当前主分支 `0.2.0.dev0` 新增的搜索、归档/恢复、休眠/来源提示与幂等仅完成内核和 MCP 协议层自动化，尚未在 Cursor、Codex 或其它真实宿主重测，不能把下表旧记录当作新工具已验证。
+
 ## 2. Agent 宿主验证矩阵
 
 | 宿主 | 状态 | 实测版本与接入路径 | 已验证场景与边界 |
@@ -72,6 +74,16 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | GitHub Actions：`windows-latest` × Python 3.10 / 3.14 | 完整套件通过 | 同一 [CI run](https://github.com/ayukyo/task-tree/actions/runs/49988195084) 中两个 Windows job 成功，包含 MCP/stdio 自动化测试。 |
 
 发布提交的四组远端 CI 以 GitHub Actions 结果为准，也会在发布说明中记录。
+
+### 0.2.0.dev0（M3 第一切片，未发布）
+
+| 环境 | 结果 | 范围与说明 |
+| --- | --- | --- |
+| WSL2 Ubuntu + CPython 3.10.12 | 完整套件 **115 个用例通过** | 在开发切片版本号 `0.2.0.dev0` 上运行；包含真实 stdio MCP 协议层对 20 个工具（含 `search`、`branch_archive`、`branch_restore`、休眠参数及幂等键）的成功/失败路径、后端全部既有与新增测试。 |
+| Windows + CPython 3.15.0（本机受限沙箱） | **106 项非 MCP 测试通过** | 同一版本号上排除 `tests/test_mcp.py` 后运行；本机沙箱阻止 loopback，未运行异步 MCP 用例，不是产品失败。 |
+| GitHub Actions 当前开发提交 | 待提交后记录 | 需要四组 Windows/Linux × Python 3.10/3.14 对 `0.2.0.dev0` 当前提交的结果；旧 `40cc74a` 的通过结果不能替代。 |
+
+本轮没有新增真实宿主验收证据，也没有发布 `v0.2.0`。当前兼容性记录不改变任何宿主的已验证范围：Cursor/Codex 的结论属于 `v0.1.0`，新工具真实宿主路径仍为未验证。
 
 ## 4. 维护规则
 

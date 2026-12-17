@@ -1,6 +1,6 @@
 # 文档索引
 
-本目录保存 task-tree 的长期设计、计划与开发说明。产品与架构设计以 v0.1 草案为基线；M1 与 M2（MCP/SKILL）已作为 `v0.1.0` 交付，真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)。M3 能力仍属规划，不因已发布就视为可用。
+本目录保存 task-tree 的长期设计、计划与开发说明。M1 与 M2（MCP/SKILL）已作为 `v0.1.0` 交付，真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)。当前主分支为 M3 第一切片开发版 `0.2.0.dev0`（未发布）：搜索、归档/恢复、休眠/来源提示与追加写入幂等已实装并通过本地自动化，导出/导入、真实自举、真实宿主重测与 v0.2.0 发布仍未完成；M3 不因部分切片实装就视为全部可用或已完成。
 
 ## 建议阅读顺序
 
@@ -19,14 +19,14 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.1，待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、MVP 验收。 |
-| [architecture.md](architecture.md) | 草案 v0.1；M1 与 M2 工具面/SKILL 已同步实装 | 分层、技术选型、数据模型、并发协议、17 个 MCP 工具与返回约定、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v0.1；M1/M2 已交付，M3 待开始 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [development.md](development.md) | 生效，随 `0.1.0` 同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、构建与 CI。 |
-| [compat.md](compat.md) | 随实测更新，`v0.1.0` 验收已记录 | 协议客户端与平台验证结果、宿主验证矩阵与覆盖边界、维护规则。 |
+| [requirements.md](requirements.md) | 草案 v0.2（M3 进行中） | 产品定位、概念与不变量、功能/非功能需求、暂定决议、MVP 验收与当前切片状态。 |
+| [architecture.md](architecture.md) | 草案 v0.2（开发中）；schema v3 与 20 个 MCP 工具同步开发版 | 分层、技术选型、数据模型、并发协议、搜索/归档/幂等、SKILL 协议、安全与分发。 |
+| [development-plan.md](development-plan.md) | 草案 v0.2；M1/M2 已交付，M3 第一切片实装中 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [development.md](development.md) | 随 `0.2.0.dev0` 开发版同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、构建与 CI。 |
+| [compat.md](compat.md) | 随实测更新；`v0.1.0` 宿主验收与 `0.2.0.dev0` 自动化已记录 | 协议客户端与平台验证结果、宿主验证矩阵与覆盖边界、维护规则；新工具未真实宿主重验。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
 | [SKILL.md](../skills/task-tree/SKILL.md) | 生效，随工具面同步 | 面向 Agent 的任务树使用协议；`references/` 提供工具速查与恢复。 |
-| [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0` 的新增、变更与已知限制。 |
+| [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0` 已发布记录、未发布 M3 切片与已知限制。 |
 
 ## 维护约定
 

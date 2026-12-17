@@ -121,8 +121,10 @@ class TaskTreeMCPServer(MCPServer):
         )
         return (
             "task-tree is a local-first project knowledge and task tree. Start with "
-            "tree_overview, then read a node with node_get before changing its children or "
-            "documents. node_get returns document metadata only; use doc_get for full content. "
+            "tree_overview or search to locate work, then read a node with node_get before "
+            "changing its children or documents. node_get returns document metadata only; "
+            "use doc_get for full content. Archived branches are hidden by default; pass "
+            "include_archived when historical context is needed. "
             "Call leaf_claim before working a leaf, and keep claim_id and fence for renew, "
             "output_add, release and finish. Errors carry a stable error.code; after a claim, "
             "fence or revision conflict, re-read state before retrying. "
@@ -284,7 +286,9 @@ class TaskTreeMCPServer(MCPServer):
             description=(
                 "Read an overview of the task tree: project identity, schema version, a "
                 "bounded depth-limited view of visible nodes, leaf status counts, and "
-                "pagination metadata. Start here."
+                "pagination metadata. Archived subtrees are hidden by default. Long-inactive "
+                "branches are flagged dormant from activity across their whole subtree; "
+                "dormancy is only a display hint and never blocks work. Start here."
             ),
             annotations=_read_annotations("Task tree overview"),
             structured_output=False,
@@ -297,9 +301,24 @@ class TaskTreeMCPServer(MCPServer):
             cursor: Annotated[
                 str | None, Field(description="Opaque next_cursor from a previous overview.")
             ] = None,
+            include_archived: Annotated[
+                bool, Field(description="Include archived branches and their subtrees.")
+            ] = False,
+            dormant_after_days: Annotated[
+                int,
+                Field(
+                    description="Days without subtree activity before a branch is shown as dormant (1-3650)."
+                ),
+            ] = 30,
         ) -> CallToolResult:
             return server._operation(
-                lambda tree: tree.tree_overview(max_depth=max_depth, limit=limit, cursor=cursor)
+                lambda tree: tree.tree_overview(
+                    max_depth=max_depth,
+                    limit=limit,
+                    cursor=cursor,
+                    include_archived=include_archived,
+                    dormant_after_days=dormant_after_days,
+                )
             )
 
         @server.tool(
@@ -307,7 +326,8 @@ class TaskTreeMCPServer(MCPServer):
             description=(
                 "Read one node's metadata, effective status, active claim summary, and "
                 "paginated lists of child nodes, document metadata, outputs and sediments. "
-                "Document bodies are not included; use doc_get."
+                "Document bodies are not included; use doc_get. For a leaf created from a "
+                "managed document, source_update reports whether the source has newer revisions."
             ),
             annotations=_read_annotations("Get task tree node"),
             structured_output=False,
@@ -331,7 +351,7 @@ class TaskTreeMCPServer(MCPServer):
                 str | None, Field(description="Sediments pagination cursor.")
             ] = None,
             include_archived: Annotated[
-                bool, Field(description="Include archived leaves in child lists.")
+                bool, Field(description="Include archived children and related records.")
             ] = False,
         ) -> CallToolResult:
             return server._operation(
@@ -486,6 +506,69 @@ class TaskTreeMCPServer(MCPServer):
             leaf_id: Annotated[str, Field(description="Terminal leaf node id.")],
         ) -> CallToolResult:
             return server._operation(lambda tree: tree.leaf_promote(leaf_id))
+
+        @server.tool(
+            name="search",
+            description=(
+                "Search nodes (title and brief), current document revisions, outputs and "
+                "sediment summaries by case-insensitive substring. Returns bounded snippets "
+                "with the owning node location, supports pagination, and hides archived "
+                "subtrees unless include_archived is true."
+            ),
+            annotations=_read_annotations("Search task tree"),
+            structured_output=False,
+        )
+        def search(
+            query: Annotated[
+                str, Field(description="Non-empty keyword or phrase (up to 200 characters).")
+            ],
+            limit: Annotated[
+                int, Field(description="Maximum results in this page (1-50; default 20).")
+            ] = 20,
+            cursor: Annotated[
+                str | None, Field(description="Opaque next_cursor from a previous search.")
+            ] = None,
+            include_archived: Annotated[
+                bool, Field(description="Include matches in archived subtrees.")
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.search(
+                    query,
+                    limit=limit,
+                    cursor=cursor,
+                    include_archived=include_archived,
+                )
+            )
+
+        @server.tool(
+            name="branch_archive",
+            description=(
+                "Hide a non-trunk branch and its subtree from default reads without deleting "
+                "data. Rejected with HAS_ACTIVE_CLAIM when any leaf in the subtree has an "
+                "unexpired active claim. The trunk cannot be archived."
+            ),
+            annotations=_write_annotations("Archive branch"),
+            structured_output=False,
+        )
+        def branch_archive(
+            branch_id: Annotated[str, Field(description="Non-trunk branch node id.")],
+        ) -> CallToolResult:
+            return server._operation(lambda tree: tree.branch_archive(branch_id))
+
+        @server.tool(
+            name="branch_restore",
+            description=(
+                "Restore a branch previously archived by clearing only its own archived_at. "
+                "Ancestor and descendant archive flags are not changed."
+            ),
+            annotations=_write_annotations("Restore branch"),
+            structured_output=False,
+        )
+        def branch_restore(
+            branch_id: Annotated[str, Field(description="Archived non-trunk branch node id.")],
+        ) -> CallToolResult:
+            return server._operation(lambda tree: tree.branch_restore(branch_id))
 
         @server.tool(
             name="leaf_block",
@@ -685,6 +768,16 @@ class TaskTreeMCPServer(MCPServer):
             ref: Annotated[
                 str | None, Field(description="Optional durable reference: URL, path or id.")
             ] = None,
+            idempotency_key: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Optional client retry key (up to 128 characters). Retrying the same "
+                        "request returns the first result; reusing it for a different request "
+                        "fails with IDEMPOTENCY_CONFLICT."
+                    )
+                ),
+            ] = None,
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.output_add(
@@ -695,6 +788,7 @@ class TaskTreeMCPServer(MCPServer):
                     title=title,
                     summary=summary,
                     ref=ref,
+                    idempotency_key=idempotency_key,
                 )
             )
 
@@ -725,6 +819,16 @@ class TaskTreeMCPServer(MCPServer):
                 str | None,
                 Field(description="Source revision id, if distilling a managed document."),
             ] = None,
+            idempotency_key: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Optional client retry key (up to 128 characters). Retrying the same "
+                        "request returns the first result; reusing it for a different request "
+                        "fails with IDEMPOTENCY_CONFLICT."
+                    )
+                ),
+            ] = None,
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.sediment_add(
@@ -733,6 +837,7 @@ class TaskTreeMCPServer(MCPServer):
                     summary=summary,
                     source_output_id=source_output_id,
                     source_doc_revision_id=source_doc_revision_id,
+                    idempotency_key=idempotency_key,
                 )
             )
 

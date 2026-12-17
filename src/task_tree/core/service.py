@@ -17,16 +17,18 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from ..clock import Clock, SystemClock, format_time, normalize_utc
+from ..clock import Clock, SystemClock, format_time, normalize_utc, parse_time
 from ..errors import ErrorCode, TaskTreeError
 from ..limits import (
     DEFAULT_BUSY_TIMEOUT_MS,
     DEFAULT_CHILDREN_LIMIT,
     DEFAULT_DOCS_LIMIT,
+    DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_LEASE_SECONDS,
     DEFAULT_OUTPUTS_LIMIT,
     DEFAULT_OVERVIEW_DEPTH,
     DEFAULT_OVERVIEW_LIMIT,
+    DEFAULT_SEARCH_LIMIT,
     DEFAULT_SEDIMENTS_LIMIT,
     MAX_ACTOR_LENGTH,
     MAX_BLOCKED_REASON_LENGTH,
@@ -35,7 +37,9 @@ from ..limits import (
     MAX_DOC_CONTENT_LENGTH,
     MAX_DOC_NOTE_LENGTH,
     MAX_DONE_CRITERIA_LENGTH,
+    MAX_DORMANT_AFTER_DAYS,
     MAX_ID_LENGTH,
+    MAX_IDEMPOTENCY_KEY_LENGTH,
     MAX_LEASE_SECONDS,
     MAX_LIST_LIMIT,
     MAX_OUTPUT_KIND_LENGTH,
@@ -44,6 +48,9 @@ from ..limits import (
     MAX_OVERVIEW_DEPTH,
     MAX_OVERVIEW_LIMIT,
     MAX_PROJECT_NAME_LENGTH,
+    MAX_SEARCH_LIMIT,
+    MAX_SEARCH_QUERY_LENGTH,
+    MAX_SEARCH_SNIPPET_LENGTH,
     MAX_SEDIMENT_SUMMARY_LENGTH,
     MAX_SOURCE_ANCHOR_LENGTH,
     MAX_TITLE_LENGTH,
@@ -146,6 +153,39 @@ def _section(items: list[dict[str, Any]], has_more: bool, next_offset: int) -> d
 
 def _content_sha256(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _request_sha256(payload: dict[str, Any]) -> str:
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _make_snippet(text: str, query: str, max_length: int = MAX_SEARCH_SNIPPET_LENGTH) -> str:
+    """Return a bounded single-line excerpt around the first match."""
+
+    normalized = " ".join(text.split())
+    if not normalized:
+        return ""
+    folded = normalized.casefold()
+    at = folded.find(query.casefold())
+    if at < 0:
+        at = 0
+    if len(normalized) <= max_length:
+        return normalized
+    # Case-folding can change length for a few scripts; the snippet remains an
+    # excerpt, not a byte-accurate offset, so clamp the search position first.
+    at = min(at, len(normalized))
+    context = max(0, (max_length - len(query)) // 2)
+    start = max(0, at - context)
+    end = min(len(normalized), start + max_length)
+    if end - start < max_length:
+        start = max(0, end - max_length)
+    excerpt = normalized[start:end]
+    if start > 0:
+        excerpt = "…" + excerpt[1:]
+    if end < len(normalized):
+        excerpt = excerpt[:-1] + "…"
+    return excerpt
 
 
 class TaskTree:
@@ -492,13 +532,22 @@ class TaskTree:
         max_depth: int = DEFAULT_OVERVIEW_DEPTH,
         limit: int = DEFAULT_OVERVIEW_LIMIT,
         cursor: str | None = None,
+        include_archived: bool = False,
+        dormant_after_days: int = DEFAULT_DORMANT_AFTER_DAYS,
     ) -> dict[str, Any]:
         depth_limit = require_int(max_depth, "max_depth", minimum=1, maximum=MAX_OVERVIEW_DEPTH)
         page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_OVERVIEW_LIMIT)
+        include_archived = require_bool(include_archived, "include_archived")
+        dormant_days = require_int(
+            dormant_after_days,
+            "dormant_after_days",
+            minimum=1,
+            maximum=MAX_DORMANT_AFTER_DAYS,
+        )
         offset = _decode_cursor(cursor, "cursor")
 
         with self.db.read_tx() as conn:
-            _, now = self._now_pair()
+            now_dt, now = self._now_pair()
             project = self._project(conn)
             rows = conn.execute(
                 _NODE_SELECT + " WHERE n.project_id = ? ORDER BY n.created_at, n.rowid",
@@ -522,7 +571,7 @@ class TaskTree:
             depth_truncated = False
             while queue:
                 row, depth = queue.popleft()
-                if row["archived_at"] is not None:
+                if not include_archived and row["archived_at"] is not None:
                     continue
                 scoped.append((row, depth))
                 if row["kind"] == "leaf":
@@ -530,17 +579,125 @@ class TaskTree:
                 child_rows = children.get(row["id"], [])
                 if row["kind"] == "branch" and depth < depth_limit:
                     for child in child_rows:
+                        if not include_archived and child["archived_at"] is not None:
+                            continue
                         queue.append((child, depth + 1))
-                elif row["kind"] == "branch" and any(c["archived_at"] is None for c in child_rows):
+                elif row["kind"] == "branch" and any(
+                    include_archived or c["archived_at"] is None for c in child_rows
+                ):
                     depth_truncated = True
+
+            # Activity is folded from the whole subtree, not just the visible
+            # page, so a branch with recent work below max_depth is not dormant.
+            direct_activity: dict[str, str] = {row["id"]: row["updated_at"] for row in rows}
+            active_direct: dict[str, bool] = {row["id"]: False for row in rows}
+
+            def observe(node_id: str | None, value: str | None) -> None:
+                if node_id in direct_activity and value and value > direct_activity[node_id]:
+                    direct_activity[node_id] = value
+
+            for record in conn.execute(
+                """
+                SELECT c.leaf_id, c.acquired_at, c.last_renewed_at, c.released_at, c.expires_at
+                FROM claims c JOIN nodes n ON n.id = c.leaf_id
+                WHERE n.project_id = ?
+                """,
+                (project["id"],),
+            ):
+                for column in ("acquired_at", "last_renewed_at", "released_at"):
+                    observe(record["leaf_id"], record[column])
+                if record["released_at"] is None and record["expires_at"] > now:
+                    active_direct[record["leaf_id"]] = True
+            for record in conn.execute(
+                """
+                SELECT d.node_id, r.created_at
+                FROM document_revisions r
+                JOIN documents d ON d.id = r.document_id
+                JOIN nodes n ON n.id = d.node_id
+                WHERE n.project_id = ?
+                """,
+                (project["id"],),
+            ):
+                observe(record["node_id"], record["created_at"])
+            for record in conn.execute(
+                """
+                SELECT o.node_id, o.created_at
+                FROM outputs o JOIN nodes n ON n.id = o.node_id
+                WHERE n.project_id = ?
+                """,
+                (project["id"],),
+            ):
+                observe(record["node_id"], record["created_at"])
+            for record in conn.execute(
+                """
+                SELECT s.target_node_id, s.source_node_id, s.created_at
+                FROM sediments s JOIN nodes n ON n.id = s.target_node_id
+                WHERE n.project_id = ?
+                """,
+                (project["id"],),
+            ):
+                observe(record["target_node_id"], record["created_at"])
+                observe(record["source_node_id"], record["created_at"])
+
+            order: list[Any] = []
+            stack = [root]
+            while stack:
+                item = stack.pop()
+                order.append(item)
+                stack.extend(children.get(item["id"], []))
+            subtree_activity = dict(direct_activity)
+            subtree_active = dict(active_direct)
+            for item in reversed(order):
+                parent = item["parent_id"]
+                if parent is not None:
+                    if subtree_activity[item["id"]] > subtree_activity[parent]:
+                        subtree_activity[parent] = subtree_activity[item["id"]]
+                    if subtree_active[item["id"]]:
+                        subtree_active[parent] = True
+
+            archived_cache: dict[str, bool] = {}
+
+            def row_is_archived(node_id: str) -> bool:
+                if node_id in archived_cache:
+                    return archived_cache[node_id]
+                trail: list[str] = []
+                current: str | None = node_id
+                archived = False
+                while current is not None:
+                    if current in archived_cache:
+                        archived = archived_cache[current]
+                        break
+                    trail.append(current)
+                    current_row = by_id[current]
+                    if current_row["archived_at"] is not None:
+                        archived = True
+                        break
+                    current = current_row["parent_id"]
+                for visited in trail:
+                    archived_cache[visited] = archived
+                return archived
+
+            dormant_threshold = timedelta(days=dormant_days)
 
             page = scoped[offset : offset + page_limit]
             has_more = offset + len(page) < len(scoped)
             items: list[dict[str, Any]] = []
             for row, depth in page:
                 visible_children = [
-                    c for c in children.get(row["id"], []) if c["archived_at"] is None
+                    c
+                    for c in children.get(row["id"], [])
+                    if include_archived or c["archived_at"] is None
                 ]
+                last_activity = subtree_activity.get(row["id"]) or None
+                dormant = False
+                if (
+                    row["kind"] == "branch"
+                    and row["parent_id"] is not None
+                    and not row_is_archived(row["id"])
+                    and not subtree_active.get(row["id"], False)
+                    and last_activity is not None
+                ):
+                    dormant = now_dt - parse_time(last_activity) >= dormant_threshold
                 items.append(
                     {
                         "id": row["id"],
@@ -551,6 +708,9 @@ class TaskTree:
                         "depth": depth,
                         "child_count": len(visible_children),
                         "revision": row["revision"],
+                        "archived": row_is_archived(row["id"]),
+                        "dormant": dormant,
+                        "last_activity_at": last_activity,
                     }
                 )
             reasons: list[str] = []
@@ -570,6 +730,8 @@ class TaskTree:
                 "next_cursor": next_cursor,
                 "limit": page_limit,
                 "max_depth": depth_limit,
+                "include_archived": include_archived,
+                "dormant_after_days": dormant_days,
             }
 
     def node_get(
@@ -698,10 +860,33 @@ class TaskTree:
             s_more = len(sediment_rows) > s_limit
             sediments = [dict(item) for item in sediment_rows[:s_limit]]
 
+            source_update = None
+            if row["kind"] == "leaf" and row["origin"] == "document":
+                latest_revision = conn.execute(
+                    """
+                    SELECT revision_no, title, created_at
+                    FROM document_revisions
+                    WHERE document_id = ?
+                    ORDER BY revision_no DESC
+                    LIMIT 1
+                    """,
+                    (row["source_doc_id"],),
+                ).fetchone()
+                if latest_revision is not None:
+                    source_update = {
+                        "document_id": row["source_doc_id"],
+                        "anchored_revision": row["source_revision"],
+                        "latest_revision": latest_revision["revision_no"],
+                        "latest_title": latest_revision["title"],
+                        "latest_revision_created_at": latest_revision["created_at"],
+                        "stale": latest_revision["revision_no"] > row["source_revision"],
+                    }
+
             return {
                 "node": self._node_dict(row),
                 "effective_status": row["effective_status"],
                 "active_claim": active_claim,
+                "source_update": source_update,
                 "children": _section(children, c_more, c_offset + c_limit),
                 "documents": _section(documents, d_more, d_offset + d_limit),
                 "outputs": _section(outputs, o_more, o_offset + o_limit),
@@ -1239,6 +1424,304 @@ class TaskTree:
             return self._node_dict(self._node_row(conn, leaf_key, now))
 
     # ------------------------------------------------------------------
+    # Branch visibility and search (P1)
+    # ------------------------------------------------------------------
+
+    def branch_archive(self, branch_id: str) -> dict[str, Any]:
+        branch_key = _require_id(branch_id, "branch_id")
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            row = self._node_row(conn, branch_key, now)
+            if row["kind"] != "branch":
+                raise TaskTreeError(
+                    ErrorCode.INVALID_NODE_KIND,
+                    "Only a branch node can be archived.",
+                    details={
+                        "node_id": branch_key,
+                        "kind": row["kind"],
+                        "expected": "branch",
+                    },
+                )
+            if row["parent_id"] is None:
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "The trunk is permanent and cannot be archived.",
+                    details={"node_id": branch_key},
+                )
+            if row["archived_at"] is not None:
+                return self._node_dict(row)
+            if self._is_archived(conn, branch_key):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "An ancestor branch is archived; restore it before archiving this branch.",
+                    details={"node_id": branch_key},
+                )
+            active_claim = conn.execute(
+                """
+                WITH RECURSIVE descendants(id) AS (
+                    SELECT id FROM nodes WHERE id = ?
+                    UNION ALL
+                    SELECT n.id FROM nodes n JOIN descendants d ON n.parent_id = d.id
+                )
+                SELECT c.leaf_id, c.actor, c.expires_at
+                FROM claims c JOIN descendants d ON d.id = c.leaf_id
+                WHERE c.released_at IS NULL AND c.expires_at > ?
+                ORDER BY c.expires_at, c.leaf_id
+                LIMIT 1
+                """,
+                (branch_key, now),
+            ).fetchone()
+            if active_claim is not None:
+                raise TaskTreeError(
+                    ErrorCode.HAS_ACTIVE_CLAIM,
+                    "A branch in this subtree has an active claim; release or finish it before archiving.",
+                    details={
+                        "node_id": branch_key,
+                        "leaf_id": active_claim["leaf_id"],
+                        "held_by": active_claim["actor"],
+                        "expires_at": active_claim["expires_at"],
+                    },
+                )
+            conn.execute(
+                """
+                UPDATE nodes
+                SET archived_at = ?, revision = revision + 1, updated_at = ?
+                WHERE id = ?
+                """,
+                (now, now, branch_key),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "branch.archived",
+                "node",
+                branch_key,
+                {"archived_at": now},
+                now,
+            )
+            return self._node_dict(self._node_row(conn, branch_key, now))
+
+    def branch_restore(self, branch_id: str) -> dict[str, Any]:
+        branch_key = _require_id(branch_id, "branch_id")
+        with self.db.write_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            row = self._node_row(conn, branch_key, now)
+            if row["kind"] != "branch":
+                raise TaskTreeError(
+                    ErrorCode.INVALID_NODE_KIND,
+                    "Only a branch node can be restored.",
+                    details={
+                        "node_id": branch_key,
+                        "kind": row["kind"],
+                        "expected": "branch",
+                    },
+                )
+            if row["parent_id"] is None:
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "The trunk is permanent and is never archived.",
+                    details={"node_id": branch_key},
+                )
+            if row["archived_at"] is None:
+                return self._node_dict(row)
+            previous_archived_at = row["archived_at"]
+            conn.execute(
+                """
+                UPDATE nodes
+                SET archived_at = NULL, revision = revision + 1, updated_at = ?
+                WHERE id = ?
+                """,
+                (now, branch_key),
+            )
+            self._event(
+                conn,
+                project["id"],
+                "branch.restored",
+                "node",
+                branch_key,
+                {"previous_archived_at": previous_archived_at},
+                now,
+            )
+            return self._node_dict(self._node_row(conn, branch_key, now))
+
+    def search(
+        self,
+        query: str,
+        *,
+        limit: int = DEFAULT_SEARCH_LIMIT,
+        cursor: str | None = None,
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        query_value = require_text(
+            query,
+            "query",
+            max_length=MAX_SEARCH_QUERY_LENGTH,
+            single_line=True,
+        )
+        page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_SEARCH_LIMIT)
+        include_archived = require_bool(include_archived, "include_archived")
+        offset = _decode_cursor(cursor, "cursor")
+        needle = query_value.casefold()
+
+        with self.db.read_tx() as conn:
+            _, now = self._now_pair()
+            project = self._project(conn)
+            rows = conn.execute(
+                _NODE_SELECT + " WHERE n.project_id = ? ORDER BY n.created_at, n.rowid",
+                (now, project["id"]),
+            ).fetchall()
+            by_id = {row["id"]: row for row in rows}
+            archived_cache: dict[str, bool] = {}
+
+            def is_archived(node_id: str) -> bool:
+                if node_id in archived_cache:
+                    return archived_cache[node_id]
+                trail: list[str] = []
+                current: str | None = node_id
+                archived = False
+                while current is not None:
+                    if current in archived_cache:
+                        archived = archived_cache[current]
+                        break
+                    trail.append(current)
+                    current_row = by_id[current]
+                    if current_row["archived_at"] is not None:
+                        archived = True
+                        break
+                    current = current_row["parent_id"]
+                for visited in trail:
+                    archived_cache[visited] = archived
+                return archived
+
+            def visible(node_id: str) -> bool:
+                return include_archived or not is_archived(node_id)
+
+            def contains(*values: str) -> bool:
+                return any(needle in value.casefold() for value in values)
+
+            def location(node_id: str) -> dict[str, Any]:
+                owner = by_id[node_id]
+                return {
+                    "node_id": node_id,
+                    "node_title": owner["title"],
+                    "node_kind": owner["kind"],
+                    "archived": is_archived(node_id),
+                }
+
+            matches: list[dict[str, Any]] = []
+            for row in rows:
+                if not visible(row["id"]) or not contains(row["title"], row["brief"]):
+                    continue
+                source_text = row["title"] if needle in row["title"].casefold() else row["brief"]
+                matches.append(
+                    {
+                        "type": "node",
+                        "id": row["id"],
+                        **location(row["id"]),
+                        "title": row["title"],
+                        "snippet": _make_snippet(source_text, query_value),
+                        "created_at": row["created_at"],
+                    }
+                )
+
+            documents = conn.execute(
+                """
+                SELECT d.id AS document_id, d.node_id, d.role, r.id AS revision_id,
+                       r.revision_no, r.title, r.content, r.created_at AS revision_created_at
+                FROM documents d
+                JOIN document_revisions r ON r.document_id = d.id
+                JOIN nodes n ON n.id = d.node_id
+                WHERE n.project_id = ?
+                  AND r.revision_no = (
+                      SELECT MAX(r2.revision_no) FROM document_revisions r2
+                      WHERE r2.document_id = d.id
+                  )
+                ORDER BY r.created_at, d.id
+                """,
+                (project["id"],),
+            ).fetchall()
+            for row in documents:
+                if not visible(row["node_id"]) or not contains(row["title"], row["content"]):
+                    continue
+                source_text = row["title"] if needle in row["title"].casefold() else row["content"]
+                matches.append(
+                    {
+                        "type": "document",
+                        "id": row["document_id"],
+                        **location(row["node_id"]),
+                        "title": row["title"],
+                        "role": row["role"],
+                        "revision_id": row["revision_id"],
+                        "revision_no": row["revision_no"],
+                        "snippet": _make_snippet(source_text, query_value),
+                        "created_at": row["revision_created_at"],
+                    }
+                )
+
+            outputs = conn.execute(
+                """
+                SELECT o.id, o.node_id, o.kind, o.title, o.summary, o.created_at
+                FROM outputs o JOIN nodes n ON n.id = o.node_id
+                WHERE n.project_id = ?
+                ORDER BY o.created_at, o.id
+                """,
+                (project["id"],),
+            ).fetchall()
+            for row in outputs:
+                if not visible(row["node_id"]) or not contains(row["title"], row["summary"]):
+                    continue
+                source_text = row["title"] if needle in row["title"].casefold() else row["summary"]
+                matches.append(
+                    {
+                        "type": "output",
+                        "id": row["id"],
+                        **location(row["node_id"]),
+                        "title": row["title"],
+                        "output_kind": row["kind"],
+                        "snippet": _make_snippet(source_text, query_value),
+                        "created_at": row["created_at"],
+                    }
+                )
+
+            sediments = conn.execute(
+                """
+                SELECT s.id, s.target_node_id, s.source_node_id, s.summary, s.created_at
+                FROM sediments s JOIN nodes n ON n.id = s.target_node_id
+                WHERE n.project_id = ?
+                ORDER BY s.created_at, s.id
+                """,
+                (project["id"],),
+            ).fetchall()
+            for row in sediments:
+                if not visible(row["target_node_id"]) or not contains(row["summary"]):
+                    continue
+                matches.append(
+                    {
+                        "type": "sediment",
+                        "id": row["id"],
+                        **location(row["target_node_id"]),
+                        "title": None,
+                        "source_node_id": row["source_node_id"],
+                        "snippet": _make_snippet(row["summary"], query_value),
+                        "created_at": row["created_at"],
+                    }
+                )
+
+            page = matches[offset : offset + page_limit]
+            has_more = offset + len(page) < len(matches)
+            return {
+                "query": query_value,
+                "limit": page_limit,
+                "include_archived": include_archived,
+                "total_matches": len(matches),
+                "items": page,
+                "truncated": has_more,
+                "next_cursor": _encode_cursor(offset + page_limit) if has_more else None,
+            }
+
+    # ------------------------------------------------------------------
     # Documents (append-only revisions)
     # ------------------------------------------------------------------
 
@@ -1724,6 +2207,66 @@ class TaskTree:
                 "closing_note": note_value,
             }
 
+    @staticmethod
+    def _replay_idempotent(
+        conn: Any,
+        *,
+        project_id: str,
+        actor: str,
+        operation: str,
+        key: str | None,
+        request_sha256: str,
+    ) -> dict[str, Any] | None:
+        if key is None:
+            return None
+        row = conn.execute(
+            """
+            SELECT request_sha256, result_json FROM idempotency_keys
+            WHERE project_id = ? AND actor = ? AND operation = ? AND key = ?
+            """,
+            (project_id, actor, operation, key),
+        ).fetchone()
+        if row is None:
+            return None
+        if row["request_sha256"] != request_sha256:
+            raise TaskTreeError(
+                ErrorCode.IDEMPOTENCY_CONFLICT,
+                "This idempotency_key was already used for a different request.",
+                details={"operation": operation, "idempotency_key": key},
+            )
+        return dict(json.loads(row["result_json"]))
+
+    @staticmethod
+    def _remember_idempotent(
+        conn: Any,
+        *,
+        project_id: str,
+        actor: str,
+        operation: str,
+        key: str | None,
+        request_sha256: str,
+        result: dict[str, Any],
+        now: str,
+    ) -> None:
+        if key is None:
+            return
+        conn.execute(
+            """
+            INSERT INTO idempotency_keys(
+                project_id, actor, operation, key, request_sha256, result_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                project_id,
+                actor,
+                operation,
+                key,
+                request_sha256,
+                json.dumps(result, ensure_ascii=False, separators=(",", ":")),
+                now,
+            ),
+        )
+
     def output_add(
         self,
         leaf_id: str,
@@ -1734,6 +2277,7 @@ class TaskTree:
         title: str,
         summary: str | None = None,
         ref: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         leaf_key, claim_key, fence_value = self._credential_args(leaf_id, claim_id, fence)
         kind_value = require_text(kind, "kind", max_length=MAX_OUTPUT_KIND_LENGTH, single_line=True)
@@ -1749,10 +2293,41 @@ class TaskTree:
             )
         )
         ref_value = optional_text(ref, "ref", max_length=MAX_OUTPUT_REF_LENGTH)
+        idempotency_value = (
+            None
+            if idempotency_key is None
+            else require_text(
+                idempotency_key,
+                "idempotency_key",
+                max_length=MAX_IDEMPOTENCY_KEY_LENGTH,
+                single_line=True,
+            )
+        )
+        request_sha256 = _request_sha256(
+            {
+                "leaf_id": leaf_key,
+                "claim_id": claim_key,
+                "fence": fence_value,
+                "kind": kind_value,
+                "title": title_value,
+                "summary": summary_value,
+                "ref": ref_value,
+            }
+        )
 
         with self.db.write_tx() as conn:
             _, now = self._now_pair()
             project = self._project(conn)
+            replayed = self._replay_idempotent(
+                conn,
+                project_id=project["id"],
+                actor=self.actor,
+                operation="output_add",
+                key=idempotency_value,
+                request_sha256=request_sha256,
+            )
+            if replayed is not None:
+                return replayed
             node = conn.execute("SELECT id FROM nodes WHERE id = ?", (leaf_key,)).fetchone()
             if node is None:
                 raise TaskTreeError(
@@ -1794,7 +2369,7 @@ class TaskTree:
                 },
                 now,
             )
-            return {
+            result = {
                 "id": output_id,
                 "node_id": leaf_key,
                 "kind": kind_value,
@@ -1804,6 +2379,17 @@ class TaskTree:
                 "created_by": self.actor,
                 "created_at": now,
             }
+            self._remember_idempotent(
+                conn,
+                project_id=project["id"],
+                actor=self.actor,
+                operation="output_add",
+                key=idempotency_value,
+                request_sha256=request_sha256,
+                result=result,
+                now=now,
+            )
+            return result
 
     def sediment_add(
         self,
@@ -1813,6 +2399,7 @@ class TaskTree:
         summary: str,
         source_output_id: str | None = None,
         source_doc_revision_id: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         target_key = _require_id(target_node_id, "target_node_id")
         source_key = _require_id(source_node_id, "source_node_id")
@@ -1831,10 +2418,39 @@ class TaskTree:
             if source_doc_revision_id is None
             else _require_id(source_doc_revision_id, "source_doc_revision_id")
         )
+        idempotency_value = (
+            None
+            if idempotency_key is None
+            else require_text(
+                idempotency_key,
+                "idempotency_key",
+                max_length=MAX_IDEMPOTENCY_KEY_LENGTH,
+                single_line=True,
+            )
+        )
+        request_sha256 = _request_sha256(
+            {
+                "target_node_id": target_key,
+                "source_node_id": source_key,
+                "summary": summary_value,
+                "source_output_id": output_key,
+                "source_doc_revision_id": revision_key,
+            }
+        )
 
         with self.db.write_tx() as conn:
             _, now = self._now_pair()
             project = self._project(conn)
+            replayed = self._replay_idempotent(
+                conn,
+                project_id=project["id"],
+                actor=self.actor,
+                operation="sediment_add",
+                key=idempotency_value,
+                request_sha256=request_sha256,
+            )
+            if replayed is not None:
+                return replayed
             target = self._node_row(conn, target_key, now)
             if target["kind"] != "branch":
                 raise TaskTreeError(
@@ -1949,7 +2565,7 @@ class TaskTree:
                 },
                 now,
             )
-            return {
+            result = {
                 "id": sediment_id,
                 "target_node_id": target_key,
                 "source_node_id": source_key,
@@ -1959,3 +2575,14 @@ class TaskTree:
                 "created_by": self.actor,
                 "created_at": now,
             }
+            self._remember_idempotent(
+                conn,
+                project_id=project["id"],
+                actor=self.actor,
+                operation="sediment_add",
+                key=idempotency_value,
+                request_sha256=request_sha256,
+                result=result,
+                now=now,
+            )
+            return result

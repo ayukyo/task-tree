@@ -339,7 +339,28 @@ _MIGRATION_2 = Migration(
     ),
 )
 
-MIGRATIONS: tuple[Migration, ...] = (_MIGRATION_1, _MIGRATION_2)
+_MIGRATION_3 = Migration(
+    version=3,
+    name="idempotency_keys",
+    statements=(
+        """
+        CREATE TABLE idempotency_keys (
+            project_id TEXT NOT NULL REFERENCES projects(id),
+            actor TEXT NOT NULL CHECK (length(trim(actor)) > 0),
+            operation TEXT NOT NULL CHECK (operation IN ('output_add', 'sediment_add')),
+            key TEXT NOT NULL CHECK (length(trim(key)) > 0),
+            request_sha256 TEXT NOT NULL,
+            result_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (project_id, actor, operation, key)
+        )
+        """,
+        "CREATE TRIGGER idempotency_keys_no_update BEFORE UPDATE ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'idempotency records are immutable'); END",
+        "CREATE TRIGGER idempotency_keys_no_delete BEFORE DELETE ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'idempotency records cannot be deleted'); END",
+    ),
+)
+
+MIGRATIONS: tuple[Migration, ...] = (_MIGRATION_1, _MIGRATION_2, _MIGRATION_3)
 SUPPORTED_SCHEMA_VERSION = MIGRATIONS[-1].version
 
 

@@ -1,6 +1,6 @@
 # 文档索引
 
-本目录保存 task-tree 的长期设计、计划与开发说明。M1 与 M2（MCP/SKILL）已作为 `v0.1.0` 交付；M3 的搜索、归档/恢复、休眠/来源提示、追加写入幂等，以及仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入已作为 `v0.2.0` 交付；M4 的可信分发与安装验证基线已作为 `v0.3.0` 交付（发布工作流、干净 venv 与 `uvx` 的 CLI/MCP 冒烟、默认关闭的 PyPI Trusted Publishing 配置；尚未上传 PyPI）；**`v0.4.0` 已发布** `tree_overview` 节点条目的只读 `active_claim`，让协调者直接看到有效叶子认领的执行者与过期时间，不暴露认领凭据，工具面仍为 20 个、schema 仍为 v3。[v0.4.0 发布验证记录](evidence/v0.4.0-release-verification.md)保存本地回归、构建摘要与发布结果。真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)。`v0.2.0` 的新工具与快照已由两个独立 Codex CLI 会话完成自举复测；Cursor CLI 的 M3 复测尝试被周配额阻断，Cursor 的 M3 新能力仍未验证。`v0.3.0` 发布后另补录了 Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各一次 M3 单会话实测（各有边界，未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)；另把稳定 `v0.3.0` 安装到维护者本机 Claude Code 与 Codex 的用户级全局环境，见[v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md)。M4 的其余候选（PyPI 实际上传、叶子依赖、写范围提示、宿主插件/MCPB/注册表等）只列在计划中，当前不提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。M1 与 M2（MCP/SKILL）已作为 `v0.1.0` 交付；M3 的搜索、归档/恢复、休眠/来源提示、追加写入幂等，以及仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入已作为 `v0.2.0` 交付；M4 的可信分发与安装验证基线已作为 `v0.3.0` 交付（发布工作流、干净 venv 与 `uvx` 的 CLI/MCP 冒烟、默认关闭的 PyPI Trusted Publishing 配置；尚未上传 PyPI）；**`v0.4.0` 已发布** `tree_overview` 节点条目的只读 `active_claim`，让协调者直接看到有效叶子认领的执行者与过期时间，不暴露认领凭据，工具面仍为 20 个、schema 仍为 v3。[v0.4.0 发布验证记录](evidence/v0.4.0-release-verification.md)保存本地回归、构建摘要与发布结果。真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)。`v0.2.0` 的新工具与快照已由两个独立 Codex CLI 会话完成自举复测；Cursor CLI 的 M3 复测尝试被周配额阻断，Cursor 的 M3 新能力仍未验证。`v0.3.0` 发布后另补录了 Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各一次 M3 单会话实测（各有边界，未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)；另把稳定 `v0.3.0` 安装到维护者本机 Claude Code 与 Codex 的用户级全局环境，见[v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md)。发布稳定 `v0.4.0` 后，又按稳定里程碑约定把本机 WSL2 CLI 与两处全局技能/MCP 同步到 `0.4.0`，见[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)。M4 的其余候选（PyPI 实际上传、叶子依赖、写范围提示、宿主插件/MCPB/注册表等）只列在计划中，当前不提供。
 
 ## 建议阅读顺序
 
@@ -16,7 +16,8 @@
 10. [v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md) —— Claude Code 与 DSH 各一次 M3 单会话验收、快照往返、数据库回查、边界与留档哈希。
 11. [v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md) —— 稳定版本安装到维护者本机 Claude Code 与 Codex 全局 SKILL/MCP 的产物摘要、只读实测与边界。
 12. [v0.4.0 发布验证记录](evidence/v0.4.0-release-verification.md) —— 树总览活动认领人增强的本地回归、wheel 摘要、标签发布结果与边界。
-13. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+13. [v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md) —— 稳定 `v0.4.0` 同步到维护者本机 WSL2、Claude Code 与 Codex 的产物/技能摘要、真实只读实测与边界。
+14. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -35,6 +36,7 @@
 | [v0.3.0-m3-host-retest.md](evidence/v0.3.0-m3-host-retest.md) | 已完成的真实宿主补测摘要（有边界） | 2026-12-17 `v0.3.0` 发布后 Claude Code 与 DSH 各一次 M3 单会话验收、快照/拒绝路径、边界与原始日志哈希；不包含原始日志或凭据。 |
 | [v0.3.0-global-host-install.md](evidence/v0.3.0-global-host-install.md) | 已完成的安装与只读验证摘要（有边界） | 2026-12-17 稳定 `v0.3.0` 安装到维护者本机 Claude Code 与 Codex 用户级全局 SKILL/MCP；产物/技能摘要、真实 `tree_overview` 调用、未验证项与后续稳定里程碑同步步骤。 |
 | [v0.4.0-release-verification.md](evidence/v0.4.0-release-verification.md) | 已完成的本地验证与发布记录 | 2026-12-18 `v0.4.0` 的 133/124 自动化、Ruff/锁文件检查、wheel/sdist 摘要、全新 venv 冒烟与发布结果。 |
+| [v0.4.0-global-host-install.md](evidence/v0.4.0-global-host-install.md) | 已完成的安装与只读验证摘要（有边界） | 2026-12-18 稳定 `v0.4.0` 同步到维护者本机 WSL2、Claude Code 与 Codex 的用户级全局 SKILL/MCP；标签构建产物摘要、技能哈希、真实只读 `tree_overview` 调用、会话与未验证项。 |
 | [SKILL.md](../skills/task-tree/SKILL.md) | 生效，随工具面同步 | 面向 Agent 的任务树使用协议；`references/` 提供工具速查与恢复。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0` 发布记录、开发过程与已知限制。 |
 

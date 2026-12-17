@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)与 [v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)与 [v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)。
 
 ## 1. 结论摘要
 
@@ -17,6 +17,8 @@
 这里的“支持”仅限于表中写明的宿主版本与验证范围，不代表所有操作系统、终端或分发方式均已验证。
 
 验证结论按版本与场景分界：`v0.1.0` 的 17 个 P0 工具与多会话并发/恢复结论来自 Cursor + Codex；`v0.2.0` 的 20 工具面与快照以 Codex 双会话自举为主；`v0.3.0` 发布后，Claude Code 与 DSH 各补上 **M3 单会话**实测，但两者都未完成租约/并发/恢复等多会话支持性验收。**Cursor 的 M3 新能力仍未验证，CodeBuddy、WorkBuddy 等其他宿主也未实测**；不能把旧记录或单会话补测当作新工具已在所有宿主、所有场景通过。
+
+2026-12-18 发布稳定 `v0.4.0` 后，维护者本机把 WSL2 CLI 与 Claude Code、Codex 的用户级全局技能/MCP 同步到 `0.4.0`；两套宿主各一次真实只读 `tree_overview` 均返回 `meta.version=0.4.0` 与同一项目的 5 个可见节点（实测版本 Claude Code `2.1.346`、Codex CLI `0.177.4`）。这是安装与只读读取验证，不增加宿主支持结论，也不代表全局技能自动触发、写路径或多会话验收；见 [v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)。
 
 ## 2. Agent 宿主验证矩阵
 
@@ -137,6 +139,17 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | PyPI 可信发布（OIDC） | **未执行 / 开关默认关闭** | 仓库变量 `PYPI_PUBLISH_ENABLED` 与 PyPI Trusted Publisher 未配置；没有凭证、密码或长期 token，不外推为已发布 PyPI。`uvx --from task-tree` 当前不可用。 |
 
 两项真实补测的会话/叶子/产物 ID、数据库回查、摘录哈希与未覆盖边界见 [v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。当前可用安装渠道为源码、annotated Git 标签的 `uv tool install`/`uvx --from git+...` 与本地构建 wheel；MCPB、MCP Registry、宿主插件与 PyPI 实际上传未交付。
+
+### 0.4.0（正式发布：树总览活动认领人）
+
+`v0.4.0` 只给 `tree_overview` 的节点条目新增只读 `active_claim`，不增加 MCP 工具数量或改变 schema/领域状态机。其自动化、远端发布与全局安装读取记录如下；细节见[v0.4.0 发布验证记录](evidence/v0.4.0-release-verification.md)与[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)。
+
+| 环境 | 结果 | 范围与说明 |
+| --- | --- | --- |
+| WSL2 Ubuntu + CPython 3.10.12；Windows CPython 3.15.0（本机受限沙箱） | **133 passed** / **124 passed（非 MCP）**；Ruff、`uv lock --check` 通过 | `0.4.0` 版本回归；Windows 排除 `tests/test_mcp.py`，不宣称该环境执行了 MCP 测试。 |
+| GitHub Actions 发布提交 `c0e5b3e` | 四组 job **全部通过** | Ubuntu/Windows × Python 3.10/3.14；[CI run 50096143806](https://github.com/ayukyo/task-tree/actions/runs/50096143806)。 |
+| 标签 `v0.4.0` 发布流水线 | 构建/安装冒烟 **成功**；PyPI job **skipped** | [Release run 50096167455](https://github.com/ayukyo/task-tree/actions/runs/50096167455)；clean venv 与 `uvx --from <wheel>` 冒烟通过，PyPI 仍未上传。 |
+| 维护者本机全局宿主（Windows CLI → WSL2 MCP） | **安装与只读读取通过（有边界）** | WSL2 `uv tool` 安装标签构建的 wheel，版本 `0.4.0`；Claude Code `2.1.346` 与 Codex CLI `0.177.4` 各一次只读 `tree_overview` 均返回同一项目和 `meta.version=0.4.0`。未验证自动触发、写路径、并发或恢复。 |
 
 ## 4. 维护规则
 

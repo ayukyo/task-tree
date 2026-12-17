@@ -172,12 +172,12 @@ SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL
 需要让每个项目会话都能直接使用 task-tree 时，把**已带稳定标签**的版本安装为用户级环境，而不是指向开发工作树：
 
 1. 确认该标签对应已通过自动化、有发布证据且版本号清晰的里程碑；工作树、候选标签和临时构建产物不替换稳定安装。
-2. 从标签导出完整技能目录，例如 `git archive --format=zip v0.3.0 skills/task-tree`，解压后把整个 `skills/task-tree` 放到宿主的用户级技能目录。本机实测位置是 Claude Code 的 `~/.claude/skills/task-tree` 与 Codex 的 `~/.agents/skills/task-tree`；只复制 `SKILL.md` 会丢失工具与恢复参考。
-3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree`；若网络不允许直连而本地已有同版本发布产物，可安装该产物，但必须核对版本与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
+2. 从标签导出完整技能目录，例如 `git archive --format=zip v0.4.0 skills/task-tree`，解压后把整个 `skills/task-tree` 放到宿主的用户级技能目录。本机实测位置是 Claude Code 的 `~/.claude/skills/task-tree` 与 Codex 的 `~/.agents/skills/task-tree`；只复制 `SKILL.md` 会丢失工具与恢复参考。
+3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.4.0" task-tree`；若网络不允许直连而本地已有同版本发布产物，可从标签干净导出后构建或使用已核对的产物，但必须核对版本、来源与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
 4. 用宿主自己的 CLI 添加**用户级** stdio MCP。Windows 宿主可指向 `wsl.exe` 与 WSL2 中持久安装的可执行文件；不要传 `--workspace`，让各项目会话读取宿主当前工作目录所属的 `.task-tree/tree.db`，并用不同 actor 区分宿主。
 5. 分别从真实项目目录启动 Claude Code 与 Codex，调用至少一个只读工具（如 `tree_overview`），核对返回的项目与节点数量。该核对只证明安装、连接和读取；写路径、并发及跨会话能力仍按兼容性记录单独验收。
 
-2026-12-17 在维护者本机实测的是稳定 `task-tree 0.3.0`：Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 均经用户级注册读取到同一个真实项目。命令、wheel/技能摘要、两项调用的边界与“每个稳定里程碑再同步”的约定见[v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md)；那次验证没有安装工作树里尚未发布的 `active_claim` 改动。
+2026-12-18 已把本机全局宿主从 `v0.3.0` 同步到稳定 `task-tree 0.4.0`：从 annotated tag 干净导出并构建 wheel，`uv tool install --force` 安装到 WSL2，Claude Code 与 Codex 两处全局技能目录同步为标签中的三个文件，既有用户级 MCP 注册保持指向该 WSL2 入口。实测 Claude Code `2.1.346` 与 Codex CLI `0.177.4` 各一次只读 `tree_overview` 均返回同一真实项目、5 个可见节点与 `meta.version=0.4.0`。产物/技能摘要、调用、边界与“每个稳定里程碑再同步”的约定见[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)；这次没有测试全局技能自动触发、写路径或并发。`v0.3.0` 的历史安装记录仍见[v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md)。
 
 ## 6. 在 Python 中直接使用领域内核
 

@@ -18,9 +18,11 @@
 
 **发布后 M3 宿主补测（`v0.3.0`，2026-12-17 文档补录）：** 按 m04717 的“M3 待验收项也要做”，在 `task-tree 0.3.0` 上补做了 Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各一次真实 M3 单会话验收：两者均加载项目 SKILL，经 MCP 完成认领、产出、沉淀、检索、叶子完成闭环；DSH 另验证归档/恢复与可见性过滤，Claude Code 另验证 CLI JSON/Markdown 导出、全新目录恢复后 `data` 完全相等、重复导入与 Markdown 导入拒绝。独立只读回查数据库、原始 JSON 流与哈希，详见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。这是发布后证据补录，不回改 `v0.3.0` 包或标签；**仅单会话**，没有双会话并发/租约接手/原会话恢复，不能据此宣称“已支持”；Cursor M3 仍被周配额阻断而未验证。
 
-**`v0.4.0` 已发布（2026-12-18，自迭代增强）：** 用 `task-tree` 自己治理仓库时发现：`tree_overview` 只给节点与状态，协调者必须逐叶调用 `node_get` 才能看见谁正在执行。因此在总览节点条目增加只读 `active_claim`（`actor`、`expires_at` 或 `null`），不暴露 `claim_id`/fence；不改 schema、工具数或已有字段。功能实现提交 `66e126d` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)；`0.4.0` 版本回归为 WSL 完整套件 133 passed、Windows 非 MCP 124 passed、Ruff 与锁文件检查通过，本地 wheel 通过全新虚拟环境的 CLI + MCP stdio 冒烟。远端 CI、标签发布流水线与全局宿主同步结果将在完成后补录到发布验证证据。
+**`v0.4.0` 已发布（2026-12-18，自迭代增强）：** 用 `task-tree` 自己治理仓库时发现：`tree_overview` 只给节点与状态，协调者必须逐叶调用 `node_get` 才能看见谁正在执行。因此在总览节点条目增加只读 `active_claim`（`actor`、`expires_at` 或 `null`），不暴露 `claim_id`/fence；不改 schema、工具数或已有字段。功能实现提交 `66e126d` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)；`0.4.0` 版本回归为 WSL 完整套件 133 passed、Windows 非 MCP 124 passed、Ruff 与锁文件检查通过，本地 wheel 通过全新虚拟环境的 CLI + MCP stdio 冒烟。发布提交 `c0e5b3e` 的四组 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50096143806)；annotated tag `v0.4.0` 的[Release run 50096167455](https://github.com/ayukyo/task-tree/actions/runs/50096167455) 构建与安装冒烟成功，PyPI job skipped（仍未上传）。详见[v0.4.0 发布验证记录](evidence/v0.4.0-release-verification.md)。
 
 **维护者本机全局宿主（`v0.3.0`，2026-12-17）：** 为让日常 Claude Code 与 Codex 会话不必每次配置项目级 MCP，已从稳定标签导出完整技能到两处用户级技能目录，用各自 CLI 注册用户级 stdio MCP，指向 WSL2 中持久安装的 `task-tree 0.3.0`。两套真实会话均经新注册的 MCP 调用 `tree_overview`，读到同一真实项目的 6 个可见节点；验证边界仅是安装与只读读取。后续约定是每个稳定里程碑（测试、证据与版本清晰后）同步更新两处全局环境，不安装开发工作树；步骤与证据见[v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md)。
+
+**维护者本机全局宿主（`v0.4.0`，2026-12-18）：** 按上一项约定，从 annotated tag `v0.4.0` 干净导出并构建 wheel，在 WSL2 用 `uv tool install --force` 升到 `task-tree 0.4.0`；Claude Code 与 Codex 的两处用户级技能目录同步为该标签的完整三个文件，既有用户级 MCP 注册保留。实测 Claude Code `2.1.346` 与 Codex CLI `0.177.4` 各一次只读 `tree_overview` 均返回真实项目 `eb7b6e23-807e-49e0-a961-a2f8f44e7ac8`、5 个可见节点与 `meta.version=0.4.0`。该结果只证明安装落位和只读读取，不证明自动触发、写路径或并发；产物摘要、技能哈希与边界见[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)。
 
 计划原则：
 

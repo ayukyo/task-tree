@@ -15,7 +15,8 @@
 - 新增/扩展 `tests/test_claims.py` 与 `tests/test_mcp.py` 断言：认领后总览显示执行者与过期时间，续租后更新、过期/释放/完成后清除，且不泄露认领凭据。
 - 功能实现提交 `66e126d` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)（Ubuntu/Windows × Python 3.10/3.14）。
 - `0.4.0` 版本回归：WSL2 Ubuntu + CPython 3.10.12 完整套件 **133 passed**（含真实 stdio MCP）；Windows + CPython 3.15.0 排除 `tests/test_mcp.py` 后 **124 passed**；`uv lock --check`、Ruff 检查与格式检查通过。本地构建的 `task_tree-0.4.0-py3-none-any.whl` 在全新 WSL2 虚拟环境安装后，通过带版本断言的 CLI + MCP stdio 冒烟。
-- 本版本以 annotated tag `v0.4.0` 发布；远端 CI、标签发布流水线与维护者本机全局宿主同步结果在流水线完成后补录。
+- 发布提交 `c0e5b3ebfb67cb5c61e86c904c3ee468751257af` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50096143806)；以 annotated tag `v0.4.0` 发布的[标签流水线](https://github.com/ayukyo/task-tree/actions/runs/50096167455) 构建与真实 MCP 安装冒烟成功，PyPI job 按开关跳过。
+- 维护者本机已从 `v0.4.0` 标签把 WSL2 CLI 与 Claude Code、Codex 两处全局技能同步到 `0.4.0`；真实 Claude Code `2.1.346` 与 Codex CLI `0.177.4` 会话各一次只读 `tree_overview` 均返回 `meta.version=0.4.0` 与同一项目的 5 个可见节点。详见[v0.4.0 全局宿主安装验证](docs/evidence/v0.4.0-global-host-install.md)；这是安装/读取验证，不代表全局技能自动触发或写路径验收。
 
 ### 文档
 

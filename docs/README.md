@@ -67,7 +67,7 @@
 | [SKILL.md](../skills/task-tree/SKILL.md) | 生效，随工具面同步 | 面向 Agent 的任务树使用协议；`references/` 提供工具速查与恢复。 |
 | [v0.12.0-release-verification.md](evidence/v0.12.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-18 `v0.12.0` 终端只读修订目录 `revisions` 的测试先行、本地回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与真实只读验证；不扩大宿主支持范围。 |
 | [v0.12.0-trunk-summary-refresh.md](evidence/v0.12.0-trunk-summary-refresh.md) | 已完成的发布后知识维护与契约记录 | 2026-12-18 真实任务树主干摘要从 `v0.3.0` 旧基线更新为 `v0.12.0`；记录 CAS 修订 3→4、旧修订保留、只读回查、文档契约红绿与“不改运行时/无需重装”边界。 |
-| [v0.13.0-release-verification.md](evidence/v0.13.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-18 `v0.13.0` 搜索类型分面的测试先行、领域/CLI/MCP 回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与真实只读验证；不扩大宿主支持范围。 |
+| [v0.13.0-release-verification.md](evidence/v0.13.0-release-verification.md) | 本地、发布、宿主同步与发布后主干维护记录 | 2026-12-18 `v0.13.0` 搜索类型分面的测试先行、领域/CLI/MCP 回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与真实只读验证；并记录发布后用 CAS 把共享主干摘要 r4→r5 的保留历史刷新与只读回查；不扩大宿主支持范围。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0`、`0.4.1`、`0.5.0`、`0.6.0`、`0.7.0`、`0.7.1`、`0.8.0`、`0.9.0`、`0.9.1`、`0.10.0`、`0.11.0`、`0.12.0`、`0.13.0` 发布记录、开发过程与已知限制。 |
 
 ## 维护约定

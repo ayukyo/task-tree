@@ -167,6 +167,18 @@ Linux / macOS 将 `command` 改为 `/path/to/task-tree/.venv/bin/task-tree`。�
 
 SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL.md` 与 `references/tools.md`、`references/recovery.md`。将整个目录复制或链接到宿主的技能发现位置，或让 Agent 直接读取它；不同宿主的目录、字段与启用步骤不同。真实验收中完整目录分别放到工作区的 `.cursor/skills/task-tree/`（Cursor）、`.agents/skills/task-tree/`（Codex）、`.claude/skills/task-tree/`（Claude Code）与 `.dsh/skills/task-tree/`（DSH）后被会话加载；实际验证状态与边界统一记录在 [兼容性记录](compat.md)，Claude Code 与 DSH 的证据见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。
 
+### 稳定版本全局安装（维护者本机已验证）
+
+需要让每个项目会话都能直接使用 task-tree 时，把**已带稳定标签**的版本安装为用户级环境，而不是指向开发工作树：
+
+1. 确认该标签对应已通过自动化、有发布证据且版本号清晰的里程碑；工作树、候选标签和临时构建产物不替换稳定安装。
+2. 从标签导出完整技能目录，例如 `git archive --format=zip v0.3.0 skills/task-tree`，解压后把整个 `skills/task-tree` 放到宿主的用户级技能目录。本机实测位置是 Claude Code 的 `~/.claude/skills/task-tree` 与 Codex 的 `~/.agents/skills/task-tree`；只复制 `SKILL.md` 会丢失工具与恢复参考。
+3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree`；若网络不允许直连而本地已有同版本发布产物，可安装该产物，但必须核对版本与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
+4. 用宿主自己的 CLI 添加**用户级** stdio MCP。Windows 宿主可指向 `wsl.exe` 与 WSL2 中持久安装的可执行文件；不要传 `--workspace`，让各项目会话读取宿主当前工作目录所属的 `.task-tree/tree.db`，并用不同 actor 区分宿主。
+5. 分别从真实项目目录启动 Claude Code 与 Codex，调用至少一个只读工具（如 `tree_overview`），核对返回的项目与节点数量。该核对只证明安装、连接和读取；写路径、并发及跨会话能力仍按兼容性记录单独验收。
+
+2026-12-17 在维护者本机实测的是稳定 `task-tree 0.3.0`：Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 均经用户级注册读取到同一个真实项目。命令、wheel/技能摘要、两项调用的边界与“每个稳定里程碑再同步”的约定见[v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md)；那次验证没有安装工作树里尚未发布的 `active_claim` 改动。
+
 ## 6. 在 Python 中直接使用领域内核
 
 ```python

@@ -43,6 +43,10 @@ def test_claim_sets_fence_effective_status_and_does_not_leak_credentials(tree, r
     assert overview["leaf_status_counts"]["in_progress"] == 1
     leaf_overview = next(n for n in overview["nodes"] if n["id"] == leaf["id"])
     assert leaf_overview["effective_status"] == "in_progress"
+    assert leaf_overview["active_claim"] == detail["active_claim"]
+    assert "claim_id" not in leaf_overview["active_claim"]
+    assert "fence" not in leaf_overview["active_claim"]
+    assert next(n for n in overview["nodes"] if n["id"] == root_id)["active_claim"] is None
     # Claiming manages the fence, not the metadata revision.
     assert detail["node"]["revision"] == leaf["revision"] == 1
 
@@ -58,7 +62,32 @@ def test_claim_sets_fence_effective_status_and_does_not_leak_credentials(tree, r
         )["fence"]
         == 1
     )
-    assert tree.tree_overview()["leaf_status_counts"]["done"] == 1
+    finished_overview = tree.tree_overview()
+    assert finished_overview["leaf_status_counts"]["done"] == 1
+    assert (
+        next(n for n in finished_overview["nodes"] if n["id"] == leaf["id"])["active_claim"] is None
+    )
+
+
+def test_overview_active_claim_follows_renewal_and_expiry(tree, root_id, clock):
+    leaf = tree.leaf_add(root_id, title="Leased work")
+    claim = tree.leaf_claim(leaf["id"], lease_seconds=60)
+    clock.advance(seconds=30)
+    renewed = tree.leaf_renew(
+        leaf["id"], claim_id=claim["claim_id"], fence=claim["fence"], lease_seconds=120
+    )
+    overview = tree.tree_overview()
+    leaf_overview = next(n for n in overview["nodes"] if n["id"] == leaf["id"])
+    assert leaf_overview["active_claim"] == {
+        "actor": "owner",
+        "expires_at": renewed["expires_at"],
+    }
+
+    clock.advance(seconds=120)
+    expired_overview = tree.tree_overview()
+    expired_leaf = next(n for n in expired_overview["nodes"] if n["id"] == leaf["id"])
+    assert expired_leaf["active_claim"] is None
+    assert expired_leaf["effective_status"] == "open"
 
 
 @pytest.mark.parametrize("lease", [59, 0, -1, 86_401, True, "300", 1.5])
@@ -166,7 +195,9 @@ def test_release_returns_leaf_to_open_but_fences_out_old_credentials(tree, root_
     detail = tree.node_get(leaf["id"])
     assert detail["node"]["effective_status"] == "open"
     assert detail["active_claim"] is None
-    assert tree.tree_overview()["leaf_status_counts"]["open"] == 1
+    overview = tree.tree_overview()
+    assert overview["leaf_status_counts"]["open"] == 1
+    assert next(n for n in overview["nodes"] if n["id"] == leaf["id"])["active_claim"] is None
 
     expect_error(
         ErrorCode.FENCE_STALE,

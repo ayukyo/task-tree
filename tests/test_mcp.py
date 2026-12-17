@@ -549,6 +549,11 @@ def test_all_tools_workflow_guards_and_persistence(tmp_path: Path) -> None:
         assert {item["id"] for item in leaf_detail["outputs"]["items"]} == {output_id}
         assert {item["id"] for item in leaf_detail["documents"]["items"]} == {document_id}
         assert all("content" not in item for item in leaf_detail["documents"]["items"])
+        claimed_overview = _success(await call("tree_overview", max_depth=3, limit=100))["data"]
+        claimed_leaf = next(n for n in claimed_overview["nodes"] if n["id"] == leaf_id)
+        assert claimed_leaf["active_claim"] == leaf_detail["active_claim"]
+        assert "claim_id" not in claimed_leaf["active_claim"]
+        assert "fence" not in claimed_leaf["active_claim"]
 
         bad_fence = await call(
             "leaf_finish",
@@ -701,6 +706,9 @@ def test_all_tools_workflow_guards_and_persistence(tmp_path: Path) -> None:
         }
         assert second_overview["leaf_status_counts"]["open"] == 1
         assert second_overview["total_visible_nodes"] == 4
+        assert (
+            next(n for n in second_overview["nodes"] if n["id"] == leaf_id)["active_claim"] is None
+        )
 
     _run(scenario())
 

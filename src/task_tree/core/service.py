@@ -595,6 +595,7 @@ class TaskTree:
             # page, so a branch with recent work below max_depth is not dormant.
             direct_activity: dict[str, str] = {row["id"]: row["updated_at"] for row in rows}
             active_direct: dict[str, bool] = {row["id"]: False for row in rows}
+            active_claims: dict[str, dict[str, str]] = {}
 
             def observe(node_id: str | None, value: str | None) -> None:
                 if node_id in direct_activity and value and value > direct_activity[node_id]:
@@ -602,7 +603,7 @@ class TaskTree:
 
             for record in conn.execute(
                 """
-                SELECT c.leaf_id, c.acquired_at, c.last_renewed_at, c.released_at, c.expires_at
+                SELECT c.leaf_id, c.actor, c.acquired_at, c.last_renewed_at, c.released_at, c.expires_at
                 FROM claims c JOIN nodes n ON n.id = c.leaf_id
                 WHERE n.project_id = ?
                 """,
@@ -612,6 +613,10 @@ class TaskTree:
                     observe(record["leaf_id"], record[column])
                 if record["released_at"] is None and record["expires_at"] > now:
                     active_direct[record["leaf_id"]] = True
+                    active_claims[record["leaf_id"]] = {
+                        "actor": record["actor"],
+                        "expires_at": record["expires_at"],
+                    }
             for record in conn.execute(
                 """
                 SELECT d.node_id, r.created_at
@@ -715,6 +720,7 @@ class TaskTree:
                         "archived": row_is_archived(row["id"]),
                         "dormant": dormant,
                         "last_activity_at": last_activity,
+                        "active_claim": active_claims.get(row["id"]),
                     }
                 )
             reasons: list[str] = []

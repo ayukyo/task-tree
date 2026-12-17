@@ -4,9 +4,20 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **树总览显示活动认领人**：`tree_overview` 的每个节点条目新增 `active_claim`，对当前仍有效且未释放的叶子认领返回 `{actor, expires_at}`，其他节点为 `null`；与 `node_get` 保持一致，不暴露 `claim_id`/fence。协调者无需逐叶调用 `node_get` 即可看出谁在执行哪个叶子；不改 schema、工具数或既有字段。
+
+### 验证
+
+- 新增/扩展 `tests/test_claims.py` 与 `tests/test_mcp.py` 断言：认领后总览显示执行者与过期时间，续租后更新、过期/释放/完成后清除，且不泄露认领凭据。
+- 本地回归：WSL2 Ubuntu + CPython 3.10.12 完整套件 133 passed（含真实 stdio MCP）；Windows + CPython 3.15.0 排除 `tests/test_mcp.py` 后 124 passed；两侧 Ruff 检查与格式检查通过。尚未发布或更新版本标签。
+- 维护者本机把稳定 `v0.3.0` 安装到 Claude Code 与 Codex 的用户级全局环境；Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 各经新注册 MCP 实际调用 `tree_overview`，读取到同一真实项目的 6 个可见节点。未发布开发版没有安装到全局环境。
+
 ### 文档
 
 - **`v0.3.0` 发布后 M3 真实宿主补测（2026-12-17）**：新增 [v0.3.0 M3 真实宿主补测证据](docs/evidence/v0.3.0-m3-host-retest.md)，记录在 `task-tree 0.3.0` 上使用 Claude Code `2.1.351` 与 DeepSeek Harness（DSH）`0.3.0-rc.1` 各完成一次 M3 单会话真实验收：项目级 SKILL 加载、MCP 认领/产出/沉淀/检索/叶子完成闭环；DSH 另实测归档/恢复与 `include_archived` 可见性，Claude Code 另实测 JSON/Markdown 导出、全新目录恢复后 `data` 等价、重复导入 `PROJECT_EXISTS` 与 Markdown `SNAPSHOT_INVALID`。同步更新兼容性矩阵、需求验收状态、开发计划/说明、架构接入表、README 与文档索引。
+- **稳定版本全局安装记录**：新增 [v0.3.0 全局宿主安装验证](docs/evidence/v0.3.0-global-host-install.md)，记录稳定标签技能/wheel 摘要、Claude Code 与 Codex 的用户级 MCP 注册、真实只读调用结果、未验证边界与后续稳定里程碑的同步约定；开发与测试说明补充通用步骤，README 与文档索引增加入口。
 - 本次只补录发布后证据，**未修改包代码、MCP 工具面、schema、版本号或 `v0.3.0` 标签**，也未发布 PyPI；Cursor 的 M3 复测仍被周配额阻断。Claude Code 与 DSH 均仅完成单会话补测，没有多会话并发、租约接手、旧凭证拒绝或原会话恢复证据，因此不写成“已支持”。
 
 ## [0.3.0] - 2026-12-17

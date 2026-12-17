@@ -2,12 +2,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.2（开发中）；`0.1.0` 已交付 17 个工具；当前主分支 `0.2.0.dev0` 已实装搜索、归档/恢复、休眠/来源提示与幂等键，共 20 个 MCP 工具、schema v3 |
+| 文档状态 | 实现说明 v0.2；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，共 20 个 MCP 工具、schema v3 |
 | 更新日期 | 2026-12-17 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 开发版新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按当前开发版本落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。真实自举、真实宿主重测与 `v0.2.0` 发布尚未完成，仍是 M3 剩余范围。`v0.1.0` 的真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)；当前开发版在 WSL 的内核、快照自动化与 MCP SDK 协议层验证，尚未在真实宿主重测新能力。安装、测试与 Python 用法见[开发与测试说明](development.md)。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断，Claude Code 与 DeepSeek Harness 未实测。安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
@@ -371,7 +371,7 @@ SKILL 是独立发布的指令包，核心文件为 [`skills/task-tree/SKILL.md`
 10. **导出与恢复（仅按明确请求）**：CLI 导出/导入不是 MCP 工具；`task-tree export` 产出可携带 JSON 或只读 Markdown，`task-tree import` 只恢复到全新工作区且拒绝覆盖。JSON 含完整历史与活动认领凭证，按敏感文件保管，不贴进聊天或公开仓库；Markdown 有损且不可导入。不要绕过内核直接替换共享数据库。
 11. **报告**：向用户简洁汇报叶子 ID、状态、产出、沉淀与任何未决阻塞；把树当作项目共享现实，而不是隐藏的内部推理草稿。
 
-SKILL 的规则与内核强制点要区分：例如“先读主干”是行为规范，内核无法也不应强制；独占认领、令牌校验与幂等键冲突由内核强制，SKILL 不能宣称仅凭提示词即可防并发冲突。自动化持续验证 SKILL 文件契约（frontmatter、体量、链接、20 工具与错误码覆盖）。`v0.1.0` 的 M2 验收已在 Cursor CLI 与 Codex CLI 上记录真实多会话行为；覆盖范围与 Cursor 上受配额限制而未验证的原会话恢复子场景以[兼容性记录](compat.md)为准，不外推到其它宿主。`0.2.0.dev0` 的 M3 新增工具目前仅由内核与 MCP 协议自动化覆盖，真实宿主上的新工具验收仍待执行。
+SKILL 的规则与内核强制点要区分：例如“先读主干”是行为规范，内核无法也不应强制；独占认领、令牌校验与幂等键冲突由内核强制，SKILL 不能宣称仅凭提示词即可防并发冲突。自动化持续验证 SKILL 文件契约（frontmatter、体量、链接、20 工具与错误码覆盖）。`v0.1.0` 的 M2 验收已在 Cursor CLI 与 Codex CLI 上记录真实多会话行为；`v0.2.0` 的 M3 新工具与快照已由两个独立 Codex 会话从 SKILL 出发完成自举复测，覆盖边界、Cursor 配额阻断与未验证宿主以[兼容性记录](compat.md)和[v0.2.0 复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)为准，不外推到其它宿主或新场景。
 
 ## 9. 仓库结构与模块边界
 
@@ -411,17 +411,17 @@ task-tree/
 
 | 宿主类别 | MCP 接入方式（通用） | SKILL 接入方式（通用） | 当前验证状态 |
 | --- | --- | --- | --- |
-| Cursor CLI `2026.11.22-e9042b2` | Windows 上由 `wsl.exe` 启动 WSL2 中的 `task_tree mcp`；项目 `.cursor/mcp.json`。 | 工作区 `.cursor/skills/task-tree/` 放完整目录。 | **已验证（有边界）**：独立交付、跨宿主并发、短租约到期被接手与旧凭证拒绝；原会话恢复尝试受周配额限制未完成。见 [compat.md](compat.md)。 |
-| Codex CLI `0.167.0-alpha.3.2` | Windows 上通过 `-c mcp_servers.task-tree.*` 启动 `wsl.exe` + WSL2 `task_tree mcp`。 | 工作区 `.agents/skills/task-tree/` 放完整目录。 | **已验证**：独立交付、跨宿主并发、接手过期租约、旧凭证拒绝，以及恢复原会话后停止盲写。见 [compat.md](compat.md)。 |
+| Cursor CLI `2026.11.22-e9042b2` | Windows 上由 `wsl.exe` 启动 WSL2 中的 `task_tree mcp`；项目 `.cursor/mcp.json`。 | 工作区 `.cursor/skills/task-tree/` 放完整目录。 | **`v0.1.0` 已验证（有边界）**：独立交付、跨宿主并发、短租约到期被接手与旧凭证拒绝；原会话恢复尝试受周配额限制未完成。**M3 复测尝试同样受周配额阻断、未发生工具调用**；不得外推新工具已验证。见 [compat.md](compat.md)。 |
+| Codex CLI `0.167.0-alpha.3.2` | Windows 上通过 `-c mcp_servers.task-tree.*` 启动 `wsl.exe` + WSL2 `task_tree mcp`。 | 工作区 `.agents/skills/task-tree/` 放完整目录。 | **已验证**：`v0.1.0` 独立交付、跨宿主并发、接手过期租约、旧凭证拒绝及恢复原会话后停止盲写；`v0.2.0` 由两个独立会话从 SKILL 出发自举复测搜索、归档/恢复、幂等与快照导出/导入。见 [compat.md](compat.md)。 |
 | Claude Code | 将其配置为启动 `task-tree mcp` 的 stdio server。 | 放入其技能/项目指令发现位置，或让 Agent 直接读取 SKILL。 | 未验证；见 [compat.md](compat.md)。 |
 | DSH | 通过配置式插件/bundle 接入 MCP stdio。 | 按 DSH 技能机制提供 SKILL。 | 未验证。 |
 | 其他宿主 | 只要支持 MCP stdio 即可接入；协议层已用官方客户端自动验证。 | 能读取 SKILL 指令文件，或由用户手动按流程操作。 | 未验证。 |
 
-上表的真实宿主验收针对 `v0.1.0` 的 17 个 P0 工具；`0.2.0.dev0` 新增搜索/归档/恢复及幂等重试尚未在真实宿主执行会话验收，协议层通过不等于宿主验证。已验证的配置结构与证据位置见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)。其它宿主或平台的具体配置片段、目录位置与是否需要重启等细节，必须由对应版本实测后写入指南；当前文档不虚构已验证结论。MCP 与 SKILL 是两个独立发布物，宿主可只用其一，但完整体验需要两者。
+上表区分两类验证：`v0.1.0` 的 17 个 P0 工具由 Cursor + Codex 完成多会话验收；`v0.2.0` 的 20 工具面与快照由两个独立 Codex 会话完成自举复测，其中新增 MCP 工具、幂等重放与导入拒绝是真实调用，但**不是新增两家宿主**，Cursor 的 M3 新能力仍未验证。已验证的配置结构与证据位置见[兼容性记录](compat.md)、[v0.1.0 验收证据](evidence/v0.1.0-host-acceptance.md)与[v0.2.0 复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。其它宿主或平台的具体配置片段、目录位置与是否需要重启等细节，必须由对应版本实测后写入指南；当前文档不虚构已验证结论。MCP 与 SKILL 是两个独立发布物，宿主可只用其一，但完整体验需要两者。
 
 ### 10.3 分发路线
 
-- **v0.1/v0.2 开发版**：源码/本地安装运行，README 给出通用 stdio 配置与 SKILL 目录。`v0.2.0` 尚未发布，主分支版本为 `0.2.0.dev0`；尚未发布到 PyPI，`uvx --from task-tree task-tree mcp` 是发布后的目标启动方式，当前不可用。
+- **v0.1/v0.2**：源码/本地安装运行，README 给出通用 stdio 配置与 SKILL 目录。`v0.2.0` 已以 Git 标签发布，尚未发布到 PyPI，`uvx --from task-tree task-tree mcp` 是发布到包索引后的目标启动方式，当前不可用。
 - **M4**：PyPI 可信发布、版本标签与变更日志；评估 MCP Registry（发布 `server.json` 元数据，实际运行仍由宿主拉取包）、MCPB 单文件打包（含 Node 启动器）以及 pip/npm 替代分发。注册表命名空间、验证方式与包大小在动手前再核实，避免提前承诺。
 - **Skills 分发**：`skills/task-tree/` 可作为独立目录/压缩包/插件资源分发；不依赖特定宿主的私有格式作为真源。
 

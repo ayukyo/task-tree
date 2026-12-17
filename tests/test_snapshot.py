@@ -594,9 +594,17 @@ def test_snapshot_validation_rejects_tampering_even_with_recomputed_digest(rich)
             if claim["leaf_id"] == _node(data, "文档来源叶子")["id"]
         )
 
-    @case("sediment-with-two-sources")
-    def _(data):
-        data["sediments"][0]["source_doc_revision_id"] = data["document_revisions"][0]["id"]
+        @case("sediment-with-two-sources")
+        def _(data):
+            sediment = next(
+                item for item in data["sediments"] if item["source_output_id"] is not None
+            )
+            revision = next(
+                item
+                for item in data["document_revisions"]
+                if item["id"] != sediment["source_doc_revision_id"]
+            )
+            sediment["source_doc_revision_id"] = revision["id"]
 
     @case("sediment-target-is-a-leaf")
     def _(data):

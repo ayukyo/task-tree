@@ -2,7 +2,7 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
-## [未发布] - 2026-12-17
+## [0.2.0] - 2026-12-17
 
 ### 新增
 
@@ -10,17 +10,19 @@
 - **长期使用与归档**：`tree_overview` 新增 `include_archived` 与 `dormant_after_days`；节点条目带 `archived`、`dormant` 与 `last_activity_at`。新增 `branch_archive` / `branch_restore`，归档前检查子树内是否有未过期认领；恢复只清除分支自身的归档标记。`node_get` 对固定文档来源的叶子返回 `source_update` 提示来源是否已更新，但不改写叶子。
 - **幂等重试**：`output_add` 与 `sediment_add` 支持可选 `idempotency_key`；同 actor、同操作、同键且请求相同则重放首次结果，请求不同返回 `IDEMPOTENCY_CONFLICT`。幂等记录在数据库 schema v3 中只追加、不可修改或删除，随事务提交。
 - **可携带快照与非覆盖式导入**：新增 `task-tree export [--format json|markdown] [-o FILE]` 与 `task-tree import SNAPSHOT [PATH] [--actor] [--json]`，以及 Python 门面 `TaskTree.export_snapshot()`、`export_markdown()`、`TaskTree.import_snapshot(...)`。JSON 快照是唯一可恢复格式，包含全部表、历史与小写十六进制 SHA-256 完整性摘要；导入先校验格式版本、摘要、字段/引用/生命周期不变量，再在临时数据库中恢复全部记录并原子发布到全新工作区，已有数据库即使不是合法 SQLite 也拒绝覆盖。Markdown 只包含树结构、当前文档修订、有效任务状态与摘要，明确不可导入。导出/导入不属于 MCP 工具面。
+- **真实自举与宿主复测**：在源码工作区的 `.task-tree/` 中建立 task-tree 自己的任务树，两个独立 Codex CLI `0.167.0-alpha.3.2` 会话（`codex-m3-a`、`codex-m3-b`）分别认领不同叶子、从 SKILL 出发执行、记录产出并自行沉淀。A 实测 `search`、`branch_archive`/`branch_restore`、休眠/归档可见性与 `output_add` 幂等重放（仅一条产出）；B 实测 CLI JSON/Markdown 导出、在全新目录导入后 `data` 完全一致、Markdown 不含认领凭证、重复导入被拒且未改动恢复库。叶子、产出、沉淀 ID 与本地留档哈希见 [v0.2.0 自举与真实宿主复测证据](docs/evidence/v0.2.0-selfhost-and-host-retest.md)。
 - **测试与文档**：新增 `tests/test_m3_features.py` 与 `tests/test_snapshot.py`（导出确定性、完整回滚恢复、篡改拒绝、非覆盖与 CLI 原子写出），并扩展 MCP、CLI、SKILL 契约测试；MCP 工具面为 20 个，当前测试套件 128 个用例。架构、需求追踪、开发说明与 SKILL 同步更新。
 
 ### 变更
 
-- 数据库 schema 由 2 升为 3（自动向前迁移，新增 `idempotency_keys` 表与守卫）；开发版本号 `0.2.0.dev0`。
+- 数据库 schema 由 2 升为 3（自动向前迁移，新增 `idempotency_keys` 表与守卫）；开发版本号 `0.2.0.dev0` 在发布提交中定为 `0.2.0`。
 - `tree_overview` 默认仍返回有界骨架；归档只改变可见性，不改变叶子状态，休眠是由子树最近活动派生的展示提示。
+- **发布验证**：提交 `26b3635`（`0.2.0.dev0` 对应代码）的[四组 GitHub Actions CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)；本地完整套件在 WSL2 Ubuntu + CPython 3.10.12 为 128 passed，Windows CPython 3.15.0 受限沙箱排除异步 MCP 用例后为 119 passed。发布提交同步版本号与文档，并修正 `tests/test_snapshot.py` 对随机 UUID 排序的隐式依赖（仅测试夹具，不改变生产代码）；具体发布提交与标签见 GitHub 的 [v0.2.0](https://github.com/ayukyo/task-tree/releases/tag/v0.2.0)。
 
 ### 已知限制
 
-- 本版本仍在 M3 开发中：导出/导入已实装并有自动化覆盖，但真实自举试运行、新工具在真实宿主中的会话验收与 `v0.2.0` 正式发布尚未完成；叶子依赖、写范围提示与宿主分发封装仍属后续里程碑。
-- 自动化验证覆盖内核与 MCP 协议层；v0.2 新工具尚未在 Cursor/Codex 等真实宿主中重新执行多会话验收，不把 v0.1.0 的宿主记录外推到新工具。
+- M3 主批（搜索、归档/恢复、休眠/来源提示、幂等键、导出/导入、自举与发布）已交付；叶子依赖、写范围提示与宿主分发封装仍属后续 M4 范围，当前不提供。
+- 真实宿主对 M3 新工具与快照的复测由 Codex CLI 的两个独立会话完成，不是新增两家宿主的验收。Cursor CLI 的复测尝试被周配额阻断、没有发生工具调用，因此 Cursor 的 M3 新能力仍未验证；Claude Code 与 DeepSeek Harness 未实测。v0.1.0 的 Cursor + Codex 多会话验收不自动外推到 v0.2.0 新能力。
 - 导出/导入仅通过 CLI / Python 使用，不是 MCP 工具。JSON 是含完整历史与活动认领凭证的时点快照，不是加密容器、数字签名或实时热备份；导入只面向全新工作区，不覆盖、不合并、不解决跨机并发同步。Markdown 是有损只读审阅视图，不能作为恢复来源。
 
 ## [0.1.0] - 2026-12-17

@@ -1,6 +1,6 @@
 # 文档索引
 
-本目录保存 task-tree 的长期设计、计划与开发说明。M1 与 M2（MCP/SKILL）已作为 `v0.1.0` 交付，真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)。当前主分支为 M3 开发版 `0.2.0.dev0`（未发布）：搜索、归档/恢复、休眠/来源提示、追加写入幂等，以及仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入已实装并通过本地自动化；真实自举、真实宿主重测与 v0.2.0 发布仍未完成；M3 不因自动化通过就视为全部完成。
+本目录保存 task-tree 的长期设计、计划与开发说明。M1 与 M2（MCP/SKILL）已作为 `v0.1.0` 交付；M3 的搜索、归档/恢复、休眠/来源提示、追加写入幂等，以及仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入已作为 `v0.2.0` 交付。真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)。`v0.2.0` 的新工具与快照已由两个独立 Codex CLI 会话完成自举复测；Cursor CLI 的 M3 复测尝试被周配额阻断，Cursor 的 M3 新能力仍未验证。M4 的分发与按需增强只列在计划中，当前不提供。
 
 ## 建议阅读顺序
 
@@ -11,7 +11,8 @@
 5. [开发与测试说明](development.md) —— 当前可用的环境、安装、测试、CLI/MCP/SKILL 接入、Python 用法与 CI。
 6. [兼容性记录](compat.md) —— 已实际验证的宿主/平台、未验证项与维护规则。
 7. [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md) —— 环境、叶子/认领/产出 ID、场景边界与原始记录 SHA-256 清单。
-8. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+8. [v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md) —— 两个 Codex 会话的调用、结果、Cursor 配额阻断与留档哈希。
+9. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -19,15 +20,15 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.2（M3 进行中） | 产品定位、概念与不变量、功能/非功能需求、暂定决议、MVP 验收与当前切片状态。 |
-| [architecture.md](architecture.md) | 草案 v0.2（开发中）；schema v3 与 20 个 MCP 工具同步开发版 | 分层、技术选型、数据模型、并发协议、搜索/归档/幂等、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v0.3；M1/M2 已交付，M3 开发版继续推进 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [compat.md](compat.md) | 实测与未验证矩阵；含 M3 开发版本地结果 | Cursor / Codex 的 v0.1.0 真实宿主验收、平台与自动化协议记录、维护规则。 |
-| [development.md](development.md) | 随 `0.2.0.dev0` 开发版同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、构建与 CI。 |
-| [compat.md](compat.md) | 随实测更新；`v0.1.0` 宿主验收与 `0.2.0.dev0` 自动化已记录 | 协议客户端与平台验证结果、宿主验证矩阵与覆盖边界、维护规则；新工具未真实宿主重验。 |
+| [requirements.md](requirements.md) | 草案 v0.2（M3 已交付，M4 规划中） | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
+| [architecture.md](architecture.md) | 实现说明 v0.2；schema v3 与 20 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索/归档/幂等、SKILL 协议、安全与分发。 |
+| [development-plan.md](development-plan.md) | 草案 v0.3；M1/M2（v0.1.0）与 M3（v0.2.0）已交付，M4 待做 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [compat.md](compat.md) | 实测与未验证矩阵；含 v0.2.0 自举复测结果 | Cursor / Codex 的真实宿主验收、平台与自动化协议记录、未验证边界、维护规则。 |
+| [development.md](development.md) | 随 `0.2.0` 发布版同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、构建与 CI。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
+| [v0.2.0-selfhost-and-host-retest.md](evidence/v0.2.0-selfhost-and-host-retest.md) | 已完成的复测证据摘要 | 2026-12-17 两个 Codex 独立会话自举、Cursor 配额阻断、CI 与证据文件哈希；不包含原始日志。 |
 | [SKILL.md](../skills/task-tree/SKILL.md) | 生效，随工具面同步 | 面向 Agent 的任务树使用协议；`references/` 提供工具速查与恢复。 |
-| [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0` 已发布记录、未发布 M3 切片与已知限制。 |
+| [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0`、`0.2.0` 发布记录、开发过程与已知限制。 |
 
 ## 维护约定
 

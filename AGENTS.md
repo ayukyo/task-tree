@@ -17,9 +17,9 @@
 
 ## 当前阶段（2026-12-17）
 
-- 仓库处于 **M1 与 M2 已交付（`v0.1.0`）、M3 开发中（`0.2.0.dev0`）**：领域内核 `task_tree.core`、SQLite 迁移与触发器、`task-tree init/version/mcp/export/import` CLI、20 个 MCP 工具与独立 SKILL 已提供；M3 开发版新增搜索、归档/恢复、休眠与来源提示、可选幂等键，以及仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，schema 为 v3。导出/导入不属于 MCP 工具面。真实自举、真实宿主重测与 v0.2.0 发布尚未完成，后续里程碑见[开发计划](docs/development-plan.md)，未实现的能力不要写成已可用。
-- 不要编造或展示未实现的命令、安装步骤、测试结果或宿主支持结论。真实命令以 README 与[开发与测试说明](docs/development.md)为准；Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2` 已在 Windows 宿主 + WSL2 MCP Server 路径完成多会话验收，边界（含 Cursor 原会话恢复受配额限制）以[兼容性记录](docs/compat.md)为准；Claude Code 与 DeepSeek Harness 未验证，不得把协议测试通过写成这些宿主已验证。
-- `v0.1.0` 发布验收基于提交 `434a3bc`（后续仅版本与文档）；此前候选提交 `40cc74a` 的四组远端 CI 已通过。M3 第一切片 `a3c39f7` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)；第二切片（快照导出/导入与文档）的远端 CI 以其实际提交记录为准。当前按开发计划继续 M3，继续保持展示诚实：v0.2 新工具与快照只在 WSL 的内核/协议自动化层验证，尚未在真实宿主重测；Cursor 未验证的原会话恢复、未实测宿主和未实现功能都明确标注。
+- 仓库处于 **M1、M2（`v0.1.0`）与 M3（`v0.2.0`）已交付**：领域内核 `task_tree.core`、SQLite 迁移与触发器、`task-tree init/version/mcp/export/import` CLI、20 个 MCP 工具与独立 SKILL 已提供；M3 新增搜索、归档/恢复、休眠与来源提示、可选幂等键，以及仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，schema 为 v3。导出/导入不属于 MCP 工具面。后续里程碑（叶子依赖、写范围提示、宿主分发）见[开发计划](docs/development-plan.md)，未实现的能力不要写成已可用。
+- 不要编造或展示未实现的命令、安装步骤、测试结果或宿主支持结论。真实命令以 README 与[开发与测试说明](docs/development.md)为准；`v0.1.0` 的 Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2` 多会话验收边界（含 Cursor 原会话恢复受配额限制）以[兼容性记录](docs/compat.md)为准；`v0.2.0` 的 M3 新工具与快照由两个独立 Codex CLI 会话真实自举复测，Cursor CLI 的 M3 复测尝试被周配额阻断、没有发生工具调用；Claude Code 与 DeepSeek Harness 未验证。不得把协议测试通过或 v0.1.0 的宿主记录写成这些宿主已验证 v0.2 新能力。
+- `v0.1.0` 发布验收基于提交 `434a3bc`（后续仅版本与文档）；M3 第一切片 `a3c39f7` 的[四组远端 CI 通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，第二切片提交 `26b3635` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)，`v0.2.0` 发布提交同步版本号与文档并修正一处 `tests/test_snapshot.py` 测试夹具（不改变生产代码）。当前转入 M4 规划，继续保持展示诚实：Cursor 的 M3 新能力、Claude Code、DeepSeek Harness、未实现功能与未验证的宿主场景都明确标注。
 
 ## 不可破坏的核心约束
 

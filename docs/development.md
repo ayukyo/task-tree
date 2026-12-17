@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：`v0.1.0` 已交付 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL。当前主分支为 M3 开发版 **`0.2.0.dev0`**（未发布、未打 `v0.2.0` 标签）：已实装搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入；MCP 共 20 个工具、schema v3。`v0.1.0` 的真实宿主验收历史见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)；真实自举、新工具/快照的真实宿主验收与 v0.2.0 发布尚未完成。
+> 当前实现进度：`v0.1.0` 交付了 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL；**`v0.2.0`** 已交付 M3 的搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入；MCP 共 20 个工具、schema v3。`v0.1.0` 的 Cursor + Codex 真实宿主验收历史见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断，见[v0.2.0 复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。
 
 ## 1. 环境要求
 
@@ -78,7 +78,7 @@ uv tool run ruff format --check .
 
 某些受限 Windows 沙箱禁止 loopback 连接。此时 CPython 的 `asyncio.run(asyncio.sleep(0))` 会卡在 Windows `_fallback_socketpair`，与 task-tree 代码无关；受影响的是 `tests/test_mcp.py` 中的异步/stdio 用例。遇到这种情况请在 WSL/Linux 或正常 Windows 环境运行完整测试，不要将环境卡死误判为内核失败。普通内核/CLI 测试不依赖 asyncio，可直接在 Windows 运行。
 
-`0.2.0.dev0` 当前工作区（含快照导出/导入）的完整套件在同一 WSL2 环境运行，结果为 **128 passed**（CPython 3.10.12，包含真实 stdio MCP 协议、M3 新工具与快照测试）；同一工作区在 Windows CPython 3.15.0 上排除 `tests/test_mcp.py` 后为 **119 passed**。`v0.1.0` 发布前的 87 项历史结果与 CI 运行见[兼容性记录](compat.md#3-自动化协议客户端与平台记录)。
+发布候选实现（M3 第二切片提交 `26b3635`，开发版本号 `0.2.0.dev0`；`v0.2.0` 在此基础上同步版本号、文档并修正一处测试夹具，不改变生产代码）的完整套件在 WSL2 环境运行，结果为 **128 passed**（CPython 3.10.12，包含真实 stdio MCP 协议、M3 新工具与快照测试）；同一代码在 Windows CPython 3.15.0 上排除 `tests/test_mcp.py` 后为 **119 passed**。`v0.1.0` 发布前的 87 项历史结果与 CI 运行见[兼容性记录](compat.md#3-自动化协议客户端与平台记录)。
 
 ### 测试覆盖概览
 
@@ -129,7 +129,7 @@ Linux / macOS：
 - `version` 输出包版本；`--version` 输出 `task-tree <version>`。
 - `export [path] [--format json|markdown] [-o FILE]` 从同一读事务导出一个工作区；默认 `--format json`、`-o -` 写标准输出。`--format markdown` 只输出供人审阅的有损视图，**不可导入**。写文件时先在目标目录创建临时文件再原子替换，失败不留下半成品；工作区不存在时返回 `NOT_FOUND`。JSON 含完整历史与活动认领的 `claim_id`/`fence` 等敏感信息，按敏感文件保管，不要贴入聊天、日志或公开仓库。
 - `import SNAPSHOT [path] [--actor 标签] [--json]` 只恢复到全新/空工作区；`SNAPSHOT` 可为文件或 `-`（标准输入）。校验通过后先在目标目录构建临时数据库并恢复全部表，再原子发布为 `.task-tree/tree.db`；已有工作区（哪怕数据库不是合法 SQLite）返回 `PROJECT_EXISTS`，不覆盖、不合并，失败不留下临时文件或半初始化的 `.task-tree/`。`--actor` 省略时与 `init` 相同（环境变量、登录用户、`owner`），仅记为导入操作者，不替换快照中的历史归属。JSON 输出含 `project`、`schema_version`、`format_version`、`digest` 与 `counts`。
-- 快照信封为 `task-tree-snapshot` v1，摘要为去掉 `integrity` 字段后规范化 JSON 的 SHA-256，用于发现损坏/非预期改动而非身份认证或加密。当前没有远端合并、在线同步或实时热备份；备份语义与格式细节见[架构设计](architecture.md#68-快照导出导入与恢复)。
+- 快照信封为 `task-tree-snapshot` v1，摘要为去掉 `integrity` 字段后规范化 JSON 的 SHA-256，用于发现损坏/非预期改动而非身份认证或加密。当前没有远端合并、在线同步或实时热备份；备份语义与格式细节见[架构设计](architecture.md#68-快照导出导入与恢复m3-开发版已实装仅-cli--python)。
 
 ## 5. 在 Agent 宿主中接入 MCP 与 SKILL
 
@@ -182,7 +182,7 @@ with TaskTree.open(workspace / ".task-tree" / "tree.db", actor="alice") as tree:
 
 - 入口位于 [`src/task_tree/core/service.py`](../src/task_tree/core/service.py) 的 `TaskTree`；导出错误码与异常见 [`src/task_tree/errors.py`](../src/task_tree/errors.py)；MCP 薄适配位于 [`src/task_tree/mcp_server.py`](../src/task_tree/mcp_server.py)。
 - 所有修改类调用记录事件与 actor；时间由可注入 `Clock` 产生。失败抛出 `TaskTreeError`，`code` 为稳定字符串，`details` 含字段/实体信息。
-- 文档修订、产出、沉淀、事件与幂等记录不可改删。当前 `0.2.0.dev0` 可通过 `search`、`branch_archive`、`branch_restore` 与 `tree_overview(include_archived=..., dormant_after_days=...)` 使用搜索/归档/休眠能力；`output_add`/`sediment_add` 可传 `idempotency_key`。宿主插件、叶子依赖与写范围提示仍未实装，属于后续范围。
+- 文档修订、产出、沉淀、事件与幂等记录不可改删。`0.2.0` 可通过 `search`、`branch_archive`、`branch_restore` 与 `tree_overview(include_archived=..., dormant_after_days=...)` 使用搜索/归档/休眠能力；`output_add`/`sediment_add` 可传 `idempotency_key`。宿主插件、叶子依赖与写范围提示仍未实装，属于后续范围。
 - 快照 API：已打开的 `TaskTree` 实例提供 `export_snapshot()`（返回带摘要的信封字典）与 `export_markdown()`（只读审阅文本）；无需先打开源工作区可用静态方法 `TaskTree.import_snapshot(target_workspace, actor=..., snapshot=<字典>)` 恢复到全新工作区。读 API 在同一事务里取数；导入会校验信封与全部语义不变量，不接受部分快照或合并模式。宿主插件、叶子依赖与写范围提示仍未实装，属于后续范围。
 
 ## 7. 构建与安装冒烟
@@ -203,7 +203,7 @@ uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 /tmp/task-tree-clean/bin/task-tree --version
 ```
 
-安装 wheel 会从包索引拉取 MCP 依赖（`mcp`、`pydantic` 及其传递依赖）。`dist/`、`.venv/`、`.task-tree/` 与测试缓存已在 [`.gitignore`](../.gitignore) 中忽略，不应提交。2026-12-17 由 `uv build` 生成的 `0.2.0.dev0` wheel（已包含快照功能）在临时全新 venv 安装通过：`task-tree --version` 返回 `0.2.0.dev0`，`init --json`、JSON/Markdown 导出、从 JSON 导入全新工作区及再次导出均成功，源与恢复后的 `data` 完全相等；这仅是干净安装 smoke，不替代 MCP 宿主验收。
+安装 wheel 会从包索引拉取 MCP 依赖（`mcp`、`pydantic` 及其传递依赖）。`dist/`、`.venv/`、`.task-tree/` 与测试缓存已在 [`.gitignore`](../.gitignore) 中忽略，不应提交。2026-12-17 由 `uv build` 生成的 `0.2.0` wheel 在临时全新 venv 安装通过：`task-tree --version` 返回 `0.2.0`，`init --json`、JSON/Markdown 导出、从 JSON 导入全新工作区及再次导出均成功，源与恢复后的 `data` 完全相等；这仅是干净安装 smoke，不替代 MCP 宿主验收。
 
 ## 8. 持续集成
 
@@ -216,9 +216,9 @@ uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 
 本地未运行过的平台/版本不要宣称已通过；以 GitHub Actions 结果与 [兼容性记录](compat.md) 为准。
 
-`0.1.0` 的候选提交曾在四组远端 CI 上通过；`0.2.0.dev0` 第一切片提交 `a3c39f7` 的四组远端 CI 也[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，记录见[兼容性记录](compat.md)。快照导出/导入是之后的改动，其远端 CI 结果以该提交的 Actions 记录为准；不要将前一版本的运行结果当作当前提交的证明。
+`0.1.0` 的候选提交曾在四组远端 CI 上通过；M3 第一切片提交 `a3c39f7` 的四组远端 CI[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)；包含快照导出/导入的提交 `26b3635` 的四组远端 CI 也[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)，记录见[兼容性记录](compat.md)。`v0.2.0` 在该实现上仅同步版本号、发布文档并修正一处测试夹具，不改变生产代码；不要把前一版本的运行结果当作当前提交的证明。
 
 ## 9. 文档与实现状态
 
-- 需求与架构文档保留“草案”措辞的是产品/协议层面的设计；当前开发版已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、20 个 MCP 工具与信封格式同步到架构文档第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与 [工具参考](../skills/task-tree/references/tools.md) 为准。
-- 当前包版本 `0.2.0.dev0`（未发布）：M3 的搜索/归档/幂等第一切片与后续 JSON/Markdown 快照导出/导入均已实装并通过本地 WSL 完整自动化与 Windows 非 MCP 回归；真实自举、真实宿主重测与 `v0.2.0` 发布尚未完成。Cursor CLI 与 Codex CLI 的双会话验收属于 `v0.1.0`，见[兼容性记录](compat.md)；Claude Code 与 DSH 未验证。后续范围以[开发计划](development-plan.md)为准，不把规划中的叶子依赖、宿主插件等能力当作已可用功能。
+- 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、20 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
+- 当前发布版本 `0.2.0`：M3 的搜索/归档/幂等与 JSON/Markdown 快照导出/导入均已通过本地 WSL 完整自动化、Windows 非 MCP 回归与四组远端 CI，并完成两个独立 Codex CLI 会话的真实自举复测；Cursor 的 M3 复测被周配额阻断，Claude Code 与 DSH 未验证。`v0.1.0` 的 Cursor + Codex 双会话验收见[兼容性记录](compat.md)。后续范围以[开发计划](development-plan.md)为准，不把规划中的叶子依赖、宿主插件等能力当作已可用功能。

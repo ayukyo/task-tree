@@ -103,7 +103,7 @@ EXPECTED_PARAMETERS = {
     },
     "leaf_edit": {"leaf_id", "revision", "title", "brief", "done_criteria"},
     "leaf_promote": {"leaf_id"},
-    "search": {"query", "limit", "cursor", "include_archived"},
+    "search": {"query", "limit", "cursor", "include_archived", "types"},
     "branch_archive": {"branch_id"},
     "branch_restore": {"branch_id"},
     "leaf_block": {"leaf_id", "reason"},
@@ -940,6 +940,16 @@ def test_m3_discovery_archive_source_drift_and_idempotency_through_mcp(tmp_path:
         assert falcon["total_matches"] == 2
         assert {item["type"] for item in falcon["items"]} == {"output"}
         assert {item["id"] for item in falcon["items"]} == {output["id"], another_output["id"]}
+        no_documents = _success(await call("search", query="falcon", types=["document"]))["data"]
+        assert no_documents["types"] == ["document"]
+        assert no_documents["total_matches"] == 0
+        only_outputs = _success(
+            await call("search", query="falcon", types=["sediment", "output", "output"])
+        )["data"]
+        assert only_outputs["types"] == ["output", "sediment"]
+        assert only_outputs["total_matches"] == 2
+        assert {item["type"] for item in only_outputs["items"]} == {"output"}
+        _error(await call("search", query="falcon", types=[]), "INVALID_ARGUMENT")
 
         sediment_request = {
             "target_node_id": root_id,

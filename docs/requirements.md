@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`；`v0.11.0` 新增终端只读文档正文 `doc`；`v0.12.0` 新增终端只读修订目录 `revisions`，其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`；`v0.11.0` 新增终端只读文档正文 `doc`；`v0.12.0` 新增终端只读修订目录 `revisions`；`v0.13.0` 为搜索新增可选结果类型过滤，其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -346,3 +346,9 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 ### 9.13 v0.12.0 实装与验收状态（2026-12-18）
 
 `v0.12.0` 为终端维护者、读者与审计者新增 CLI-only `task-tree revisions <document_id> [path]`。它复用只读领域查询 `TaskTree.doc_revisions`，默认按修订号从新到旧返回一页元数据（默认 20，1–100），`--before N` 只取严格小于 N 的修订。人读输出文档身份、最新修订号以及每条修订的 Revision ID、修订号、标题、创建者/时间、正文 SHA-256 与可选备注；`--json` 增加 `command`、`version`、解析后的 `workspace`，保留领域字段 `document`、`latest_revision`、`revisions`、`limit`、`next_before`。字段白名单不包含正文，需查看具体修订时再用 `doc --revision N`。归档文档默认返回 `ARCHIVED`，显式 `--include-archived` 才可读取；缺库返回 `NOT_FOUND` 且不初始化，未知文档返回 `NOT_FOUND`，非法 limit/before 返回 `INVALID_ARGUMENT`。该命令只读，不认领、不创建或修改修订、不写任务或事件；MCP 工具面保持 21 个、schema 仍为 v3，写路径、MCP 注册表与既有领域行为未变。新增 CLI 与技能文档契约先失败后通过，本地回归及发布、宿主验证见 [v0.12.0 发布验证记录](evidence/v0.12.0-release-verification.md)。
+
+### 9.14 v0.13.0 实装与验收状态（2026-12-18）
+
+`v0.13.0` 为需要定向查找知识的使用者新增可选搜索结果类型过滤，同时保留默认四类混合搜索。领域 `TaskTree.search` 新增可选关键字参数 `types`，接受含一个或多个 `node`、`document`、`output`、`sediment` 的列表/元组/集合；省略或 `None` 等于全部四类。值先去重，再按固定 `node → document → output → sediment` 顺序规范化；重复、逆序或集合输入不改变结果顺序与分页。空集合、未知字符串或非字符串项返回 `INVALID_ARGUMENT`（字段 `types`）。领域结果新增规范化 `types` 列表；全部命中先按类型过滤，再切片与计算页游标，所以 `total_matches`、`truncated` 与 `next_cursor` 只针对选中类型，不会把被过滤项计入本页或总量。归档过滤、大小写不敏感匹配、片段上限、只读事务与跨页偏移游标语义保持不变。
+
+MCP `search` 仍是原有 21 个工具之一，参数表新增可选 `types` 数组（元素只允许四个类型名；省略/`null` 全选，空数组由领域返回 `INVALID_ARGUMENT`），工具描述注明先过滤再分页。终端 `task-tree search` 新增可重复的 `--type TYPE`；未知值、空值由领域返回同一结构化错误信封而非 argparse 文案。人读格式默认不变，有类型或归档过滤时显示 `Filters`；`--json` 保留原信封并含规范化 `types`。三种入口都不写任务、事件、认领或文档，也不新增 MCP 工具、schema、状态机或写路径。领域/CLI 过滤与分页、非法参数和 MCP 参数契约测试先真实失败后通过，本地与发布验证见 [v0.13.0 发布验证记录](evidence/v0.13.0-release-verification.md)。

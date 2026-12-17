@@ -75,6 +75,7 @@ from .validation import (
 
 LEAF_STATUSES = ("open", "in_progress", "blocked", "done", "dropped")
 TERMINAL_STATUSES = ("done", "dropped")
+SEARCH_RESULT_TYPES = ("node", "document", "output", "sediment")
 
 _NODE_SELECT = """
 SELECT n.*,
@@ -1797,6 +1798,7 @@ class TaskTree:
         limit: int = DEFAULT_SEARCH_LIMIT,
         cursor: str | None = None,
         include_archived: bool = False,
+        types: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
     ) -> dict[str, Any]:
         query_value = require_text(
             query,
@@ -1808,6 +1810,19 @@ class TaskTree:
         include_archived = require_bool(include_archived, "include_archived")
         offset = _decode_cursor(cursor, "cursor")
         needle = query_value.casefold()
+        selected_types = SEARCH_RESULT_TYPES
+        if types is not None:
+            if not isinstance(types, (list, tuple, set, frozenset)) or not types:
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "types must be a non-empty list containing: "
+                    + ", ".join(SEARCH_RESULT_TYPES)
+                    + ".",
+                    details={"field": "types"},
+                )
+            chosen_types = {require_choice(value, "types", SEARCH_RESULT_TYPES) for value in types}
+            selected_types = tuple(item for item in SEARCH_RESULT_TYPES if item in chosen_types)
+        selected_set = set(selected_types)
 
         with self.db.read_tx() as conn:
             _, now = self._now_pair()
@@ -1953,12 +1968,14 @@ class TaskTree:
                     }
                 )
 
+            matches = [item for item in matches if item["type"] in selected_set]
             page = matches[offset : offset + page_limit]
             has_more = offset + len(page) < len(matches)
             return {
                 "query": query_value,
                 "limit": page_limit,
                 "include_archived": include_archived,
+                "types": list(selected_types),
                 "total_matches": len(matches),
                 "items": page,
                 "truncated": has_more,

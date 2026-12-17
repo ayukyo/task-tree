@@ -85,6 +85,7 @@ def test_search_json_covers_all_result_types_archival_and_is_read_only(
     assert payload["query"] == "ROCKET"
     assert payload["limit"] == 20
     assert payload["include_archived"] is False
+    assert payload["types"] == ["node", "document", "output", "sediment"]
     assert payload["total_matches"] == 1
     assert payload["truncated"] is False
     assert payload["next_cursor"] is None
@@ -167,6 +168,88 @@ def test_search_cli_paginates_without_gaps_or_duplicates(tree, root_id, workspac
     assert len(set(seen)) == 5
 
 
+def test_search_cli_type_filters_before_pagination_and_human_output(
+    tree, root_id, workspace, capsys
+):
+    branch = tree.branch_add(root_id, title="Facet needle branch")
+    document = tree.doc_create(branch["id"], title="Facet needle document", content="details")
+    for index in range(3):
+        tree.doc_revise(
+            document["document"]["id"],
+            base_revision=index + 1,
+            title="Facet needle document",
+            content=f"details {index}",
+        )
+    leaf = tree.leaf_add(branch["id"], title="Work leaf")
+    claim = tree.leaf_claim(leaf["id"])
+    output = tree.output_add(
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        kind="note",
+        title="Facet needle output",
+        summary="notes",
+    )
+
+    assert (
+        main(
+            [
+                "search",
+                "facet needle",
+                str(workspace),
+                "--type",
+                "output",
+                "--type",
+                "document",
+                "--type",
+                "output",
+                "--limit",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first_page = _json(capsys)
+    assert first_page["types"] == ["document", "output"]
+    assert first_page["total_matches"] == 2
+    assert first_page["truncated"] is True
+    assert [item["id"] for item in first_page["items"]] == [document["document"]["id"]]
+
+    assert (
+        main(
+            [
+                "search",
+                "facet needle",
+                str(workspace),
+                "--type",
+                "output",
+                "--type",
+                "document",
+                "--limit",
+                "1",
+                "--cursor",
+                first_page["next_cursor"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second_page = _json(capsys)
+    assert second_page["total_matches"] == 2
+    assert second_page["truncated"] is False
+    assert [item["id"] for item in second_page["items"]] == [output["id"]]
+
+    assert main(["search", "facet needle", str(workspace), "--type", "document"]) == 0
+    human = capsys.readouterr().out
+    assert "Filters: types=document" in human
+    assert "Results: 1 shown, 1 matched (limit 20)" in human
+    assert "- [node;" not in human
+    assert "- [output;" not in human
+    assert "- [document;" in human
+    assert "Facet needle document" in human
+
+
 def test_search_human_output_types_pagination_and_environment(
     tree, root_id, workspace, monkeypatch, capsys
 ):
@@ -233,6 +316,8 @@ def test_search_human_output_types_pagination_and_environment(
         (["needle", "--limit", "0"], "limit"),
         (["needle", "--limit", "51"], "limit"),
         (["needle", "--cursor", "not-a-cursor"], "cursor"),
+        (["needle", "--type", "unknown"], "types"),
+        (["needle", "--type", ""], "types"),
     ],
 )
 def test_search_json_domain_errors(tree, workspace, arguments, field, capsys):

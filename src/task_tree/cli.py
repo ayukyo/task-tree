@@ -301,6 +301,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Include matches from archived branches and their descendants.",
     )
     search.add_argument(
+        "--type",
+        dest="types",
+        action="append",
+        default=None,
+        metavar="TYPE",
+        help=(
+            "Restrict matches to node, document, output or sediment. Repeat to combine types "
+            "(default: all)."
+        ),
+    )
+    search.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
 
@@ -511,8 +522,13 @@ def _print_overview(payload: dict[str, object]) -> None:
 def _print_search(payload: dict[str, object]) -> None:
     print(f"task-tree search {__version__}")
     print(f"Query: {payload['query']}")
+    filters = []
+    if payload["types"] != ["node", "document", "output", "sediment"]:
+        filters.append("types=" + ",".join(payload["types"]))
     if payload["include_archived"]:
-        print("Filters: include_archived=true")
+        filters.append("include_archived=true")
+    if filters:
+        print("Filters: " + "; ".join(filters))
     items = payload["items"]
     print(
         f"Results: {len(items)} shown, {payload['total_matches']} matched "
@@ -846,6 +862,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     limit=args.limit,
                     cursor=args.cursor,
                     include_archived=args.include_archived,
+                    types=args.types,
                 )
         except TaskTreeError as exc:
             if args.json:

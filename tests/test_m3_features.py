@@ -408,6 +408,72 @@ def test_search_paginates_without_gaps_or_duplicates(tree: TaskTree, root_id: st
     assert len(set(seen)) == 5
 
 
+def test_search_types_filter_before_paginating_and_normalize(tree: TaskTree, root_id: str) -> None:
+    branch = tree.branch_add(root_id, title="Facet needle branch")
+    document = tree.doc_create(branch["id"], title="Facet needle document", content="details")
+    leaf = tree.leaf_add(branch["id"], title="Facet needle leaf")
+    claim = tree.leaf_claim(leaf["id"])
+    output = tree.output_add(
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        kind="note",
+        title="Facet needle output",
+        summary="notes",
+    )
+    sediment = tree.sediment_add(
+        root_id,
+        source_node_id=leaf["id"],
+        summary="Facet needle sediment",
+        source_output_id=output["id"],
+    )
+
+    everything = tree.search("facet needle", limit=50)
+    assert everything["types"] == ["node", "document", "output", "sediment"]
+    assert [item["type"] for item in everything["items"]] == [
+        "node",
+        "node",
+        "document",
+        "output",
+        "sediment",
+    ]
+
+    picked = tree.search("facet needle", types=("sediment", "document", "document"), limit=1)
+    assert picked["types"] == ["document", "sediment"]
+    assert picked["total_matches"] == 2
+    assert picked["truncated"] is True
+    assert [item["id"] for item in picked["items"]] == [document["document"]["id"]]
+    rest = tree.search(
+        "facet needle",
+        types=("document", "sediment"),
+        limit=1,
+        cursor=picked["next_cursor"],
+    )
+    assert rest["types"] == ["document", "sediment"]
+    assert rest["total_matches"] == 2
+    assert rest["truncated"] is False
+    assert [item["id"] for item in rest["items"]] == [sediment["id"]]
+
+    only_output = tree.search("facet needle", types=["output"])
+    assert only_output["types"] == ["output"]
+    assert only_output["total_matches"] == 1
+    assert only_output["items"][0]["id"] == output["id"]
+    assert tree.search("facet needle", types=["sediment", "node"])["total_matches"] == 3
+    assert tree.search("facet needle", types=["document"])["types"] == ["document"]
+
+
+@pytest.mark.parametrize(
+    "bad_types",
+    [[], ["unknown"], ["node", "unknown"], "node", [1], {"node": True}, ("node", None)],
+)
+def test_search_rejects_invalid_types(tree: TaskTree, bad_types) -> None:
+    err = _expect_error(
+        lambda: tree.search("anything", types=bad_types),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert err.details["field"] == "types"
+
+
 @pytest.mark.parametrize("bad_query", ["", "   ", "q" * 201, "line\nbreak", "nul\x00char"])
 def test_search_rejects_invalid_queries(tree: TaskTree, bad_query: str) -> None:
     err = _expect_error(lambda: tree.search(bad_query), ErrorCode.INVALID_ARGUMENT)

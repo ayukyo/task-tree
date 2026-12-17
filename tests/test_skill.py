@@ -110,10 +110,14 @@ def test_skill_documents_terminal_search() -> None:
     for flag in (
         "--limit",
         "--cursor",
+        "--type",
         "--include-archived",
         "--json",
     ):
         assert flag in tools
+    assert "types" in skill
+    assert "先过滤再分页" in tools
+    assert "先过滤" in tools
     assert "不认领" in tools
     assert "不初始化" in tools
     assert "不是 MCP 工具" in tools

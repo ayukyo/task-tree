@@ -13,7 +13,7 @@ import os
 import secrets
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
@@ -584,7 +584,8 @@ class TaskTreeMCPServer(MCPServer):
                 "Search nodes (title and brief), current document revisions, outputs and "
                 "sediment summaries by case-insensitive substring. Returns bounded snippets "
                 "with the owning node location, supports pagination, and hides archived "
-                "subtrees unless include_archived is true."
+                "subtrees unless include_archived is true. Optionally restrict matches to "
+                "one or more result types before pagination."
             ),
             annotations=_read_annotations("Search task tree"),
             structured_output=False,
@@ -602,6 +603,14 @@ class TaskTreeMCPServer(MCPServer):
             include_archived: Annotated[
                 bool, Field(description="Include matches in archived subtrees.")
             ] = False,
+            types: Annotated[
+                list[Literal["node", "document", "output", "sediment"]] | None,
+                Field(
+                    description=(
+                        "Optional non-empty list of result types to include; omit for all four."
+                    )
+                ),
+            ] = None,
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.search(
@@ -609,6 +618,7 @@ class TaskTreeMCPServer(MCPServer):
                     limit=limit,
                     cursor=cursor,
                     include_archived=include_archived,
+                    types=types,
                 )
             )
 

@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)、[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)、[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)与 [v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)、[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)、[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)、[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)与 [v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)。
 
 ## 1. 结论摘要
 
@@ -186,7 +186,11 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 ### 0.7.0（终端工作队列）
 
-`v0.7.0` 新增 CLI-only 终端工作队列 `task-tree leaves [path]`，不增加 MCP 工具（仍为 21 个）、不改变 schema（v3）、领域写入、租约语义或宿主支持结论。本地 158 passed/148 passed、Ruff、格式、锁文件、候选 wheel 安装与安装版 `leaves` 读取真实项目通过；远端 CI、标签发布与全局宿主同步结果待执行后更新，详见[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)。
+`v0.7.0` 新增 CLI-only 终端工作队列 `task-tree leaves [path]`，不增加 MCP 工具（仍为 21 个）、不改变 schema（v3）、领域写入、租约语义或宿主支持结论。本地 158 passed/148 passed、Ruff、格式、锁文件、候选 wheel 安装与安装版 `leaves` 读取真实项目通过；发布提交 `79d417f` 的四组 [CI run 50127342131](https://github.com/ayukyo/task-tree/actions/runs/50127342131) 全部成功，annotated tag `v0.7.0` 的 [Release run 50127918865](https://github.com/ayukyo/task-tree/actions/runs/50127918865) 构建/安装冒烟成功、PyPI job skipped。维护者从标签安装 `0.7.0` 并把完整 SKILL 同步到 Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 用户级目录；两宿主都真实加载技能、读取参考并调用用户级 MCP 的 `tree_overview` 与 `leaf_list`，但技能没有说明 `leaves`，最终都报告 `cli_leaves_documented=no`，因此**本版宿主文档同步不完整**。该复测只读，不扩大宿主支持结论；缺口与修复见[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)和 `v0.7.1` 补丁记录。
+
+### 0.7.1（宿主可见技能文档补齐）
+
+`v0.7.1` 只补齐 `SKILL.md` / `references/tools.md` 对只读 CLI `leaves` 的说明并增加技能文档契约测试；不改变运行时、MCP 工具（仍为 21 个）或 schema v3。本地 WSL2 完整套件 **159 passed**、Windows 非 MCP **149 passed**、Ruff/格式与锁文件检查通过；补丁 CI、Release 与双宿主文档复测待执行后补录，详见[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)。
 
 ## 4. 维护规则
 

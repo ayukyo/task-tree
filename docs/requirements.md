@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.7（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`，其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.7（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档，其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -308,4 +308,8 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 
 `v0.7.0` 面向终端维护者、脚本和 CI 新增 `task-tree leaves [path]`，补全“不打开 MCP 宿主也能查看当前工作队列”的入口。命令复用领域 `leaf_list` 的有效状态、当前有效认领人、分支子树（AND）、归档隐藏/显式包含、稳定创建顺序分页与凭据隐藏规则：默认前 50 条，支持 `--status`、`--claimed-by`、`--branch`、`--cursor`、`--include-archived`、`--limit`；`--json` 返回摘要、项目/根标识、筛选条件与游标，不包含 `claim_id`/fence。人类可读输出用少量行显示状态、归档标记、有效认领人/到期时间与阻塞原因。省略路径时依次读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化，参数域错误返回 `INVALID_ARGUMENT`。它只调用只读队列，不认领、不写任务或事件；与一般命令一样会打开现有数据库并按正常策略处理迁移，因此不是 `doctor` 的全只读连接，也不承诺文件系统层面零副作用。MCP 工具面保持 21 个、schema 仍为 v3，既有字段、状态机与写路径不变。
 
-新增 `tests/test_cli_leaves.py`（8 个用例）覆盖 JSON 过滤/分页/凭据隐藏/状态不变、人读输出与中文标题/阻塞/认领信息、环境变量省略路径、参数域错误与缺库错误。`0.7.0` 本地回归为 WSL2 完整套件 **158 passed**、Windows 排除 `tests/test_mcp.py` 后 **148 passed**，Ruff、格式与 `uv lock --check` 通过；发布与宿主同步结果待补入[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)。其余未交付项和宿主支持边界不变。
+新增 `tests/test_cli_leaves.py`（8 个用例）覆盖 JSON 过滤/分页/凭据隐藏/状态不变、人读输出与中文标题/阻塞/认领信息、环境变量省略路径、参数域错误与缺库错误。`0.7.0` 本地回归为 WSL2 完整套件 **158 passed**、Windows 排除 `tests/test_mcp.py` 后 **148 passed**，Ruff、格式与 `uv lock --check` 通过；发布提交 `79d417f` 的四组 CI、annotated tag `v0.7.0` 的 Release 流水线与 WSL2 全局工具安装均通过，本机 Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 真实加载技能并调用用户级 MCP 成功，但两者都因技能参考未说明 `leaves` 而回答 `cli_leaves_documented=no`。因此 `v0.7.0` 的宿主文档同步不完整，详情见[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)，不反写已发布标签。
+
+### 9.7 v0.7.1 宿主可见技能文档补齐（2026-12-18）
+
+`v0.7.1` 只校正 Claude Code 与 Codex 用户级入口共用的技能文档：`skills/task-tree/SKILL.md` 提及只读 CLI `task-tree leaves` 与参考入口，`skills/task-tree/references/tools.md` 说明其筛选、分页、`--json` 信封、缺库与不认领/不写入边界。新增的技能文档契约测试先于修复失败、修复后通过，并把 `SKILL.md` 控制在既有 12000 UTF-8 字节上限内（11992 字节）。本版不改变运行时代码、21 个 MCP 工具、schema v3、状态机、写路径或宿主权限模型；`v0.7.0` 历史标签与证据保持原样。补丁本地回归为 WSL2 **159 passed**、Windows 非 MCP **149 passed**；CI、Release、全局安装与双宿主复测结果见[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)。其余未交付项和宿主支持边界不变。

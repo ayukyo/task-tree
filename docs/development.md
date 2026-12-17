@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.7.0`** 新增 CLI-only 终端工作队列 `task-tree leaves [path]`，复用 `leaf_list` 的有效状态、认领人、分支子树与归档过滤，提供有限行的人读视图、`--json` 单对象、稳定分页与错误信封；它只查询，不认领、不续租、不写事件，不新增 MCP 工具，工具面仍为 21 个，schema 仍为 v3。本地回归为 WSL2 **158 passed**、Windows 非 MCP **148 passed**，Ruff、格式与 `uv lock --check` 通过；远端 CI、标签发布、wheel 安装与双宿主同步结果以[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)为准。历史：`v0.6.0` 新增只读 CLI `doctor`；`v0.5.0` 新增只读 `leaf_list`；`v0.4.1` 校准工具安全注解；`v0.4.0` 增加只读 `active_claim`；`v0.3.0` 交付分发基线；`v0.2.0` 交付搜索/归档恢复/幂等与快照；`v0.1.0` 交付内核与 MCP/SKILL。宿主实测历史与未验证项见[兼容性记录](compat.md)。
+> 当前实现进度：**`v0.7.1`** 是文档补丁：把 `v0.7.0` 已交付的只读 CLI 终端工作队列 `task-tree leaves [path]` 写进宿主实际加载的 `SKILL.md` 与 `references/tools.md`，说明有效状态/认领人/分支/归档筛选、有限人读视图、`--json` 信封、稳定分页和“不认领、不写入”的边界，并新增技能文档契约测试。运行时代码未改，MCP 工具面仍为 21 个，schema 仍为 v3。本地回归为 WSL2 **159 passed**、Windows 非 MCP **149 passed**，Ruff、格式与 `uv lock --check` 通过；补丁发布与双宿主文档复测以[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)为准，`v0.7.0` 的缺口见[v0.7.0 记录](evidence/v0.7.0-release-verification.md)。历史：`v0.6.0` 新增只读 CLI `doctor`；`v0.5.0` 新增只读 `leaf_list`；`v0.4.1` 校准工具安全注解；`v0.4.0` 增加只读 `active_claim`；`v0.3.0` 交付分发基线；`v0.2.0` 交付搜索/归档恢复/幂等与快照；`v0.1.0` 交付内核与 MCP/SKILL。宿主实测历史与未验证项见[兼容性记录](compat.md)。
 
 ## 1. 环境要求
 
@@ -12,18 +12,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.7.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **148** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **158** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与 `uv lock --check` 通过。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与 `v0.6.0`/`v0.7.0` 的 Claude Code/Codex 用户级只读验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.7.1` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **149** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **159** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与 `uv lock --check` 通过。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与 `v0.6.0`/`v0.7.0`/`v0.7.1` 的 Claude Code/Codex 用户级只读验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.7.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.7.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（见[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)）：
+当前可从 `v0.7.1` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.7.1"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（见[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.7.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.7.1" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.7.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.7.1" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -94,7 +94,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-18 `v0.7.0` 发布准备，当前测试共 **158 个用例**（`pytest` 收集口径；WSL2 完整套件 158 passed，Windows 排除 `tests/test_mcp.py` 后 148 passed）。新增的终端工作队列测试见下表：
+截至 2026-12-18 `v0.7.1` 发布准备，当前测试共 **159 个用例**（`pytest` 收集口径；WSL2 完整套件 159 passed，Windows 排除 `tests/test_mcp.py` 后 149 passed）。新增的技能文档契约测试锁定 `leaves` 在宿主可见参考中的命令与边界；此前 `v0.7.0` 的终端工作队列测试仍保留：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -114,7 +114,7 @@ uv tool run ruff format --check .
 | `tests/test_m3_features.py` | 搜索的中文/Unicode 命中、类型、有界片段、归档过滤与分页；归档隐藏/恢复边界、有效认领拒绝与事务回滚；休眠阈值与全子树活动汇总；来源更新提示；幂等重放/冲突/并发重试/失败不占键/凭据失效后的重放/记录不可改删；v2→v3 向前迁移与 v3 新高版本拒绝 |
 | `tests/test_snapshot.py` | JSON 导出摘要与重复导出一致性、全套数据与历史恢复（含活动认领凭证、fence 延续、升格来源、归档状态、旧修订/事件/幂等记录）、恢复后归档边界（归档叶子认领返回 `NOT_CLAIMABLE`、归档父分支下新增叶子返回 `ARCHIVED`）、篡改与非法快照拒绝且不污染目标、非覆盖已有工作区与 CLI 文件写出原子性 |
 | `tests/test_release_contract.py` | 发布/CI 工作流静态契约：第三方 `uses` 固定完整 commit SHA；CI 保留 Ubuntu/Windows × Python 3.10/3.14 与既定测试、Ruff 步骤；发布工作流保留标签/手动触发、只读默认权限、构建与干净环境/`uvx` 冒烟步骤、构建产物上传、受仓库变量保护的 OIDC 发布 job、最小权限且无密码/长期令牌 |
-| `tests/test_skill.py` | `SKILL.md` frontmatter、体量预算、相对参考链接、工具参考覆盖全部暴露工具、恢复参考覆盖关键错误码与凭证保密提示 |
+| `tests/test_skill.py` | `SKILL.md` frontmatter、12000 字节体量预算、相对参考链接、工具参考覆盖全部暴露工具、恢复参考覆盖关键错误码与凭证保密提示，并锁定 `SKILL.md`/工具参考说明只读 CLI `leaves` 的命令、参数、JSON 信封与不写边界 |
 
 ## 4. CLI 用法
 
@@ -185,8 +185,8 @@ SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL
 需要让每个项目会话都能直接使用 task-tree 时，把**已带稳定标签**的版本安装为用户级环境，而不是指向开发工作树：
 
 1. 确认该标签对应已通过自动化、有发布证据且版本号清晰的里程碑；工作树、候选标签和临时构建产物不替换稳定安装。
-2. 从标签导出完整技能目录，例如 `git archive --format=zip v0.7.0 skills/task-tree`，解压后把整个 `skills/task-tree` 放到宿主的用户级技能目录。本机实测位置是 Claude Code 的 `~/.claude/skills/task-tree` 与 Codex 的 `~/.agents/skills/task-tree`；只复制 `SKILL.md` 会丢失工具与恢复参考。
-3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.7.0" task-tree`；若网络不允许直连而本地已有同版本发布产物，可从标签干净导出后构建或使用已核对的产物，但必须核对版本、来源与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
+2. 从标签导出完整技能目录，例如 `git archive --format=zip v0.7.1 skills/task-tree`，解压后把整个 `skills/task-tree` 放到宿主的用户级技能目录。本机实测位置是 Claude Code 的 `~/.claude/skills/task-tree` 与 Codex 的 `~/.agents/skills/task-tree`；只复制 `SKILL.md` 会丢失工具与恢复参考。
+3. 用该版本的安装产物常驻安装 CLI/MCP，推荐 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.7.1" task-tree`；若网络不允许直连而本地已有同版本发布产物，可从标签干净导出后构建或使用已核对的产物，但必须核对版本、来源与 README/发布证据中的摘要。确认 `task-tree --version` 与标签一致。
 4. 用宿主自己的 CLI 添加**用户级** stdio MCP。Windows 宿主可指向 `wsl.exe` 与 WSL2 中持久安装的可执行文件；不要传 `--workspace`，让各项目会话读取宿主当前工作目录所属的 `.task-tree/tree.db`，并用不同 actor 区分宿主。
 5. 分别从真实项目目录启动 Claude Code 与 Codex，调用只读 `tree_overview`（`{}`）与 `leaf_list`（如 `{"status":"in_progress","limit":5}`），核对返回的版本、项目、节点数量与叶子摘要。该核对只证明安装、连接和读取；写路径、并发及跨会话能力仍按兼容性记录单独验收。
 

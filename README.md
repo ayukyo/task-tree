@@ -44,7 +44,7 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.7.0：新增终端叶子工作队列命令 `task-tree leaves [path]`。** 维护者、脚本与 CI 无需手写 Python 即可读取当前队列：按有效状态、当前有效认领人与分支子树（AND）筛选，默认前 50 条并支持稳定游标分页，JSON 输出复用 MCP `leaf_list` 的摘要且不暴露 `claim_id`/fence；缺库不初始化，只读查询不改任务或认领。它是仅 CLI 的工作队列视图，MCP 工具面保持 21 个，schema 仍为 v3，既有领域字段、状态机与写路径不变。本地回归为 WSL2 完整套件 **158 passed**、Windows 非 MCP **148 passed**，Ruff、格式与锁文件检查通过；远端 CI、标签发布与 Claude Code/Codex 同步结果见[v0.7.0 发布验证记录](docs/evidence/v0.7.0-release-verification.md)。
+**v0.7.1：补齐 `v0.7.0` 的宿主可见技能文档。** `v0.7.0` 已新增终端叶子工作队列 `task-tree leaves [path]`，但技能正文与工具参考没有说明该 CLI，Claude Code 与 Codex 的真实只读复测因此都报告 `cli_leaves_documented=no`。本补丁把只读筛选、分页、JSON 输出和非写边界写进 `skills/task-tree/`，增加技能文档契约测试，不改变运行时行为、schema v3 或领域写路径。只读 `leaf_list` 已使 MCP 工具面增至 21 个，本版保持 21 个且没有新增工具；`v0.7.1` 本地回归为 WSL2 **159 passed**、Windows 非 MCP **149 passed**，Ruff、格式与锁文件检查通过。`v0.7.0` 的缺口、补丁发布记录与双宿主复测分别见[v0.7.0 验证记录](docs/evidence/v0.7.0-release-verification.md)和[v0.7.1 发布验证记录](docs/evidence/v0.7.1-release-verification.md)。
 
 **v0.6.0（历史版本）：新增只读工作区诊断命令 `task-tree doctor [path] [--json]`。** 它直接检查已有工作区的目录、数据库、schema、完整性、外键与项目主干，不初始化、不迁移、不修复、不改任务状态。MCP 工具面保持 21 个，schema 仍为 v3。发布证据见[v0.6.0 发布验证记录](docs/evidence/v0.6.0-release-verification.md)。
 
@@ -81,15 +81,15 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ### 1. 安装并初始化工作区
 
-**从 Git 标签安装（当前 `v0.7.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.7.0"`，不能省略为 `uvx --from task-tree`。
+**从 Git 标签安装（当前 `v0.7.1`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.7.1"`，不能省略为 `uvx --from task-tree`。
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.7.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.7.1" task-tree
 task-tree --version
 task-tree init ~/work/my-project --actor alice --json
 ```
 
-若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.7.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看工作队列可运行 `task-tree leaves ~/work/my-project --status in_progress --json`；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
+若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.7.1" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看工作队列可运行 `task-tree leaves ~/work/my-project --status in_progress --json`；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
 
 **从源码安装（开发与贡献）：**
 
@@ -196,6 +196,7 @@ uv tool run ruff format --check .
 | [v0.5.0 发布验证记录](docs/evidence/v0.5.0-release-verification.md) | 叶子工作队列的本地回归、标签构建摘要、远端 CI/Release、本机 Claude Code 与 Codex 同步及真实只读 `tree_overview`/`leaf_list` 调用。 |
 | [v0.6.0 发布验证记录](docs/evidence/v0.6.0-release-verification.md) | 只读 `doctor` 的自动化、构建冒烟、远端 CI/Release 与本机 Claude Code/Codex 同步验证。 |
 | [v0.7.0 发布验证记录](docs/evidence/v0.7.0-release-verification.md) | 终端 `leaves` 工作队列的自动化、构建冒烟、远端 CI/Release、标签安装与本机 Claude Code/Codex 同步验证。 |
+| [v0.7.1 发布验证记录](docs/evidence/v0.7.1-release-verification.md) | 宿主可见技能文档补齐、防回归测试、补丁发布与 Claude Code/Codex 真实只读复测。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |

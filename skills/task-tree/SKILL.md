@@ -18,11 +18,9 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 - **叶子 leaf**：一个有边界、可认领、可完成或放弃的小任务。
 - **沉淀 sediment**：把叶子产出或文档修订中的可复用结论，连同来源记录到分支或主干；它不是代码合并，也不等于修改文档。
 
-不要用分支当待办列表，也不要把叶子成果只留在聊天记录里。
-
 ## 1. 先读树，再行动
 
-1. 先读 `tree_overview` 的有界骨架；更多节点传 `next_cursor`，截断页不是全树。用 `active_claim`（仅 `actor`/`expires_at`）看占用。要找某状态、认领人或分支下的叶子时用 `leaf_list` 过滤（默认隐藏归档，同样不含认领凭据），不要逐叶读取；认领前仍用 `node_get` 核对目标。
+1. 先读 `tree_overview` 的有界骨架；更多节点传 `next_cursor`，截断页不是全树。用 `active_claim`（仅 `actor`/`expires_at`）看占用。要找某状态、认领人或分支下的叶子时用 `leaf_list` 过滤（默认隐藏归档，同样不含认领凭据），不要逐叶读取；认领前仍用 `node_get` 核对目标。终端无 MCP 时可用只读 `task-tree leaves [path]` 看队列；它不认领、不写任务，也不替代 `node_get`，参数见 `references/tools.md`。
 2. 树较大或只知道关键词时，先用 `search` 查节点、文档、产出与沉淀摘要，再按命中定位节点；搜索只返回有界片段，分页用 `next_cursor`。默认隐藏已归档子树，只有明确需要历史资料时才传 `include_archived=true`。
 3. 用 `node_get` 阅读相关分支与叶子的元数据，再按需用 `doc_get` 读取主干资料、分支资料或摘要全文。`node_get` 不含文档正文。总览中的 `archived` 与 `dormant` 仅是提示：`dormant` 表示子树长期没有活动，不是禁止认领的状态。文档来源叶子的 `source_update.stale=true` 表示来源已有更新，重新阅读原文档后再判断任务是否需要调整；不要自动改叶子来源。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：
@@ -66,7 +64,7 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 ## 6. 导出、审阅与恢复（仅按明确请求）
 
-1. 导出与导入只通过已安装的 `task-tree` CLI（或 Python 门面）执行，**不是 MCP 工具**。仅在用户或维护者明确要求分享、归档或恢复时操作；不要为了“备份习惯”擅自导出到仓库或发送给其他系统。
+1. 导出/导入只通过已安装的 `task-tree` CLI 或 Python 门面执行，**不是 MCP 工具**。仅在明确要求分享/归档/恢复时操作；别因“备份习惯”擅自导出到仓库或外发。
 2. `task-tree export <workspace> -o tree.json` 生成可携带 JSON；`--format markdown` 只生成供人阅读的审阅稿。JSON 才是唯一可导入格式，Markdown 不能恢复。
 3. `task-tree import <snapshot.json> <new-workspace> --actor <标签>` 只能恢复到尚无任务树的全新/空目标；内核拒绝覆盖已有工作区，也不做局部合并。不要先删掉协作者的工作区再“恢复”，也不要直接改数据库来绕过。
 4. **JSON 快照含完整历史与活动认领凭证**（包括 `claim_id`、fence、幂等记录）。把它当敏感文件保管，不贴进聊天、日志、文档或公开仓库；Markdown 已省略这些凭证，但内容仍可能含项目内部资料。

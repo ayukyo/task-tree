@@ -7,7 +7,7 @@
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.7.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.7.1", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
@@ -33,6 +33,12 @@
 | `node_get` | `node_id`*；`children_limit`（50）、`children_cursor`、`docs_limit`（50）、`docs_cursor`、`outputs_limit`（20）、`outputs_cursor`、`sediments_limit`（20）、`sediments_cursor`、`include_archived`（false） | 读单节点元数据、有效状态、活动认领摘要与分页列表。默认不返回已归档节点。 |
 | `doc_get` | `document_id`*、`revision_no`（省略取最新）、`include_archived`（false） | 读指定修订或最新修订的标题、正文、哈希与元数据。历史修订不可修改。 |
 | `search` | `query`*（非空，最多 200 字符）、`limit` 默认 20（1–50）、`cursor`、`include_archived`（false） | 不区分大小写地搜索节点标题/说明、当前文档修订、产出与沉淀摘要。返回有界片段、类型与所属节点；分页游标见 `next_cursor`。 |
+
+## 终端只读工作队列（CLI，不是 MCP 工具）
+
+终端没有 MCP 宿主时，运行 `task-tree leaves [path]` 查看当前叶子队列。它复用 `leaf_list` 的有效状态、当前认领人、分支子树与归档过滤（条件按 AND 组合），只查询，不认领、不续租、不写任务或事件；输出不含 `claim_id`/fence。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化。
+
+可选参数：`--status STATUS`（`open`/`in_progress`/`blocked`/`done`/`dropped`）、`--claimed-by ACTOR`（仅未过期活动认领）、`--branch ID`（分支及后代分支）、`--limit LIMIT`（默认 50，1–200）、`--cursor CURSOR`、`--include-archived`、`--json`。默认输出有限行的人读视图；`--json` 返回单对象，包含筛选条件、叶子摘要、匹配总数、分页与截断信息。完成或释放认领仍用上表的 MCP 写工具。
 
 ## 建树与编辑
 

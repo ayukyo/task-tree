@@ -62,3 +62,21 @@ def test_skill_teaches_stop_writing_and_recovery_for_stale_credentials() -> None
     # Credential values must stay private; the workflow must warn before claiming.
     assert "claim_id" in text
     assert "不写进文档" in text
+
+
+def test_skill_documents_terminal_leaves_queue() -> None:
+    skill = SKILL.read_text(encoding="utf-8")
+    tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
+    assert "task-tree leaves" in skill
+    assert "task-tree leaves" in tools
+    for flag in (
+        "--status",
+        "--claimed-by",
+        "--branch",
+        "--include-archived",
+        "--limit",
+        "--cursor",
+        "--json",
+    ):
+        assert flag in tools
+    assert "不认领" in tools

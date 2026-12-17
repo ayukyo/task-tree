@@ -1,6 +1,6 @@
 # 文档索引
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.7.0` 新增终端叶子工作队列命令 `task-tree leaves [path]`**：复用只读 `leaf_list` 的状态/认领人/分支子树过滤、稳定分页与凭据边界，提供人读摘要和供脚本消费的 `--json`；缺库不初始化，不认领、不写入任务。它是仅 CLI 的查看入口，MCP 工具面为 21 个，schema 仍为 v3，既有 MCP 字段、状态机与写路径不变。本地回归为 WSL2 **158 passed**、Windows 非 MCP **148 passed**，Ruff、格式与锁文件检查通过；远端 CI、标签发布、安装与宿主同步记录见[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)。此前 `v0.6.0` 新增 CLI 只读诊断 `doctor`（21 个 MCP 工具），`v0.5.0` 交付只读 `leaf_list`，`v0.4.1` 校准工具安全注解，`v0.4.0` 增加只读 `active_claim`，`v0.3.0` 交付分发基线，`v0.2.0` 交付搜索/归档/幂等与快照，`v0.1.0` 交付内核与 MCP/SKILL。真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)；PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.7.1` 补齐宿主可见技能文档**：`v0.7.0` 已新增只读终端工作队列 `task-tree leaves [path]`，但技能没有说明它，两个真实宿主的只读复测都报告 `cli_leaves_documented=no`；补丁把筛选、稳定分页、JSON 信封与非写边界补入 `SKILL.md` 和 `references/tools.md`，增加防回归测试，运行时、schema v3 与写路径均不变，MCP 工具面为 21 个。`v0.7.1` 本地回归为 WSL2 **159 passed**、Windows 非 MCP **149 passed**；补丁发布与双宿主文档复测见[v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md)，`v0.7.0` 的发布与缺口见[v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md)。此前 `v0.6.0` 新增 CLI 只读诊断 `doctor`，`v0.5.0` 交付只读 `leaf_list`，`v0.4.1` 校准工具安全注解，`v0.4.0` 增加只读 `active_claim`，`v0.3.0` 交付分发基线，`v0.2.0` 交付搜索/归档/幂等与快照，`v0.1.0` 交付内核与 MCP/SKILL。真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)；PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 
@@ -22,8 +22,9 @@
 16. [v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md) —— 叶子工作队列的本地回归、标签构建摘要、远端 CI/Release、本机 Claude Code 与 Codex 同步及真实只读 `tree_overview`/`leaf_list` 调用和边界。
 17. [v0.5.0 贡献者文档契约维护记录](evidence/v0.5.0-contributor-docs-contract.md) —— 发布后维护视角：AGENTS/入口文档状态与版本/工具数契约测试、TDD 红绿、跨平台验证与一次 Windows 瞬时并发测试失败的重跑记录；不改变运行时。
 18. [v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md) —— 只读 `doctor` 的本地回归、构建冒烟、远端 CI/Release 与本机 Claude Code 与 Codex 同步验证。
-19. [v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md) —— 终端 `leaves` 工作队列的自动化、构建冒烟、远端 CI/Release、标签安装与 Claude Code/Codex 同步验证。
-20. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+19. [v0.7.0 发布验证记录](evidence/v0.7.0-release-verification.md) —— 终端 `leaves` 工作队列的自动化、构建冒烟、远端 CI/Release、标签安装与 Claude Code/Codex 同步验证及文档缺口。
+20. [v0.7.1 发布验证记录](evidence/v0.7.1-release-verification.md) —— 宿主可见技能文档补齐、防回归测试、补丁发布与 Claude Code/Codex 真实只读复测。
+21. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -31,11 +32,11 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.7；`v0.7.0` 终端工作队列已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
+| [requirements.md](requirements.md) | 草案 v0.7；`v0.7.0` 终端工作队列与 `v0.7.1` 技能文档补齐已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
 | [architecture.md](architecture.md) | 实现说明 v0.7；schema v3 与 21 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端工作队列视图、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v0.7；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x`、`v0.5.0`、`v0.6.0` 与 `v0.7.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [compat.md](compat.md) | 实测与未验证矩阵；含 v0.5.0–v0.7.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的 M3 单会话补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
-| [development.md](development.md) | 随 `0.7.0` 发布版同步，含历史发布后补测接入记录 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
+| [development-plan.md](development-plan.md) | 草案 v0.7；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x`、`v0.5.0`、`v0.6.0`、`v0.7.0` 与 `v0.7.1` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [compat.md](compat.md) | 实测与未验证矩阵；含 v0.5.0–v0.7.1 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的 M3 单会话补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
+| [development.md](development.md) | 随 `0.7.1` 发布版同步，含历史发布后补测接入记录 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
 | [v0.2.0-selfhost-and-host-retest.md](evidence/v0.2.0-selfhost-and-host-retest.md) | 已完成的复测证据摘要 | 2026-12-17 两个 Codex 独立会话自举、Cursor 配额阻断、CI 与证据文件哈希；不包含原始日志。 |
 | [v0.3.0-distribution-verification.md](evidence/v0.3.0-distribution-verification.md) | 已完成的本地与远端验证摘要 | 2026-12-17 发布工作流、132/123 自动化、干净 venv 与 `uvx` 冒烟、PyPI 未启用状态与证据哈希。 |
@@ -49,8 +50,9 @@
 | [v0.5.0-contributor-docs-contract.md](evidence/v0.5.0-contributor-docs-contract.md) | 已完成的发布后文档与契约测试维护记录 | 2026-12-18 修复 AGENTS 入口仍写旧稳定版/旧工具数的问题；新增文档契约测试与贡献约定，记录 139/129 回归、首次并发测试瞬时失败及重跑、CI 与“无新版本/无需重装”边界。 |
 | [v0.6.0-release-verification.md](evidence/v0.6.0-release-verification.md) | 发布与只读宿主验证记录 | 2026-12-18 `v0.6.0` 只读 `doctor` 的自动化、标签构建、CI/Release、本机 Claude Code/Codex 同步与真实诊断/只读 MCP 验证；不承诺自动触发或写路径验收。 |
 | [v0.7.0-release-verification.md](evidence/v0.7.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-18 `v0.7.0` 终端 `leaves` 工作队列的命令契约、自动化、标签构建、CI/Release、本机 Claude Code/Codex 同步与只读验证；不承诺自动触发或写路径验收。 |
+| [v0.7.1-release-verification.md](evidence/v0.7.1-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-18 `v0.7.1` 补齐宿主可见技能文档、防回归测试、标签构建、CI/Release、全局安装与 Claude Code/Codex 只读复测；不扩大运行时或宿主支持范围。 |
 | [SKILL.md](../skills/task-tree/SKILL.md) | 生效，随工具面同步 | 面向 Agent 的任务树使用协议；`references/` 提供工具速查与恢复。 |
-| [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0`、`0.4.1`、`0.5.0`、`0.6.0`、`0.7.0` 发布记录、开发过程与已知限制。 |
+| [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0`、`0.4.1`、`0.5.0`、`0.6.0`、`0.7.0`、`0.7.1` 发布记录、开发过程与已知限制。 |
 
 ## 维护约定
 

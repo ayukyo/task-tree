@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.7.1] - 2026-12-18
+
+### 修复
+
+- **补齐宿主可见技能文档中的只读 CLI `task-tree leaves`**：`v0.7.0` 已交付终端工作队列，但 `SKILL.md` 与 `references/tools.md` 没有说明它，Claude Code 与 Codex 的真实只读验收都得到 `cli_leaves_documented=no`。本补丁在技能入口提示该只读命令，并在工具参考补充筛选、稳定分页、`--json` 信封、缺库和“不认领、不写入”的边界；`SKILL.md` 压缩后为 11992 字节，低于既有 12000 字节上限。
+- **增加技能文档契约测试**：`tests/test_skill.py` 锁定技能正文与工具参考必须说明 `leaves` 及其参数、JSON/非写边界；该测试在补丁前失败、修复后通过。本版不改运行时代码、MCP 工具面（仍为 21 个且无新增工具）、schema v3、状态机、写路径或宿主支持结论，也不改写已发布的 `v0.7.0` 标签。
+
+### 验证
+
+- `0.7.1` 本地回归为 WSL2 完整套件 **159 passed**、Windows 排除 `tests/test_mcp.py` 后 **149 passed**，Ruff、格式与 `uv lock --check` 通过；发布、标签安装与 Claude Code/Codex 文档复测结果见[v0.7.1 发布验证记录](docs/evidence/v0.7.1-release-verification.md)。
+
 ## [0.7.0] - 2026-12-18
 
 ### 新增
@@ -12,7 +23,7 @@
 
 - 新增 `tests/test_cli_leaves.py`（8 个测试）；覆盖状态/认领人/分支/归档筛选、分页与截断提示、人类与 JSON 输出、错误信封、只读与缺库不初始化；`0.7.0` 发布回归为 WSL2 完整套件 **158 passed**、Windows 排除 `tests/test_mcp.py` 后 **148 passed**，Ruff、格式与 `uv lock --check` 通过。
 - 已构建本地候选 wheel/sdist，并在全新 WSL2 venv 安装 wheel 后通过带版本断言的 21 工具 MCP stdio 冒烟；安装版 `leaves` 对真实项目输出有限行队列与 8 条匹配 JSON，读取后任务库 SHA-256 仍为 `d81316a616c79dc43e426b76a7a390a3bcc707b05f3064d7b59f8fc0d9c0f5bd`。候选产物摘要、输出文件哈希与发布记录见[v0.7.0 发布验证记录](docs/evidence/v0.7.0-release-verification.md)。
-- 远端 CI、annotated tag `v0.7.0` 发布流水线、标签产物安装与维护者本机 Claude Code/Codex 用户级同步尚待执行，完成后补录结果；不把规划或候选结果写成已发布。
+- 发布提交 `79d417f` 的四组 [CI run 50127342131](https://github.com/ayukyo/task-tree/actions/runs/50127342131) 全部通过；annotated tag `v0.7.0` 的 [Release run 50127918865](https://github.com/ayukyo/task-tree/actions/runs/50127918865) 构建/安装冒烟成功、PyPI job skipped（仍未上传）。维护者已在 WSL2 全局安装该标签的 `0.7.0`，把完整 SKILL 同步到 Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 用户级目录；两宿主都真实加载技能并调用用户级 MCP，但技能没有说明 `leaves`，最终都报告 `cli_leaves_documented=no`。因此本版宿主文档同步不完整，补丁见 `0.7.1`，完整记录见[v0.7.0 发布验证记录](docs/evidence/v0.7.0-release-verification.md)。
 
 ## [0.6.0] - 2026-12-18
 

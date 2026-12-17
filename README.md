@@ -44,7 +44,9 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.5.0：新增只读叶子工作队列 `leaf_list`。** 协调者与 Agent 可以直接按叶子有效状态、当前有效认领人和分支子树筛选（AND），按稳定创建顺序获得有界摘要与分页游标，不必为了回答“哪些在做、谁在做、这个分支下还有什么”而逐叶读取详情。有效状态与当前认领人由现有租约在读取时派生，不新增持久状态；结果不泄露 `claim_id`/fence，也不返回文档或历史。MCP 工具面增至 21 个，schema 仍为 v3，既有字段、状态机和写路径不变。本地回归为 WSL2 完整套件 **137 passed**、Windows 非 MCP **127 passed**，Ruff、格式与锁文件检查通过；功能提交 `1b5cd79`。标签发布、远端 CI、安装冒烟与本机 Claude Code/Codex 用户入口同步将在发布验证记录中据实补齐。
+**v0.5.0：新增只读叶子工作队列 `leaf_list`。** 协调者与 Agent 可以直接按叶子有效状态、当前有效认领人和分支子树筛选（AND），按稳定创建顺序获得有界摘要与分页游标，不必为了回答“哪些在做、谁在做、这个分支下还有什么”而逐叶读取详情。有效状态与当前认领人由现有租约在读取时派生，不新增持久状态；结果不泄露 `claim_id`/fence，也不返回文档或历史。MCP 工具面增至 21 个，schema 仍为 v3，既有字段、状态机和写路径不变。本地回归为 WSL2 完整套件 **137 passed**、Windows 非 MCP **127 passed**，Ruff、格式与锁文件检查通过；功能提交 `1b5cd79`。发布提交 `a16b333` 的四组[远端 CI](https://github.com/ayukyo/task-tree/actions/runs/50109589786)全部通过，annotated tag `v0.5.0` 的[标签发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50110105836)构建与安装冒烟成功，PyPI job 按开关跳过（仍未上传）；证据见[v0.5.0 发布验证记录](docs/evidence/v0.5.0-release-verification.md)。
+
+**维护者本机全局宿主安装（`v0.5.0`）：** 已从 annotated tag `v0.5.0` 干净导出并构建 wheel，在 WSL2 用 `uv tool install --force` 安装 `task-tree 0.5.0`（29 个包），安装 receipt 指向该标签 wheel。该标签导出的完整 SKILL 已同步到用户级 `~/.claude/skills/task-tree` 与 `~/.agents/skills/task-tree`，既有用户级 `task-tree` stdio MCP 注册保留并指向该 WSL2 入口；`.codex/config.toml` 与备份逐字节一致，Claude 配置的 `mcpServers.task-tree` 条目未变。真实 Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 均实际调用只读 `tree_overview {}` 与 `leaf_list {"status":"in_progress","limit":5}`，两次结果均 `ok=true`、`meta.version=0.5.0`，返回同一真实项目、9 个可见节点与 1 个进行中的叶子。**这是标签安装、连接与只读读取验证，不是全局技能自动触发、写路径或并发/恢复验收。** 产物/技能摘要、会话、结果与边界见[v0.5.0 发布验证记录](docs/evidence/v0.5.0-release-verification.md)。
 
 **v0.4.1 已发布（2026-12-18）：MCP 工具的幂等与破坏性提示更准确。** `branch_archive` 与 `branch_restore` 对已归档/已恢复的目标重复调用不会产生新写入，因此声明 `idempotentHint=true`；`leaf_promote` 单向、不可降级，并且会清空完成标准与来源关联等叶子专属字段，因此声明 `destructiveHint=true`；其余写工具保持 `destructiveHint=false`、`idempotentHint=false` 的保守默认。工具总数仍为 20、schema 仍为 v3，领域行为、参数、已有字段与返回信封不变。**注解只是给宿主的提示，不是授权或权限边界。** 本地回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff、格式与锁文件检查通过，wheel 在全新 WSL2 虚拟环境通过真实 CLI + MCP stdio 冒烟；产物摘要、修复记录与发布证据见[v0.4.1 发布验证记录](docs/evidence/v0.4.1-release-verification.md)。提交 `046974a` 与发布提交 `1a48369` 的各四组远端 CI 均通过；annotated tag `v0.4.1` 的[标签发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50101817454)构建/安装冒烟成功，PyPI job 按开关跳过。
 
@@ -187,6 +189,7 @@ uv tool run ruff format --check .
 | [v0.4.0 全局宿主安装验证](docs/evidence/v0.4.0-global-host-install.md) | 稳定 `v0.4.0` 同步到本机 WSL2 与两套宿主的产物/技能摘要、只读实测与边界。 |
 | [v0.4.1 发布验证记录](docs/evidence/v0.4.1-release-verification.md) | 工具安全注解契约校准的本地回归、工作树构建摘要、远端 CI 与标签发布结果。 |
 | [v0.4.1 全局宿主安装验证](docs/evidence/v0.4.1-global-host-install.md) | 从稳定标签构建安装 `0.4.1`、同步两处全局 SKILL、真实只读调用（含 Codex 首次失败）与边界。 |
+| [v0.5.0 发布验证记录](docs/evidence/v0.5.0-release-verification.md) | 叶子工作队列的本地回归、标签构建摘要、远端 CI/Release、本机 Claude Code 与 Codex 同步及真实只读 `tree_overview`/`leaf_list` 调用。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |

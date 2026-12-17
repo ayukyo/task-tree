@@ -170,6 +170,9 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | 环境 | 结果 | 范围与说明 |
 | --- | --- | --- |
 | WSL2 Ubuntu + CPython 3.10.12；Windows CPython 3.15.0（本机受限沙箱） | **137 passed** / **127 passed（非 MCP）**；Ruff、格式、`uv lock --check` 通过 | `0.5.0` 功能提交 `1b5cd79` 的本地回归；新增 `leaf_list` 内核筛选、读取时有效状态/认领派生、归档与凭据边界、稳定分页，并扩展 MCP 与技能契约。Windows 排除 `tests/test_mcp.py`，不宣称该环境执行了 MCP 测试。 |
+| GitHub Actions 发布提交 `a16b333` | 四组 **全部通过** | [CI run 50109589786](https://github.com/ayukyo/task-tree/actions/runs/50109589786)；Ubuntu/Windows × Python 3.10/3.14。功能提交 `1b5cd79` 没有独立 run，不单独宣称其 CI。 |
+| annotated tag `v0.5.0` 发布流水线 | 构建/安装冒烟 **成功**；PyPI job **skipped** | [Release run 50110105836](https://github.com/ayukyo/task-tree/actions/runs/50110105836)；clean venv 与 `uvx --from <wheel>` 冒烟成功，PyPI 仍未上传。 |
+| 维护者本机全局宿主（Windows CLI → WSL2 MCP） | **安装与只读读取通过（有边界）** | 从 tag 干净导出构建 wheel，WSL2 `uv tool install --force` 安装 `0.5.0`；完整 SKILL 同步到 Claude/Codex 用户级目录。Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 均实际调用只读 `tree_overview {}` 与 `leaf_list {"status":"in_progress","limit":5}`，两次结果均 `ok=true`、`meta.version=0.5.0`，返回同一真实项目、9 个可见节点与 1 个进行中的叶子。未验证自动触发、写路径、并发、租约接手或恢复。 |
 
 ## 4. 维护规则
 

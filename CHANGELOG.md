@@ -12,7 +12,9 @@
 ### 验证
 
 - 新增 `tests/test_leaf_list.py`，并在 `tests/test_mcp.py` 覆盖工具清单、有效状态与续租/过期、有效认领人、分支子树、AND 过滤、稳定分页与无更多结果、归档默认拒绝和显式包含、非分支 `branch_id`、凭据字段不泄漏。
-- `0.5.0` 版本回归：WSL2 完整套件 **137 passed**，Windows 排除 `tests/test_mcp.py` 后 **127 passed**，Ruff 格式/检查与 `uv lock --check` 通过。独立 venv 安装构建轮子后通过 21 工具 MCP stdio 冒烟（工具清单包含 `leaf_list`，实际调用为 `tree_overview` 与 `branch_add`）；远端 CI、标签发布与维护者本机 Claude Code/Codex 用户入口同步结果将在[v0.5.0 发布验证记录](docs/evidence/v0.5.0-release-verification.md)中据实补齐。
+- `0.5.0` 版本回归：WSL2 完整套件 **137 passed**，Windows 排除 `tests/test_mcp.py` 后 **127 passed**，Ruff 格式/检查与 `uv lock --check` 通过。独立 venv 安装构建轮子后通过 21 工具 MCP stdio 冒烟（工具清单包含 `leaf_list`，实际调用为 `tree_overview` 与 `branch_add`）。
+- **远端与标签发布验证**：发布提交 `a16b333` 的[四组 CI run 50109589786](https://github.com/ayukyo/task-tree/actions/runs/50109589786) 全部成功；annotated tag `v0.5.0`（tag object `6fd2393`，指向 `a16b333`）的 [Release run 50110105836](https://github.com/ayukyo/task-tree/actions/runs/50110105836) 完成测试、wheel/sdist 构建、全新 venv 与临时 `uvx` 的 CLI/MCP 冒烟；PyPI job 按开关 `skipped`，仍未上传。详见[v0.5.0 发布验证记录](docs/evidence/v0.5.0-release-verification.md)。
+- **本机全局宿主同步（有边界）**：从 annotated tag `v0.5.0` 干净导出构建 wheel，在 WSL2 用 `uv tool install --force` 持久安装 29 个包并核对 receipt 指向该标签产物；`--version` 返回 `task-tree 0.5.0`。该标签完整三个 SKILL 文件同步到 Claude Code 与 Codex 用户级目录，保留既有用户级 MCP 注册并备份旧配置。真实 Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 均实际调用只读 `tree_overview {}` 与 `leaf_list {"status":"in_progress","limit":5}`，两次结果均 `ok=true`、`meta.version=0.5.0`，读到同一真实项目、9 个可见节点与 1 个进行中的叶子。此证据只覆盖安装、连接与只读读取，不涵盖全局技能自动触发、写路径、并发、租约接手或恢复。
 
 ## [0.4.1] - 2026-12-18
 

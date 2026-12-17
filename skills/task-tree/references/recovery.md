@@ -49,6 +49,7 @@
 - `tree_overview` 的 `truncated=true`：查看 `truncated_reasons`。`max_nodes` 时用 `next_cursor` 继续翻页；`max_depth` 时对相关分支用更大的 `max_depth` 或直接 `node_get`。两种原因可能同时存在。
 - `node_get` 的某个 section `truncated=true`：用该 section 自己的 `next_cursor` 与对应 `*_cursor` 参数继续读；不要把一个 section 的游标用于另一个 section。
 - `search` 结果被分页：用返回的 `next_cursor` 继续；查询词最长 200 字符、默认每页 20 条。片段不是完整正文，关键结论需再用 `node_get`/`doc_get` 核对。
+- `leaf_list` 被分页：保持相同过滤条件并用 `next_cursor` 继续；它只给队列摘要，认领前用 `node_get` 核对目标。`branch_id` 必须是分支；归档分支默认返回 `ARCHIVED`，明确需要历史时传 `include_archived=true`。
 - 列表按创建/记录顺序返回稳定页；游标是不透明的，不要手改或自行构造。
 - 文档正文只在 `doc_get`；不要根据 `node_get` 中的标题、哈希或摘要猜测正文。
 - `tree_overview` 的 `dormant=true` 只是子树最近 30 天（可配置）没有活动的展示提示，不影响状态与认领；`source_update.stale=true` 只是来源已更新，不代表叶子无效或被改写。

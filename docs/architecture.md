@@ -2,12 +2,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.4；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，共 20 个 MCP 工具、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 在 `tree_overview` 节点条目增加只读 `active_claim`；`v0.4.1` 校准 MCP 工具的幂等/破坏性注解（工具面与 schema 未变） |
+| 文档状态 | 实现说明 v0.5；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，共 20 个 MCP 工具、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 在 `tree_overview` 节点条目增加只读 `active_claim`；`v0.4.1` 校准 MCP 工具的幂等/破坏性注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`，共 21 个工具（schema 未变） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.3.0` 补齐第 10.3 节的分发流水线、安装冒烟与默认关闭的 PyPI 可信发布配置；`v0.4.0` 仅在 `tree_overview` 的节点条目增加由现有有效认领派生的只读 `active_claim`（`actor`、`expires_at`），不改变数据模型、内核状态机、工具数或既有字段；`v0.4.1` 只校准工具安全注解与说明文字，不改变领域行为、工具数或 schema。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断；`v0.3.0` 发布后 Claude Code 与 DSH 各补录一次 M3 单会话实测（未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。安装、测试与 Python 用法见[开发与测试说明](development.md)。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.3.0` 补齐第 10.3 节的分发流水线、安装冒烟与默认关闭的 PyPI 可信发布配置；`v0.4.0` 仅在 `tree_overview` 的节点条目增加由现有有效认领派生的只读 `active_claim`（`actor`、`expires_at`），不改变数据模型、内核状态机、工具数或既有字段；`v0.4.1` 只校准工具安全注解与说明文字，不改变领域行为、工具数或 schema；`v0.5.0` 只新增读取侧的 `leaf_list` 工作队列，在读取时复用有效状态与活动认领派生，不新增表、状态或写路径。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断；`v0.3.0` 发布后 Claude Code 与 DSH 各补录一次 M3 单会话实测（未完成多会话支持性验收），见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
@@ -309,7 +309,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 
 ### 6.8 快照导出、导入与恢复（M3 开发版已实装，仅 CLI / Python）
 
-- **载体与边界**：快照由 [`src/task_tree/snapshot.py`](../src/task_tree/snapshot.py) 定义信封、校验与 Markdown 渲染，由 `TaskTree.export_snapshot()` / `export_markdown()` / `TaskTree.import_snapshot(...)` 和 `task-tree export` / `task-tree import` 暴露；**不属于 MCP 工具面**（仍为 20 个工具）。它用于审阅、归档和手工搬运，不做远端同步、在线合并、加密或访问控制。
+- **载体与边界**：快照由 [`src/task_tree/snapshot.py`](../src/task_tree/snapshot.py) 定义信封、校验与 Markdown 渲染，由 `TaskTree.export_snapshot()` / `export_markdown()` / `TaskTree.import_snapshot(...)` 和 `task-tree export` / `task-tree import` 暴露；**不属于 MCP 工具面**（`v0.2.0` 时工具面为 20 个，当前为 21 个）。它用于审阅、归档和手工搬运，不做远端同步、在线合并、加密或访问控制。
 - **JSON 信封 v1**：顶层固定为 `format="task-tree-snapshot"`、`format_version=1`、`exported_at`（带时区时间）、`generator={"name":"task-tree","version":"<包版本>"}`、`data` 与 `integrity={"algorithm":"sha256","digest":"<64 位十六进制>"}`。摘要为去掉 `integrity` 后整个信封的规范化 JSON（UTF-8、键排序、无多余空格）的 SHA-256；能发现传输损坏或内容不一致，但不防持有密钥/可重算摘要有意伪造的提供者。`format_version>1` 返回 `SNAPSHOT_TOO_NEW`。
 - **导出内容**：`export_snapshot()` 在单个读事务中读取 `project`、`nodes`、`documents`、`document_revisions`、`claims`、`outputs`、`sediments`、`events`、`idempotency_keys` 全部行，不裁剪历史、不隐藏归档、不脱敏。节点按主干先序排列（同级按 `created_at, id`，形成确定顺序），其它表按稳定顺序输出；若存在从根不可达的节点仍原样导出，由导入校验拒绝，不会静默丢弃。快照中的活动认领保留真实 `claim_id`、`fence` 与租约时间，因此 JSON 属于敏感文件；Markdown 刻意省略这些凭证。导出是时点一致性视图，不是持续热备份。
 - **导入流程与原子性**：`import_snapshot(target, actor=..., snapshot=...)` 先校验 actor 与快照，再拒绝已有工作区的覆盖：目标路径是文件、已有数据库（即使不是合法 SQLite）或非法目录时分别报错且不删除任何文件；合法目标在新目录中构造 `.task-tree/.tree.db.import-<随机>.tmp`，在单个事务中按外键顺序写入所有表并核对 `PRAGMA foreign_key_check`，成功关闭/检查点后通过原子发布（POSIX 硬链接后删临时名；Windows 不覆盖重命名）变成最终 `.task-tree/tree.db`；任何失败都清理临时数据库、WAL/SHM 与本次新建的目录，不留下半初始化工作区。并发下若目标在发布前被别人创建，仍拒绝覆盖。已有目录但尚无 `.task-tree` 时允许在其中全新初始化；目标目录本身不存在时会创建它。
@@ -317,9 +317,16 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 - **恢复语义**：所有行（包括历史修订、已关闭/仍有效认领、事件、幂等记录、归档标记、升格标记、来源锚点、fence 计数与时间戳）按快照值保留；不重写历史归属 actor、不重新生成 ID、不按导入时刻重算过期或归档。因此恢复后仍有效的原认领凭证可继续使用（前提仍是其 actor 持有凭证），换机器也不自动续期；过期租约按快照时点不复活，接手前仍需正常认领。导入只做整库恢复，不支持部分实体合并或把快照合入现有项目。
 - **Markdown 审阅稿**：`render_snapshot_markdown(validate_snapshot(...))` 生成单文件审阅稿：头部含格式、导出时间、生成器、项目 ID、快照 SHA-256 与计数；Tree 区按主干层级展示标题、类型、有效叶子状态（`in_progress` 按 `exported_at` 对活动认领派生，显示 actor/过期时间但不显示认领 ID）、说明、验收标准、阻塞原因与子项计数；Documents 区只展示每篇文档当前最新修订的标题/正文与元信息；Outputs/Sediments 区展示产物与沉淀摘要。旧修订、认领令牌、事件与幂等记录不出现在 Markdown，**不能用于导入**。Markdown 模板将标签折叠为单行，但文档正文按原文输出，渲染方应继续按不可信内容处理链接/HTML。
 
+### 6.9 叶子工作队列（v0.5.0）
+
+- **只读派生**：`leaf_list` 在单个读事务中按节点创建顺序（`created_at, rowid`）枚举叶子，沿用 `effective_status` 的有效认领派生规则：只有未释放且未过期的租约才算 `in_progress` / 当前认领人，因此租约过期后无需写库，列表就回到 `open` 且不再归属原 actor。它不续租、不认领、不改变任何节点、认领或事件。
+- **AND 过滤**：`status` 接受 `open`、`in_progress`、`blocked`、`done`、`dropped`；`claimed_by` 是精确 actor 单行文本，只命中当前有效认领；`branch_id` 必须是已存在的分支，命中其自身及所有后代中的叶子（不要求直属）。三组条件同时给出时取交集；不存在的分支 ID 返回 `NOT_FOUND`，非分支返回 `INVALID_NODE_KIND`。
+- **归档边界**：自身或祖先已归档的叶子默认隐藏；传入的 `branch_id` 自身或祖先已归档时默认返回 `ARCHIVED`，`include_archived=true` 才能读取该子树及归档叶子。归档只是可见性与写入边界，不把叶子状态改成 `dropped`，也不从历史中删除。
+- **稳定分页与有界字段**：`limit` 默认 50、范围 1–200，游标是不透明偏移量；响应含 `leaves`、`total_matches`、`limit`、`filters`、`truncated` 与 `next_cursor`。每项只含 `id`、`parent_id`、`title`、`effective_status`、`blocked_reason`、`revision`、`archived`、`active_claim`（仅 `actor`/`expires_at` 或 `null`）与 `updated_at`，不返回文档正文、完成标准、事件、历史或任何 `claim_id`/fence。和搜索一样，跨页期间有新写入时偏移分页不保证同一快照。
+
 ## 7. MCP 工具面（已实装）
 
-入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 20 个（17 个 P0 + 3 个 M3 开发版工具）。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
+入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 21 个（17 个 P0 + 3 个 M3 开发版工具 + `v0.5.0` 的 `leaf_list`）。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
 
 | 类别 | 工具 | 已实装作用与要点 |
 | --- | --- | --- |
@@ -327,6 +334,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 | 读取 | `node_get` | 节点元数据、有效状态、认领摘要（仅 actor/expires_at）与子节点/文档/产出/沉淀分页列表；不含文档正文。 |
 | 读取 | `doc_get` | 读取最新或指定修订的标题、正文、哈希与元数据；归档节点文档默认拒绝，可显式 `include_archived`。 |
 | 读取 | `search` | 只读检索节点、当前文档修订、产出与沉淀摘要；返回有界片段、定位信息与分页游标，默认隐藏归档子树。 |
+| 读取 | `leaf_list` | 只读叶子工作队列：按 `effective_status`、当前有效认领人 `claimed_by`、分支子树 `branch_id` 以 AND 组合筛选；按创建顺序分页，返回有效状态、归档标记与活动认领摘要，默认隐藏归档子树且不返回凭据。 |
 | 结构 | `branch_add` | 在主干或分支下添加子分支。 |
 | 结构 | `leaf_add` | 在分支下添加叶子（内核也接受主干，优先分支）；默认 `origin="adhoc"`，或 `origin="document"` 并固定文档/修订与可选锚点。 |
 | 结构 | `leaf_edit` | 以 `revision` 对 `open` 叶子做标题/说明/完成标准 CAS 编辑；字段省略不变，`done_criteria` 用空字符串清除。 |
@@ -350,14 +358,14 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 
 - 成功结果同时写入 MCP `structuredContent` 与 JSON 文本内容：`{"ok": true, "data": <领域返回>, "meta": {"server": "task-tree", "version": "<包版本>", "actor": "<实际 actor>", "temporary_actor": <bool>, "schema_version": <int|null>}}`，`isError` 为假。失败同样是 JSON：`{"ok": false, "error": {"code", "message", "hint"?, "details"?}, "meta": ...}`，`isError` 为真；调用方按 `error.code` 分支。
 - 领域 `TaskTreeError` 保留稳定 `code` 与受控 `message/hint/details`；schema 校验失败、未知工具、多余的工具参数统一映射为 `INVALID_ARGUMENT`（未知工具为 `NOT_FOUND`），多余 actor/workspace 等参数会被拒绝并提示身份由服务端配置。未初始化的工作区返回 `NOT_FOUND` 并提示运行 `task-tree init`。未预期异常记录在服务端日志，只向模型返回通用 `INTERNAL_ERROR`，不泄露堆栈、绝对路径或凭证。
-- 有界读取：`tree_overview` 按深度与节点数裁剪；`node_get` 的 `children/docs/outputs/sediments` 分别是 `{items, truncated, next_cursor}`；归档文档/节点默认隐藏。调用方须根据 `truncated`/`next_cursor` 决定继续读取，不能把截断页当全量。
+- 有界读取：`tree_overview` 按深度与节点数裁剪；`leaf_list` 只返回叶子摘要，按 `limit` 默认 50、最大 200 分页；`node_get` 的 `children/docs/outputs/sediments` 分别是 `{items, truncated, next_cursor}`；归档文档/节点默认隐藏。调用方须根据 `truncated`/`next_cursor` 决定继续读取，不能把截断页当全量。
 - 服务端启动配置：`--workspace PATH`（其次 `TASK_TREE_WORKSPACE`，最后当前目录），`--actor LABEL`（其次 `TASK_TREE_ACTOR`）。未配置 actor 时生成该进程内稳定的临时标签 `agent-<6 位十六进制>`，在初始化说明、服务端日志与每次结果 `meta` 中标注 `temporary_actor: true`。工具 schema 不接受 actor/workspace 覆盖。
-- MCP `initialize` 报告服务名 `task-tree` 与包版本；`meta.schema_version` 在数据库打开成功后报告当前 schema 版本（v3），未打开时为 `null`。工具注解：读取工具（含 `search`）`readOnlyHint=true`、`idempotentHint=true`、`destructiveHint=false`；写入工具统一 `readOnlyHint=false`、`openWorldHint=false`，默认 `destructiveHint=false`、`idempotentHint=false`。`branch_archive` 与 `branch_restore` 对已归档/已恢复的目标重复调用不产生新写入，声明 `idempotentHint=true`；`leaf_promote` 是清空叶子专属字段且不可逆的单向转换，声明 `destructiveHint=true`；其余写入（包括仅在提供可选幂等键时防重的 `output_add`/`sediment_add`）不宣称天然幂等或破坏性。这些注解只是给宿主的提示，不是授权或权限边界，宿主仍应在执行破坏性操作前征得用户同意。
+- MCP `initialize` 报告服务名 `task-tree` 与包版本；`meta.schema_version` 在数据库打开成功后报告当前 schema 版本（v3），未打开时为 `null`。工具注解：读取工具（含 `search`、`leaf_list`）`readOnlyHint=true`、`idempotentHint=true`、`destructiveHint=false`；写入工具统一 `readOnlyHint=false`、`openWorldHint=false`，默认 `destructiveHint=false`、`idempotentHint=false`。`branch_archive` 与 `branch_restore` 对已归档/已恢复的目标重复调用不产生新写入，声明 `idempotentHint=true`；`leaf_promote` 是清空叶子专属字段且不可逆的单向转换，声明 `destructiveHint=true`；其余写入（包括仅在提供可选幂等键时防重的 `output_add`/`sediment_add`）不宣称天然幂等或破坏性。这些注解只是给宿主的提示，不是授权或权限边界，宿主仍应在执行破坏性操作前征得用户同意。
 - 传输与 SDK 版本：官方 Python MCP SDK `mcp 2.3.0`、pydantic `2.14.4`；协议握手由 SDK 处理，自动化测试用官方客户端进行真实 stdio 子进程握手与调用。兼容性实测见 [兼容性记录](compat.md)。
 
 ## 8. SKILL 使用协议（已落地）
 
-SKILL 是独立发布的指令包，核心文件为 [`skills/task-tree/SKILL.md`](../skills/task-tree/SKILL.md)，附带 [`references/tools.md`](../skills/task-tree/references/tools.md)（20 工具参数与信封速查）与 [`references/recovery.md`](../skills/task-tree/references/recovery.md)（按错误码的恢复流程）。它**不实现业务逻辑**，只规定 Agent 的工作方式：
+SKILL 是独立发布的指令包，核心文件为 [`skills/task-tree/SKILL.md`](../skills/task-tree/SKILL.md)，附带 [`references/tools.md`](../skills/task-tree/references/tools.md)（21 工具参数与信封速查）与 [`references/recovery.md`](../skills/task-tree/references/recovery.md)（按错误码的恢复流程）。它**不实现业务逻辑**，只规定 Agent 的工作方式：
 
 1. **判断是否适用**：用户提到任务树；工作区已有 `.task-tree/`；需要把长期项目拆成可协作任务与可沉淀知识时使用。普通一次性问答不强行使用。未初始化时先询问/引导用户运行 `task-tree init`，不擅自创建。
 2. **先读树，再行动**：调用 `tree_overview`，树大或只知道关键词时先用 `search` 定位；阅读主干共性资料、目标分支摘要与相关文档；节点详情按需 `node_get`/`doc_get`。理解 `archived`/`dormant` 是可见性与派生提示，`source_update.stale` 只提醒来源文档已有更新；只读自己需要的部分，避免把整棵树灌入上下文。
@@ -371,7 +379,7 @@ SKILL 是独立发布的指令包，核心文件为 [`skills/task-tree/SKILL.md`
 10. **导出与恢复（仅按明确请求）**：CLI 导出/导入不是 MCP 工具；`task-tree export` 产出可携带 JSON 或只读 Markdown，`task-tree import` 只恢复到全新工作区且拒绝覆盖。JSON 含完整历史与活动认领凭证，按敏感文件保管，不贴进聊天或公开仓库；Markdown 有损且不可导入。不要绕过内核直接替换共享数据库。
 11. **报告**：向用户简洁汇报叶子 ID、状态、产出、沉淀与任何未决阻塞；把树当作项目共享现实，而不是隐藏的内部推理草稿。
 
-SKILL 的规则与内核强制点要区分：例如“先读主干”是行为规范，内核无法也不应强制；独占认领、令牌校验与幂等键冲突由内核强制，SKILL 不能宣称仅凭提示词即可防并发冲突。自动化持续验证 SKILL 文件契约（frontmatter、体量、链接、20 工具与错误码覆盖）。`v0.1.0` 的 M2 验收已在 Cursor CLI 与 Codex CLI 上记录真实多会话行为；`v0.2.0` 的 M3 新工具与快照已由两个独立 Codex 会话从 SKILL 出发完成自举复测；`v0.3.0` 发布后 Claude Code 与 DSH 各完成一次从项目级 SKILL 出发的 M3 单会话实测。覆盖边界、Cursor 配额阻断、单会话限制与未验证宿主以[兼容性记录](compat.md)、[v0.2.0 复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)与[v0.3.0 M3 补测证据](evidence/v0.3.0-m3-host-retest.md)为准，不外推到其它宿主或新场景。
+SKILL 的规则与内核强制点要区分：例如“先读主干”是行为规范，内核无法也不应强制；独占认领、令牌校验与幂等键冲突由内核强制，SKILL 不能宣称仅凭提示词即可防并发冲突。自动化持续验证 SKILL 文件契约（frontmatter、体量、链接、21 工具与错误码覆盖）。`v0.1.0` 的 M2 验收已在 Cursor CLI 与 Codex CLI 上记录真实多会话行为；`v0.2.0` 的 M3 新工具与快照已由两个独立 Codex 会话从 SKILL 出发完成自举复测；`v0.3.0` 发布后 Claude Code 与 DSH 各完成一次从项目级 SKILL 出发的 M3 单会话实测。覆盖边界、Cursor 配额阻断、单会话限制与未验证宿主以[兼容性记录](compat.md)、[v0.2.0 复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)与[v0.3.0 M3 补测证据](evidence/v0.3.0-m3-host-retest.md)为准，不外推到其它宿主或新场景。
 
 ## 9. 仓库结构与模块边界
 
@@ -390,7 +398,7 @@ task-tree/
 │       ├── core/                 # 领域模型、服务、不变量（不依赖 MCP）
 │       ├── store.py              # SQLite 连接、事务、迁移
 │       ├── snapshot.py           # 快照信封/校验/Markdown（不依赖 MCP）
-│       ├── mcp_server.py         # 薄 MCP 适配（已实装，20 工具）
+│       ├── mcp_server.py         # 薄 MCP 适配（已实装，21 工具）
 │       └── cli.py                # task-tree init / mcp / export / import / version
 ├── tests/                        # 单元、并发、迁移、协议测试
 ├── pyproject.toml / uv.lock
@@ -422,7 +430,7 @@ task-tree/
 ### 10.3 分发路线与实现（v0.3.0 分发基线）
 
 - **v0.1/v0.2**：源码/本地安装运行，README 给出通用 stdio 配置与 SKILL 目录；`v0.2.0` 以 annotated Git 标签发布，未发布到 PyPI。
-- **v0.3.0（已实装）**：`v*` 标签触发 `.github/workflows/release.yml`。`build` job 在 Python 3.10 上先跑完整测试与 Ruff，再以 `uv build` 生成 sdist/wheel；同一 wheel 分别安装到全新 venv（`/tmp/task-tree-wheel`）和由 `uvx --from <wheel>` 经包装入口启动的独立缓存环境（`/tmp/task-tree-uvx`），运行 `scripts/smoke_installed.py`：检查 CLI 版本与 `init --json`，并通过官方 MCP SDK stdio 客户端握手、校验 20 个工具、调用 `tree_overview`、写入分支并回读。该脚本不替代真实宿主验收。
+- **v0.3.0（已实装）**：`v*` 标签触发 `.github/workflows/release.yml`。`build` job 在 Python 3.10 上先跑完整测试与 Ruff，再以 `uv build` 生成 sdist/wheel；同一 wheel 分别安装到全新 venv（`/tmp/task-tree-wheel`）和由 `uvx --from <wheel>` 经包装入口启动的独立缓存环境（`/tmp/task-tree-uvx`），运行 `scripts/smoke_installed.py`：检查 CLI 版本与 `init --json`，并通过官方 MCP SDK stdio 客户端握手、校验工具清单（`v0.3.0` 为 20 个，`v0.5.0` 起为 21 个）、调用 `tree_overview`、写入分支并回读。该脚本不替代真实宿主验收。
 - **PyPI 可信发布（配置就绪、默认关闭）**：`publish` job 依赖 `build`，只在 `refs/tags/v*` 且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时运行，使用受保护的 `pypi` environment 与 OIDC `id-token: write`，不引用密码或长期 token，发布已测试的 dist 产物并开启 attestation。顶层与 build job 仅 `contents: read`。当前没有配置 PyPI Trusted Publisher、没有开启该变量，故 `v0.3.0` 不会上传 PyPI；`uvx --from task-tree` 在真正发布并完成干净环境验证前保持不可用。
 - **Git 标签安装（已实装）**：`uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree` 或 `uvx --from "git+...@v0.3.0" task-tree ...`；使用说明见 [README](../README.md) 与[开发说明](development.md#2-获取代码与安装开发环境)。
 - **M4 其余候选（未实装）**：真实 PyPI 发布后验证、MCP Registry 元数据（`server.json`）、MCPB 单文件打包、Claude Code 等宿主插件、叶子依赖、写范围提示。注册表命名空间、验证方式与包大小须在动手前再核实，不提前承诺。
@@ -447,6 +455,7 @@ task-tree/
 4. **MCP 协议测试**：stdio 握手、工具列表与 schema、错误结构化、截断与分页；用真实宿主做端到端双会话验收并留存版本与记录。
 5. **跨平台与打包**：Windows/Linux CI × Python 3.10/3.14；`v0.3.0` 的 `release.yml` 在标签上构建分发包并用全新 venv 与 `uvx --from <wheel>` 对 CLI 和真实 MCP stdio 冒烟；从 Git 标签 `uv tool install` / `uvx --from git+...` 已实测。发布到 PyPI 后的 `uvx --from task-tree` 仍待真实发布配置完成并单独验证。
 6. **M3 增强**：中文搜索与游标分页、归档默认隐藏与恢复的祖先/后代边界、有效认领阻止归档、休眠阈值与活动汇总、来源更新提示、幂等重放/冲突/并发/不可改删、v2→v3 迁移，MCP 协议层的新工具覆盖，以及快照导出摘要/重复导出一致性、全表与历史恢复、篡改/非法输入拒绝、不覆盖已有工作区和 CLI 原子写出；真实自举、真实宿主重测与发布仍按开发计划推进。
+7. **叶子工作队列（`v0.5.0`）**：内核与 MCP 测试覆盖有效状态的读取时派生、租约续期/过期后的结果变化、当前认领人精确匹配、分支自身与后代范围、三条件 AND、稳定创建顺序、游标分页、归档分支默认拒绝与显式包含、非分支/不存在分支错误、凭据字段不出现，以及工具清单与只读注解。
 
 ## 13. 架构决策摘要
 

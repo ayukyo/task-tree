@@ -1,13 +1,13 @@
 # task-tree 工具速查
 
-当前共 20 个工具：v0.1 的 17 个 P0 工具，加上 v0.2 开发版已实装的 `search`、`branch_archive`、`branch_restore`。MCP 宿主可能给工具名加前缀（如 `mcp__task-tree__leaf_claim`）；按末尾的任务树工具名识别即可。`actor` 与 `workspace` 由 MCP Server 启动配置决定，**不是工具参数**。
+当前共 21 个工具：v0.1 的 17 个 P0 工具，加上 v0.2 的 `search`、`branch_archive`、`branch_restore`，以及 v0.5 的只读工作队列 `leaf_list`。MCP 宿主可能给工具名加前缀（如 `mcp__task-tree__leaf_claim`）；按末尾的任务树工具名识别即可。`actor` 与 `workspace` 由 MCP Server 启动配置决定，**不是工具参数**。
 
 ## 返回约定
 
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.3.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.5.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
@@ -20,6 +20,7 @@
 - `meta.actor` 是服务端实际写入的归属标签；`meta.temporary_actor=true` 表示本次进程没有持久身份。
 - `meta.schema_version` 在尚未成功打开数据库时可能为 `null`；能打开数据库后的领域错误会带真实版本。
 - `tree_overview` 的 `data` 顶层含 `project`、`schema_version`、`nodes`、`leaf_status_counts`、`total_visible_nodes`、`truncated`、`truncated_reasons`、`next_cursor`、`limit`、`max_depth`、`include_archived`、`dormant_after_days`。`truncated_reasons` 可能含 `max_depth` 或 `max_nodes`。每个节点条目另有 `archived`、`dormant`、`last_activity_at`、`active_claim`；`active_claim` 只显示 `actor` 与 `expires_at`，没有有效认领时为 `null`。`dormant` 只根据整个子树的活动判断，是展示提示，不是状态，也不会阻止认领。
+- `leaf_list` 的 `data` 顶层含 `project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`truncated`、`next_cursor`。每项含 `id`、`parent_id`、`title`、`effective_status`、`blocked_reason`、`revision`、`archived`、`active_claim`、`updated_at`。`total_matches` 是过滤后的总数（分页前），不是全树叶子总数；`active_claim` 只显示 `actor` 与 `expires_at`，不返回 `claim_id`、fence 或释放时间。它不带完成标准与休眠提示，也不替代 `node_get`。
 - `node_get` 的 `children`、`documents`、`outputs`、`sediments` 各自是 `{items, truncated, next_cursor}`。`node.documents` 仅有元数据，读正文必须用 `doc_get`。`active_claim` 只显示 `actor` 与 `expires_at`，不会向其他会话泄露 `claim_id`。对从托管文档创建的叶子，`source_update` 给出原文档已锚定版本与最新版本；`stale=true` 表示来源有更新，需重新阅读后判断是否调整任务。
 - 列表的 `next_cursor` 是下一页游标；`truncated=true` 表示只读到了部分结果。不要把空页或截断页当成全量。
 
@@ -28,6 +29,7 @@
 | 工具 | 参数（* 必填） | 说明 |
 | --- | --- | --- |
 | `tree_overview` | `max_depth` 默认 2（1–10），`limit` 默认 100（1–500），`cursor`、`include_archived`（false）、`dormant_after_days` 默认 30（1–3650） | 读项目信息、可见节点骨架、叶子状态计数与节点活动认领人；从主干开始。默认隐藏归档分支及其整棵子树。`dormant` 只作提示。 |
+| `leaf_list` | `status`（`open`/`in_progress`/`blocked`/`done`/`dropped`）、`claimed_by`（精确 actor，仅未过期活动认领）、`branch_id`（分支及其后代分支）、`limit` 默认 50（1–200）、`cursor`、`include_archived`（false） | 轻量叶子工作队列：按有效状态、当前认领人或分支范围过滤，多个条件是 AND；按创建顺序稳定分页，返回阻塞原因与认领摘要。`in_progress` 是当前有效租约的派生状态。默认隐藏自身或祖先归档的叶子；`branch_id` 必须是分支，归档时默认返回 `ARCHIVED`，传 `include_archived=true` 可读该子树。 |
 | `node_get` | `node_id`*；`children_limit`（50）、`children_cursor`、`docs_limit`（50）、`docs_cursor`、`outputs_limit`（20）、`outputs_cursor`、`sediments_limit`（20）、`sediments_cursor`、`include_archived`（false） | 读单节点元数据、有效状态、活动认领摘要与分页列表。默认不返回已归档节点。 |
 | `doc_get` | `document_id`*、`revision_no`（省略取最新）、`include_archived`（false） | 读指定修订或最新修订的标题、正文、哈希与元数据。历史修订不可修改。 |
 | `search` | `query`*（非空，最多 200 字符）、`limit` 默认 20（1–50）、`cursor`、`include_archived`（false） | 不区分大小写地搜索节点标题/说明、当前文档修订、产出与沉淀摘要。返回有界片段、类型与所属节点；分页游标见 `next_cursor`。 |
@@ -66,7 +68,7 @@
 ## 最小协作闭环
 
 ```text
-tree_overview / search
+tree_overview / leaf_list / search
   → node_get / doc_get（相关背景）
   → leaf_claim（保存 claim_id + fence + expires_at）
   → 执行 → output_add

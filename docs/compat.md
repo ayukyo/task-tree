@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)与 [v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)、[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)、[v0.4.0 全局宿主安装验证](evidence/v0.4.0-global-host-install.md)、[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)、[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)与 [v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)。
 
 ## 1. 结论摘要
 
@@ -162,6 +162,14 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | GitHub Actions 提交 `046974a`（含实现提交 `0df4f5d` 的代码）与发布提交 `1a48369` | 两组各四 job **全部通过** | [CI run 50100471547](https://github.com/ayukyo/task-tree/actions/runs/50100471547)、[CI run 50101778061](https://github.com/ayukyo/task-tree/actions/runs/50101778061)；Ubuntu/Windows × Python 3.10/3.14。`0df4f5d` 没有独立 run，不单独宣称其 CI。 |
 | 标签 `v0.4.1` 发布流水线 | 构建/安装冒烟 **成功**；PyPI job **skipped** | [Release run 50101817454](https://github.com/ayukyo/task-tree/actions/runs/50101817454)；clean venv 与 `uvx --from <wheel>` 冒烟 job 成功，PyPI 仍未上传。 |
 | 维护者本机全局宿主（Windows CLI → WSL2 MCP） | **安装与只读读取通过（有边界）** | 从 tag 干净导出构建后经 WSL2 `uv tool` 安装 `0.4.1`；完整 SKILL 同步到 Claude/Codex 用户级目录。Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 最终各一次只读 `tree_overview` 返回同一项目和 `meta.version=0.4.1`。Codex 首次调用因模型传入不支持的 `project_root` 失败，未计通过；新会话以 `{}` 重试成功。未验证自动触发、写路径、并发或恢复。 |
+
+### 0.5.0（叶子工作队列）
+
+`v0.5.0` 新增只读 MCP 工具 `leaf_list`，工具面为 21 个，schema 仍为 v3。它是读取侧的工作队列，不改变写路径、租约语义或宿主支持结论。自动化、发布与宿主同步结果记录在[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)。
+
+| 环境 | 结果 | 范围与说明 |
+| --- | --- | --- |
+| WSL2 Ubuntu + CPython 3.10.12；Windows CPython 3.15.0（本机受限沙箱） | **137 passed** / **127 passed（非 MCP）**；Ruff、格式、`uv lock --check` 通过 | `0.5.0` 功能提交 `1b5cd79` 的本地回归；新增 `leaf_list` 内核筛选、读取时有效状态/认领派生、归档与凭据边界、稳定分页，并扩展 MCP 与技能契约。Windows 排除 `tests/test_mcp.py`，不宣称该环境执行了 MCP 测试。 |
 
 ## 4. 维护规则
 

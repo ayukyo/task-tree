@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.5（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.5（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -187,6 +187,7 @@ task-tree 用一个**持续生长的项目知识—任务树**来承载这些内
 | FR-QUERY-02 | P0 | 所有读取接口对不存在的节点/文档返回明确、可处理的错误；归档内容需显式包含才读取。 | 错误中包含实体类型与 ID；不出现无限递归或泄露其他项目数据。 |
 | FR-QUERY-03 | P1 | 关键字搜索节点标题/说明、文档、产出与沉淀摘要，返回有界片段与所在节点。 | 中文关键词可命中；结果标明类型与定位；游标分页、默认隐藏归档子树且可显式包含；不返回整篇长文档。 |
 | FR-QUERY-04 | P1 | 导出 Markdown 或 JSON 快照用于审阅、归档或跨环境携带；支持从导出快照恢复/导入。 | 实现口径（开发版）：JSON 为唯一可导入格式，包含全部持久化表、历史与完整性摘要；Markdown 为只读审阅视图，不用于恢复。导入只接受全新工作区，不静默覆盖已有项目；JSON 敏感信息提醒见文档与 SKILL。 |
+| FR-QUERY-05 | P1 | 按叶子有效状态、当前认领人和分支子树筛选工作队列，返回有界列表与分页游标。 | `effective_status` 按读取时的租约派生，过滤条件按 AND 组合；仅返回叶子及摘要字段，不返回文档、历史或认领凭据；默认隐藏归档子树，显式包含时可读；不改状态机、schema 或写权限。 |
 
 ### 6.7 接口、SKILL 与宿主接入
 
@@ -243,6 +244,7 @@ task-tree 用一个**持续生长的项目知识—任务树**来承载这些内
 | OD-09 | 导出/导入的格式与边界 | JSON 快照 v1 整库、可校验、含历史与活动凭证，可导入到全新工作区；Markdown 只读不可导入；导出/导入仅 CLI/Python，不进入 MCP 工具面，不做覆盖、合并、实时热备份或远端同步。 | 已实装并通过自动化与 Codex 会话复测，随 `v0.2.0` 交付。 |
 | OD-10 | M4 分发基线的发布通道与安全边界 | 第三方 Actions 固定完整 commit SHA；版本标签触发测试、构建、干净 venv 与 `uvx` 的 CLI/MCP 冒烟；PyPI 上传采用 OIDC Trusted Publishing，仅在 tag 且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时执行，默认不配置、不上传；不新增密码或长期令牌。 | `v0.3.0` 已实装并验证构建/冒烟；PyPI 开关保持关闭，真实上传与 `uvx --from task-tree` 待另行配置验证。 |
 | OD-11 | MCP 工具安全注解的声明边界 | 只按已有真实行为声明：`branch_archive`/`branch_restore` 对已归档/已恢复目标重复调用无新写入，声明 `idempotentHint=true`；`leaf_promote` 单向且会清空叶子专属字段，声明 `destructiveHint=true`。其余写工具保持保守默认，不把注解当访问授权或权限边界。 | `v0.4.1` 已实装并由工具清单、重复归档/恢复与升格专项自动化覆盖。 |
+| OD-12 | 叶子工作队列的范围 | 新增只读 `leaf_list`，通过现有 `effective_status` 与未过期认领派生筛选待做、进行中、阻塞、完成、放弃或某执行者的叶子；以 AND 组合状态、认领人、分支子树条件，按创建顺序分页。它不新增持久状态、不改写认领、不做批量写入、不提供依赖调度，也不替代 `tree_overview`/`search`/`node_get`。 | `v0.5.0` 实现第 21 个 MCP 工具，schema 仍为 v3；自动化覆盖过滤、分页、归档与凭据边界。 |
 
 **M3 复盘后的其余开放决议：** OD-03 维持运行时数据库与含凭证快照默认不入 Git，公开仓库只提交证据摘要；OD-04 叶子依赖仍推迟到 M4，只在出现真实多叶互阻反馈时引入内核依赖模型；OD-05 分支写范围声明仍为 M4 提示能力候选，当前不是权限系统；OD-06 保持离线快照与本地 SQLite，不新增远端服务或实时合并；OD-07 actor 继续是协作标签，fencing 不是身份认证。两次 Codex 自举未提供需要在本版扩张这些能力的证据。
 
@@ -289,3 +291,9 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 `0.4.1` 版本回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff、格式与锁文件检查通过，wheel 在全新 WSL2 虚拟环境通过真实 CLI + MCP stdio 冒烟；工具注解的精确集合、`leaf_promote` 字段变化与重复归档/恢复行为均由自动化覆盖。详见[v0.4.1 发布验证记录](evidence/v0.4.1-release-verification.md)。
 
 远端与发布后结果：`046974a`（含实现提交 `0df4f5d` 代码）的[四组 CI run 50100471547](https://github.com/ayukyo/task-tree/actions/runs/50100471547) 与发布提交 `1a48369` 的[四组 CI run 50101778061](https://github.com/ayukyo/task-tree/actions/runs/50101778061) 均通过（`0df4f5d` 无独立运行记录）；annotated tag `v0.4.1` 的[Release run 50101817454](https://github.com/ayukyo/task-tree/actions/runs/50101817454) 构建与安装冒烟成功，PyPI job skipped，**仍未上传 PyPI**。维护者本机从该标签干净构建并安装 `task-tree 0.4.1` 到 WSL2，把完整 SKILL 同步到 Claude Code 与 Codex 用户级目录；实测 Claude Code `2.1.330` 与 Codex CLI `0.178.0-alpha.5` 最终各一次只读 `tree_overview` 返回同一真实项目、7 个可见节点与 `meta.version=0.4.1`（Codex 首次因传入不支持的 `project_root` 失败，未计通过）。见[v0.4.1 全局宿主安装验证](evidence/v0.4.1-global-host-install.md)。这只是安装与只读读取验证，不证明全局技能自动触发、写路径、并发或恢复；本版不增加叶子依赖、写范围提示或新的宿主支持结论；Cursor 的 M3 能力、Claude Code/DSH 的多会话边界及 PyPI 未上传状态均保持不变。
+
+### 9.4 v0.5.0 实装与验收状态（2026-12-18）
+
+`v0.5.0` 新增第 21 个 MCP 工具 `leaf_list`，面向协调者与 Agent 的“接下来能做什么”查询：支持按 `effective_status`（`open`/`in_progress`/`blocked`/`done`/`dropped`）、当前有效认领人 `claimed_by`、分支及其后代的 `branch_id` 筛选，三组条件按 AND 组合；按创建顺序返回稳定分页，`limit` 默认 50、最大 200。状态与活动认领在读取时由当前租约派生，过期认领不再算进行中或归属该 actor。只返回叶子摘要、归档标记与 `active_claim.actor`/`expires_at`，不暴露 `claim_id`/fence，也不返回文档、事件或历史。默认隐藏归档子树且以归档分支为筛选起点时返回 `ARCHIVED`，`include_archived=true` 才可读。它不改变数据库 schema（仍为 v3）、既有工具字段、认领或完成规则，也不提供叶子依赖或批量写操作。
+
+`leaf_list` 由 `tests/test_leaf_list.py` 的内核测试和 `tests/test_mcp.py` 的 21 工具清单、调用及错误路径测试覆盖；`0.5.0` 版本回归为 WSL2 完整套件 **137 passed**、Windows 非 MCP **127 passed**，Ruff、格式与锁文件检查通过。发布流水线、远端 CI、标签与维护者本机宿主同步的最终结果记录在[v0.5.0 发布验证记录](evidence/v0.5.0-release-verification.md)（待发布证据补齐）中。其余未交付项和宿主支持边界不变。

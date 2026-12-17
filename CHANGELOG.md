@@ -2,7 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
-## [Unreleased]
+## [0.5.0] - 2026-12-18
+
+### 新增
+
+- **只读叶子工作队列 `leaf_list`**：按有效状态、当前有效认领人和分支子树筛选叶子，条件按 AND 组合；返回稳定创建顺序的有界摘要与游标分页。`effective_status` 和活动认领在读取时由当前租约派生，`claimed_by` 只精确匹配当前未过期的执行者；默认隐藏归档子树，`include_archived=true` 可显式包含，归档分支默认拒绝。结果不包含文档、历史或 `claim_id`/fence；不改 schema（v3）、既有字段、状态机或写路径，MCP 工具面由 20 增至 21。
+- **技能与工具契约同步**：`SKILL.md` 与 `references/tools.md`、`references/recovery.md` 补充复杂工作区先筛选、再对候选调用 `node_get` 的读取顺序，以及分页、归档分支与凭据边界；MCP 契约、技能文档测试和安装后冒烟脚本的预期工具清单更新为 21。
+
+### 验证
+
+- 新增 `tests/test_leaf_list.py`，并在 `tests/test_mcp.py` 覆盖工具清单、有效状态与续租/过期、有效认领人、分支子树、AND 过滤、稳定分页与无更多结果、归档默认拒绝和显式包含、非分支 `branch_id`、凭据字段不泄漏。
+- `0.5.0` 版本回归：WSL2 完整套件 **137 passed**，Windows 排除 `tests/test_mcp.py` 后 **127 passed**，Ruff 格式/检查与 `uv lock --check` 通过。独立 venv 安装构建轮子后通过 21 工具 MCP stdio 冒烟（工具清单包含 `leaf_list`，实际调用为 `tree_overview` 与 `branch_add`）；远端 CI、标签发布与维护者本机 Claude Code/Codex 用户入口同步结果将在[v0.5.0 发布验证记录](docs/evidence/v0.5.0-release-verification.md)中据实补齐。
 
 ## [0.4.1] - 2026-12-18
 

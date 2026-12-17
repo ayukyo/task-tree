@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [Unreleased]
+
+### 文档
+
+- **`v0.3.0` 发布后 M3 真实宿主补测（2026-12-17）**：新增 [v0.3.0 M3 真实宿主补测证据](docs/evidence/v0.3.0-m3-host-retest.md)，记录在 `task-tree 0.3.0` 上使用 Claude Code `2.1.351` 与 DeepSeek Harness（DSH）`0.3.0-rc.1` 各完成一次 M3 单会话真实验收：项目级 SKILL 加载、MCP 认领/产出/沉淀/检索/叶子完成闭环；DSH 另实测归档/恢复与 `include_archived` 可见性，Claude Code 另实测 JSON/Markdown 导出、全新目录恢复后 `data` 等价、重复导入 `PROJECT_EXISTS` 与 Markdown `SNAPSHOT_INVALID`。同步更新兼容性矩阵、需求验收状态、开发计划/说明、架构接入表、README 与文档索引。
+- 本次只补录发布后证据，**未修改包代码、MCP 工具面、schema、版本号或 `v0.3.0` 标签**，也未发布 PyPI；Cursor 的 M3 复测仍被周配额阻断。Claude Code 与 DSH 均仅完成单会话补测，没有多会话并发、租约接手、旧凭证拒绝或原会话恢复证据，因此不写成“已支持”。
+
 ## [0.3.0] - 2026-12-17
 
 ### 新增

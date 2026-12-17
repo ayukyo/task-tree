@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：`v0.1.0` 交付了 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL；`v0.2.0` 交付了 M3 的搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，MCP 共 20 个工具、schema v3；**`v0.3.0`** 交付 M4 的分发基线：固定版本 SHA 的发布工作流、标签驱动的 sdist/wheel 构建、干净 venv 与 `uvx` 的 CLI/MCP stdio 冒烟，以及默认受开关保护的 PyPI Trusted Publishing 配置（尚未配置启用，未上传 PyPI）。本版不改变工具面、schema 或领域行为。宿主验收历史与未验证边界见[兼容性记录](compat.md)，分发验证见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。
+> 当前实现进度：`v0.1.0` 交付了 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL；`v0.2.0` 交付了 M3 的搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，MCP 共 20 个工具、schema v3；**`v0.3.0`** 交付 M4 的分发基线：固定版本 SHA 的发布工作流、标签驱动的 sdist/wheel 构建、干净 venv 与 `uvx` 的 CLI/MCP stdio 冒烟，以及默认受开关保护的 PyPI Trusted Publishing 配置（尚未配置启用，未上传 PyPI）。本版不改变工具面、schema 或领域行为。`v0.3.0` 发布后另补录了 Claude Code 与 DSH 各一次 M3 单会话真实验收，见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)；宿主验收历史与仍未验证的边界见[兼容性记录](compat.md)，分发验证见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。
 
 ## 1. 环境要求
 
@@ -12,7 +12,7 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `v0.3.0` 上直接验证过的组合包括：Windows + CPython 3.15.0 的 123 个非 MCP 用例（内核、CLI、并发、快照、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 132 个用例（含 MCP stdio 协议测试）。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。实现提交 `fc07846` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50076483322)，记录见[兼容性记录](compat.md)与[v0.3.0 分发验证记录](evidence/v0.3.0-distribution-verification.md)。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
+本地在 `v0.3.0` 上直接验证过的组合包括：Windows + CPython 3.15.0 的 123 个非 MCP 用例（内核、CLI、并发、快照、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 132 个用例（含 MCP stdio 协议测试）。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。实现提交 `fc07846` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50076483322)，记录见[兼容性记录](compat.md)与[v0.3.0 分发验证记录](evidence/v0.3.0-distribution-verification.md)。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
@@ -26,7 +26,7 @@ task-tree --version
 uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree --version
 ```
 
-若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（本版验证的是安装产物的 CLI 与 stdio 协议冒烟，不新增宿主验收）。开发贡献仍使用下面的源码安装：
+若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
 
 ### 方式 A：使用 uv（推荐）
 
@@ -163,9 +163,9 @@ Linux / macOS 将 `command` 改为 `/path/to/task-tree/.venv/bin/task-tree`。�
 
 每个需要参与协作的会话使用同一工作区路径、各自独立的 actor，并由宿主启动独立 MCP 进程。它们共享同一 SQLite 数据库，不共享 `claim_id`/`fence`；接手者必须自行读树并重新认领。
 
-已实测的 Windows 宿主 + WSL2 接入形态（Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2`）：宿主在 Windows 上启动 `wsl.exe`，由 WSL2 中的 Python 解释器执行 `-m task_tree mcp --workspace /mnt/d/... --actor ...`。Cursor 的项目级配置模板与完整注意事项见[兼容性记录](compat.md#已验证的启动结构)；Codex 本轮以命令行 `-c mcp_servers.task-tree.command/args` 传入等价结构，没有单独验证写入用户配置文件后的加载。不要把配置示例当作其它宿主或 Windows 原生进程已经验证的证据。
+已实测的 Windows 宿主 + WSL2 接入形态：Cursor CLI `2026.11.22-e9042b2`、Codex CLI `0.167.0-alpha.3.2`（`v0.1.0`），以及 `v0.3.0` 发布后补测的 Claude Code `2.1.351`、DSH `0.3.0-rc.1`。宿主在 Windows 上启动 `wsl.exe`，由 WSL2 中的 Python 解释器执行 `-m task_tree mcp --workspace /mnt/d/... --actor ...`。Cursor 的项目级配置模板、Codex 的命令行 `-c mcp_servers.task-tree.command/args` 等价结构，以及补测时实测的 Claude Code `--strict-mcp-config --mcp-config`、DSH 隔离 `--patch` 插件配置形状都在[兼容性记录](compat.md#已验证的启动结构)及[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)中；Codex 没有单独验证写入用户配置文件后的加载，补测也没有覆盖 Windows 原生 Python 或其它宿主。不要把配置示例当作其它宿主或 Windows 原生进程已经验证的证据。
 
-SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL.md` 与 `references/tools.md`、`references/recovery.md`。将整个目录复制或链接到宿主的技能发现位置，或让 Agent 直接读取它；不同宿主的目录、字段与启用步骤不同。真实验收中完整目录分别放到工作区的 `.cursor/skills/task-tree/`（Cursor）与 `.agents/skills/task-tree/`（Codex）后被会话使用；实际验证状态与边界统一记录在 [兼容性记录](compat.md)。
+SKILL 位于 [`skills/task-tree/`](../skills/task-tree/SKILL.md)，包含 `SKILL.md` 与 `references/tools.md`、`references/recovery.md`。将整个目录复制或链接到宿主的技能发现位置，或让 Agent 直接读取它；不同宿主的目录、字段与启用步骤不同。真实验收中完整目录分别放到工作区的 `.cursor/skills/task-tree/`（Cursor）、`.agents/skills/task-tree/`（Codex）、`.claude/skills/task-tree/`（Claude Code）与 `.dsh/skills/task-tree/`（DSH）后被会话加载；实际验证状态与边界统一记录在 [兼容性记录](compat.md)，Claude Code 与 DSH 的证据见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。
 
 ## 6. 在 Python 中直接使用领域内核
 
@@ -250,4 +250,4 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、20 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前发布版本 `0.3.0`：在 `0.2.0` 的 20 工具、schema v3 与 M3 能力之上，新增 M4 分发基线与安装验证，工具面/数据语义未变。M3 的搜索/归档/幂等与 JSON/Markdown 快照导出/导入仍由本地 WSL 完整自动化、Windows 非 MCP 回归与四组远端 CI 覆盖；其真实自举为两个独立 Codex CLI 会话，Cursor 的 M3 复测被周配额阻断，Claude Code 与 DSH 未验证，本版不改变这些覆盖边界。后续范围以[开发计划](development-plan.md)为准，不把规划中的 PyPI 实际发布、叶子依赖、宿主插件等能力当作已可用功能。
+- 当前发布版本 `0.3.0`：在 `0.2.0` 的 20 工具、schema v3 与 M3 能力之上，新增 M4 分发基线与安装验证，工具面/数据语义未变。M3 的搜索/归档/幂等与 JSON/Markdown 快照导出/导入仍由本地 WSL 完整自动化、Windows 非 MCP 回归与四组远端 CI 覆盖；`v0.3.0` 发布后，Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各补做一次真实 M3 单会话验收（Claude Code 覆盖检索、幂等、快照导出/恢复/拒绝；DSH 覆盖检索、归档/恢复、幂等），证据见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。Cursor 的 M3 复测仍被周配额阻断；两款补测宿主均未完成多会话并发/租约/原会话恢复验收，不据此写“已支持”。后续范围以[开发计划](development-plan.md)为准，不把规划中的 PyPI 实际发布、叶子依赖、宿主插件等能力当作已可用功能。

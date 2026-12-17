@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)与 [v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)、[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)与 [v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。
 
 ## 1. 结论摘要
 
@@ -8,13 +8,15 @@
 
 - **Codex CLI `0.167.0-alpha.3.2`：** 已验证独立交付、跨宿主并发争抢、租约到期接手、旧凭证拒绝，以及**真正恢复原会话**后写入被 `FENCE_STALE` 拒绝并停止重试。
 - **Cursor CLI `2026.11.22-e9042b2`：** 已验证独立交付、跨宿主并发争抢、60 秒短租约持有及到期被接手，以及旧 Cursor 凭证被拒绝。**原会话恢复尝试因 Cursor 周配额限制未成功执行，因此不把 Cursor 记为已覆盖该子场景。**
-- **Claude Code、DeepSeek Harness（DSH）：未验证。** 只提供接入线索，不宣称已支持。
+- **Claude Code、DeepSeek Harness（DSH）：`v0.1.0` 阶段未验证。** 两者的 M3 单会话实测见下文 `v0.3.0` 发布后补录，不追溯改写 `v0.1.0` 的结论。
 
 随后发布 `v0.2.0` 时，新增的 MCP 工具/幂等与快照由**两个独立 Codex CLI 会话**（同一宿主上的两个独立进程/线程）从 SKILL 出发做真实自举复测：A 实测 `search`、归档/恢复、休眠可见性、`output_add` 幂等重放并沉淀；B 实测 CLI JSON/Markdown 导出、全新目录恢复且 `data` 完全一致、重复导入被拒且恢复库不变并沉淀。Cursor CLI 的 M3 复测尝试被周配额阻断，**在产生任何工具调用前退出，所以 Cursor 的 M3 新能力仍未验证**；这不是新增两家宿主的验收。
 
+`v0.3.0` 发布后，2026-12-17 另行在 `task-tree 0.3.0` 上补录了 **Claude Code `2.1.351`** 与 **DSH `0.3.0-rc.1`** 各一次真实 M3 单会话验收：两者均从项目级 SKILL 出发，在独立工作区经 MCP 完成认领、产出、沉淀、检索与叶子完成；DSH 实测归档/恢复与可见性过滤，Claude Code 实测 JSON/Markdown 导出、全新目录恢复、`data` 等价、重复导入与 Markdown 导入拒绝。记录见 [v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。这**不改变包代码或版本号**，也不是多会话并发/恢复验收。
+
 这里的“支持”仅限于表中写明的宿主版本与验证范围，不代表所有操作系统、终端或分发方式均已验证。
 
-验证结论按版本分界：`v0.1.0` 的 17 个 P0 工具与多会话并发/恢复结论来自 Cursor + Codex；`v0.2.0` 的 20 工具面与快照仅有 Codex 双会话自举复测，**Cursor 的 M3 新能力、Claude Code、DSH 与其他宿主均未验证**，不能把旧记录当作新工具已在所有已验证宿主上通过。
+验证结论按版本与场景分界：`v0.1.0` 的 17 个 P0 工具与多会话并发/恢复结论来自 Cursor + Codex；`v0.2.0` 的 20 工具面与快照以 Codex 双会话自举为主；`v0.3.0` 发布后，Claude Code 与 DSH 各补上 **M3 单会话**实测，但两者都未完成租约/并发/恢复等多会话支持性验收。**Cursor 的 M3 新能力仍未验证，CodeBuddy、WorkBuddy 等其他宿主也未实测**；不能把旧记录或单会话补测当作新工具已在所有宿主、所有场景通过。
 
 ## 2. Agent 宿主验证矩阵
 
@@ -22,8 +24,8 @@
 | --- | --- | --- | --- |
 | Cursor CLI | **v0.1.0 已验证（有边界）；v0.2.0 新能力未验证** | `2026.11.22-e9042b2`；Windows 10.0.19045 宿主 → `wsl.exe` → WSL2 Python 3.10.12 MCP；工作区 `.cursor/mcp.json`；SKILL 在 `.cursor/skills/task-tree/` | `v0.1.0`：独立会话完成叶子并落盘、记录产出和沉淀；与 Codex 并发抢同一叶子仅 Cursor 成功；持有短租约后被 Codex 接手，旧 `claim_id`/fence 被拒。**原会话恢复被周配额阻断，该子场景未在 Cursor 上验证。** `v0.2.0` 复测尝试再次被周配额阻断、未发生工具调用；搜索/归档/幂等/快照在 Cursor 上未验证。 |
 | Codex CLI | **已验证（按版本分界）** | `0.167.0-alpha.3.2`；Windows 10.0.19045 宿主 → `wsl.exe` → WSL2 Python 3.10.12 MCP；通过 `-c mcp_servers.task-tree.*` 配置；SKILL 在工作区 `.agents/skills/task-tree/` | `v0.1.0`：独立完成叶子并落盘、记录产出和沉淀；并发争抢得到 `CLAIM_HELD` 后停止；接手过期叶子并完成；旧凭证被拒；恢复原会话后写入被 `FENCE_STALE` 拒绝并只读核对。`v0.2.0`：两个独立会话从 SKILL 出发，实测 `search`、归档/恢复、休眠可见性、`output_add` 幂等、CLI JSON/Markdown 导出、全新目录恢复与重复导入拒绝，并各自沉淀。 |
-| Claude Code | 未验证 | 通用 MCP stdio 与 SKILL 目录说明见[开发与测试说明](development.md#5-在-agent-宿主中接入-mcp-与-skill)。 | 未执行真实会话验收；不得写成已支持。 |
-| DeepSeek Harness（DSH） | 未验证 | 未在本轮配置并运行 DSH 的 MCP bundle；SKILL 放置位置只是通用线索。 | 未验证 MCP 握手、SKILL 触发或宿主会话流程。 |
+| Claude Code | **v0.3.0 M3 单会话实测通过（有边界）；多会话支持性验收未完成** | `2.1.351 (Claude Code)`；Windows 10.0.19045 宿主 → `wsl.exe` → WSL2 Python 3.10.12 MCP；`--mcp-config` 加载 stdio `task_tree`（`--strict-mcp-config`）；SKILL 在测试工作区 `.claude/skills/task-tree/`。配置形状见[补测证据 §1.2](evidence/v0.3.0-m3-host-retest.md#12-已验证的-claude-code-mcp-配置形状不含凭据)。 | M3：真实 SKILL 加载，认领/产出/完成/沉淀闭环，检索 5 项，`sediment_add` 幂等重放；CLI JSON/Markdown 导出、全新目录恢复且 `data` 完全相等、重复导入 `PROJECT_EXISTS` 且库不变、Markdown `SNAPSHOT_INVALID`。**未验证：多会话并发/租约接手/原会话恢复，归档恢复；模型别名 `unrecognized_model` 提示非阻断，不属于 TaskTree 缺陷。** |
+| DeepSeek Harness（DSH） | **v0.3.0 M3 单会话实测通过（有边界）；多会话支持性验收未完成** | `0.3.0-rc.1`；Windows 10.0.19045 宿主 → `wsl.exe` → WSL2 Python 3.10.12 MCP；隔离 `--patch` 注入 `@deepseek-ai/dsh-mcp-client`，stdio `task_tree`，`failOnStartupError: true`；SKILL 在测试工作区 `.dsh/skills/task-tree/`。配置形状见[补测证据 §1.1](evidence/v0.3.0-m3-host-retest.md#11-已验证的-dsh-mcp-注入形状配置值不含凭据)。 | M3：真实 `skill` 加载与 15 次 MCP 调用全部完成；认领/产出/完成/沉淀闭环，检索 5 项，沉淀幂等重放；`branch_archive` 后默认检索只剩主干命中，`include_archived=true` 可见 5 项，`branch_restore` 后恢复。**未验证：多会话并发/租约接手/原会话恢复；快照 CLI。** |
 | 其他 MCP 宿主 | 未验证 | 协议层自动化测试覆盖官方 MCP Python SDK 客户端；具体宿主需单独实测。 | 协议兼容不等于某一具体宿主已完成端到端验收。 |
 
 ### 已验证的启动结构
@@ -57,14 +59,18 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 两个宿主都使用同一工作区路径和各自独立的 stdio MCP 进程。每个会话应使用可区分的稳定 actor；验收中 Cursor 采用固定 actor，Codex 则每次调用单独指定 actor。完整 SKILL 目录需要连同 `references/` 一起复制；只放入口文件会丢失工具参考与恢复说明。
 
+`v0.3.0` 发布后补测的两条接入路径同样先由已验证的 `wsl.exe` 启动 WSL2 里的 `python -m task_tree mcp`：Claude Code 通过 `--strict-mcp-config --mcp-config <文件>` 加载 `mcpServers.task_tree`（`type: "stdio"` 与相同命令/参数，独立 workspace/actor），完整脱敏配置见[补测证据 §1.2](evidence/v0.3.0-m3-host-retest.md#12-已验证的-claude-code-mcp-配置形状不含凭据)；DSH 通过隔离插件 overlay 插入 `@deepseek-ai/dsh-mcp-client`，设置 `serverName: task_tree`、`transport: stdio`、相同命令/参数、`failOnStartupError: true` 及 30 s/60 s 超时，配置见[补测证据 §1.1](evidence/v0.3.0-m3-host-retest.md#11-已验证的-dsh-mcp-注入形状配置值不含凭据)。两份配置都使用项目级 SKILL 目录，不是已发布的分发包或插件。
+
 ### 本轮覆盖的边界
 
 - **平台：** 已验证的是“Windows 宿主 + WSL2 Linux MCP Server + `/mnt/d` 工作区”的真实接入。Windows 原生 Python 进程的 MCP/stdio 自动化测试在 GitHub Actions 中通过，但本轮没有把它作为 Cursor/Codex 宿主的实际启动路径验收。
-- **未验证宿主：** Claude Code、DSH 及其它宿主没有真实调用记录；包安装、`tools/list` 成功或协议测试通过都不替代宿主验收。
+- **宿主覆盖按版本分界：** `v0.1.0` / `v0.2.0` 阶段 Claude Code、DSH 与其它宿主的未验证记录保留在历史证据中；`v0.3.0` 发布后仅有 Claude Code 与 DSH 各一次 M3 单会话补测，仍不覆盖 CodeBuddy、WorkBuddy 等宿主。包安装、`tools/list` 成功或协议测试通过都不替代宿主验收。
 - **配额限制：** Cursor 原会话恢复尝试被周配额阻断，没有产生工具调用。旧 Cursor 凭证拒绝由新开的 Codex 会话补证；真正恢复原会话后的拒绝写入在 Codex 上单独完成。两者不能混写成“Cursor 原会话恢复已验证”。
 - **并发语义：** 跨宿主真实争抢由 Cursor 与 Codex 同时完成；高并发多轮竞争（8–16 个真实进程）和租约过期矩阵由自动化测试在 Linux 与 Windows 覆盖，不把两家宿主的单次竞态表述为压力测试。
 - **v0.2.0 自举边界：** 两次自举会话都是 Codex CLI，不是两家不同宿主；没有在真实宿主中重新执行跨宿主并发争抢或租约接手。v0.2.0 的租约、fencing 与并发保证仍由自动化测试证明，v0.1.0 的真实宿主并发记录不冒充 M3 复测。
 - **宿主配额：** Cursor 的 M3 复测在工具调用前因周配额退出，输出日志 0 工具调用；仅记录为未验证，不作为 task-tree 失败或成功证据。
+- **v0.3.0 补测的单会话边界：** Claude Code 与 DSH 各只有一个 `v0.3.0` M3 会话、各自独立工作区；没有两宿主共享同一工作区，没有并发争抢、租约到期接管、旧凭证拒绝或原会话恢复。它们不满足下节“支持”的门槛；归档恢复只在 DSH 实测，快照只在 Claude Code 实测，不写成两宿主都逐项通过。
+- **模型路由提示：** Claude Code 补测使用测试环境既有本地模型路由，出现一条非阻断 `unrecognized_model` 提示；会话最终成功、MCP 结果无错误。该提示属于测试环境模型别名，不属于 task-tree 的 MCP 或 SKILL 行为。
 
 ## 3. 自动化协议客户端与平台记录
 
@@ -117,7 +123,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 ### 0.3.0（正式发布：M4 分发基线与安装验证）
 
-`v0.3.0` 不新增或修改 MCP 工具、schema 或宿主交互语义，因此**不新增真实宿主验收**；上表的宿主验证状态与未验证边界保持不变。本版在 Linux/WSL 与 GitHub Actions 上增加可复现的分发验证：
+`v0.3.0` 发布实现不新增或修改 MCP 工具、schema 或宿主交互语义，因此发布当时没有新增真实宿主验收；发布后另以文档补录了 Claude Code 与 DSH 的 M3 单会话实测（见 §1）。本版实现自身的自动化与 Linux/WSL、GitHub Actions 分发验证如下：
 
 | 环境 | 结果 | 范围与说明 |
 | --- | --- | --- |
@@ -126,9 +132,11 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | Windows CPython 3.15.0（本机受限沙箱） | **123 项非 MCP 测试通过**；Ruff 通过 | 排除 `tests/test_mcp.py` 后运行；loopback 受限不是产品失败，不宣称 Windows 本机执行了 MCP 测试。 |
 | GitHub Actions：`ubuntu-latest` / `windows-latest` × Python 3.10 / 3.14 | 四组 job **全部通过** | 实现提交 `fc07846` 的 [CI run](https://github.com/ayukyo/task-tree/actions/runs/50076483322)，包含发布契约、MCP/stdio 与既有全部自动化。 |
 | Git 标签安装（`uv tool install` / `uvx`） | **通过（`task-tree 0.3.0`）** | Windows 本机隔离缓存下，`uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree --version` 与 `uv tool install --force --from "git+...@v0.3.0" task-tree` 后执行安装入口均返回 `task-tree 0.3.0`；[标签 Release run 50078223314](https://github.com/ayukyo/task-tree/actions/runs/50078223314) 的构建/分发物冒烟 job 成功，PyPI job skipped。 |
+| Claude Code `2.1.351`（Windows CLI + WSL2 MCP，发布后补测） | **M3 单会话通过（有边界）** | 加载项目 SKILL；9 次 MCP 调用全部成功，完成认领/产出/沉淀/检索；CLI JSON/Markdown 导出、恢复后 `data` 完全相等，重复导入与 Markdown 导入拒绝。未验证并发、租约、恢复原会话。 |
+| DSH `0.3.0-rc.1`（Windows CLI + WSL2 MCP，发布后补测） | **M3 单会话通过（有边界）** | 加载项目 SKILL；15 次 MCP 调用全部完成；检索、归档/恢复、可见性过滤、沉淀幂等与完成闭环通过。未验证并发、租约、恢复原会话或快照 CLI。 |
 | PyPI 可信发布（OIDC） | **未执行 / 开关默认关闭** | 仓库变量 `PYPI_PUBLISH_ENABLED` 与 PyPI Trusted Publisher 未配置；没有凭证、密码或长期 token，不外推为已发布 PyPI。`uvx --from task-tree` 当前不可用。 |
 
-当前可用安装渠道为源码、annotated Git 标签的 `uv tool install`/`uvx --from git+...` 与本地构建 wheel；MCPB、MCP Registry、宿主插件与 PyPI 实际上传未交付。
+两项真实补测的会话/叶子/产物 ID、数据库回查、摘录哈希与未覆盖边界见 [v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。当前可用安装渠道为源码、annotated Git 标签的 `uv tool install`/`uvx --from git+...` 与本地构建 wheel；MCPB、MCP Registry、宿主插件与 PyPI 实际上传未交付。
 
 ## 4. 维护规则
 

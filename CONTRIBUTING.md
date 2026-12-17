@@ -49,4 +49,4 @@ uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-真实宿主验证范围以[兼容性记录](docs/compat.md)为准：`v0.1.0` 已验证 Cursor CLI 与 Codex CLI，Claude Code 与 DeepSeek Harness 尚未实测；验证过的边界不会外推到其它版本、平台或宿主。
+真实宿主验证范围以[兼容性记录](docs/compat.md)为准：`v0.1.0` 的 Cursor CLI 与 Codex CLI 多会话验收、`v0.2.0` 的两个独立 Codex CLI 会话自举、`v0.3.0` 发布后 Claude Code 与 DSH 各自一次 M3 单会话补测分别记录、互不替代；Cursor 的 M3 新能力仍未验证，Claude Code 与 DSH 也未完成多会话支持性验收。验证过的边界不会外推到其它版本、平台或宿主。

@@ -265,12 +265,12 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 
 | 需求 | 当前状态 | 自动化覆盖边界 |
 | --- | --- | --- |
-| FR-TREE-07 归档/恢复与休眠 | 已实装并交付 | 内核与 MCP 协议层：归档隐藏、恢复边界、有效认领拒绝、休眠阈值/活动汇总与不改变任务状态。Codex 会话 A 真实调用归档/恢复并验证默认与 `include_archived=true` 可见性；Cursor 的 M3 复测受配额阻断未验证。 |
-| FR-DOC-06 来源更新提示 | 已实装并交付 | 内核与 MCP 协议层：来源修订更新后 `stale` 提示且不自动改写。Codex 会话 A 在真实调用中读取了来源更新提示状态；未在 Cursor/Claude Code/DSH 验证。 |
-| FR-QUERY-03 搜索 | 已实装并交付 | 内核与 MCP 协议层：中文/Unicode casefold 子串检索、多来源、有界片段、归档过滤与游标分页。Codex 会话 A 真实调用 `search` 定位节点与文档命中；其他宿主未验证。 |
-| FR-CLAIM-07 幂等键 | 已实装并交付（限定 `output_add`/`sediment_add`） | 内核与 MCP 协议层：重放、冲突、并发、失败不占键、凭据删除后的重放、不可改删；不是通用命令去重。Codex 会话 A 用同一键连续两次 `output_add`，确认返回载荷一致且只有一条产出。 |
-| FR-QUERY-04 / FR-DATA-04 快照导出与恢复 | 已实装并交付（仅 CLI/Python，不在 MCP 工具面） | 内核、CLI 与快照专项：确定性摘要、全部表与历史往返、归档/租约/凭证/幂等语义保持、篡改/非法快照拒绝且不污染目标、不覆盖已有工作区、原子发布与清理；Markdown 仅只读审阅且不可导入。Codex 会话 B 实测导出、全新目录恢复、再次导出 `data` 一致与重复导入拒绝且恢复库不变。 |
+| FR-TREE-07 归档/恢复与休眠 | 已实装并交付 | 内核与 MCP 协议层：归档隐藏、恢复边界、有效认领拒绝、休眠阈值/活动汇总与不改变任务状态。Codex 会话 A 与 DSH 真实验收会话均调用归档/恢复并验证默认与 `include_archived=true` 可见性；Cursor 的 M3 复测受配额阻断未验证，Claude Code 本轮未验证归档。 |
+| FR-DOC-06 来源更新提示 | 已实装并交付 | 内核与 MCP 协议层：来源修订更新后 `stale` 提示且不自动改写。Codex 会话 A 在真实调用中读取了来源更新提示状态；Claude Code/DSH 的 M3 补测未单独验证该提示，Cursor 未验证。 |
+| FR-QUERY-03 搜索 | 已实装并交付 | 内核与 MCP 协议层：中文/Unicode casefold 子串检索、多来源、有界片段、归档过滤与游标分页。Codex 会话 A、Claude Code 与 DSH 真实验收会话均用 `search` 命中本项目相关记录；Cursor 未验证。 |
+| FR-CLAIM-07 幂等键 | 已实装并交付（限定 `output_add`/`sediment_add`） | 内核与 MCP 协议层：重放、冲突、并发、失败不占键、凭据删除后的重放、不可改删；不是通用命令去重。Codex 会话 A 用同一键连续两次 `output_add`；Claude Code 与 DSH 分别用同一键重放 `sediment_add`，确认返回同一沉淀且只有一条记录。 |
+| FR-QUERY-04 / FR-DATA-04 快照导出与恢复 | 已实装并交付（仅 CLI/Python，不在 MCP 工具面） | 内核、CLI 与快照专项：确定性摘要、全部表与历史往返、归档/租约/凭证/幂等语义保持、篡改/非法快照拒绝且不污染目标、不覆盖已有工作区、原子发布与清理；Markdown 仅只读审阅且不可导入。Codex 会话 B 与 Claude Code 真实验收会话均实测导出、全新目录恢复、再次导出 `data` 一致与重复导入拒绝且恢复库不变；Claude Code 另实测 Markdown 导入被拒。 |
 | FR-TREE-08 叶子依赖 | 未实装 | 仅在开发计划中，不对外宣称可用。 |
 | NFR-04 易安装（M4 分发切片） | 已实装到“Git 标签/本地构建包 + 干净环境冒烟”层级 | `release.yml` 在 Ubuntu/Python 3.10 上先测后建，sdist/wheel 安装到全新 venv 并经真实 MCP stdio 校验 20 个工具与写入回读，`uvx --from <wheel>` 独立环境再测；Git 标签上的 `uv tool install`/`uvx --from git+...` 已实测。PyPI Trusted Publishing job 默认关闭且未真实上传，`uvx --from task-tree` 尚不可用；本切片不替代宿主验收。 |
 
-`v0.2.0` 的 M3 范围由本地 WSL 完整套件 128 项、Windows 非 MCP 119 项与四组远端 CI 通过，两个独立 Codex CLI 会话完成真实自举复测；真实自举只覆盖 Codex 同一宿主的两个独立会话，不构成本版在 Cursor、Claude Code 或 DSH 上的新能力验收。`v0.3.0` 在不改变上述能力边界的前提下，将自动化推进到 WSL 132 项与 Windows 非 MCP 123 项，四组远端 CI 通过，并以 `release.yml` 完成标签分发构建、全新 venv 与 `uvx --from <wheel>` 的 CLI/MCP 冒烟证据，详见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。当前安装渠道为源码/Git 标签/本地构建 wheel；PyPI 上传通道已配置但未启用，真实上传未执行。后续 M4 候选与未验证项见[开发计划](development-plan.md)和[兼容性记录](compat.md)。
+`v0.2.0` 的 M3 范围由本地 WSL 完整套件 128 项、Windows 非 MCP 119 项与四组远端 CI 通过，两个独立 Codex CLI 会话完成真实自举复测；真实自举只覆盖 Codex 同一宿主的两个独立会话，不构成本版在 Cursor、Claude Code 或 DSH 上的新能力验收。`v0.3.0` 在不改变已发布代码能力的前提下，将自动化推进到 WSL 132 项与 Windows 非 MCP 123 项，四组远端 CI 通过，并以 `release.yml` 完成标签分发构建、全新 venv 与 `uvx --from <wheel>` 的 CLI/MCP 冒烟证据，详见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。发布后另用 `task-tree 0.3.0` 在 **Claude Code `2.1.351`** 与 **DSH `0.3.0-rc.1`** 上各完成一次真实 M3 单会话补测，证据见 [v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)；两者均未完成多会话并发、租约接手与原会话恢复验收，不写成“已支持”。当前安装渠道为源码/Git 标签/本地构建 wheel；PyPI 上传通道已配置但未启用，真实上传未执行。后续 M4 候选与未验证项见[开发计划](development-plan.md)和[兼容性记录](compat.md)。

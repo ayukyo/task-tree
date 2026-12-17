@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.3（M1/M2 已作为 `v0.1.0`、M3 已作为 `v0.2.0` 交付；M4 待做） |
+| 文档状态 | 草案 v0.4（M1/M2 已作为 `v0.1.0`、M3 已作为 `v0.2.0`、M4 分发基线已作为 `v0.3.0` 交付；M4 其余候选待反馈评审） |
 | 更新日期 | 2026-12-17 |
 | 相关文档 | [需求文档](requirements.md) · [架构设计草案](architecture.md) |
 
@@ -13,6 +13,8 @@
 **`v0.1.0` 发布基线（历史状态）：** M0 文档与仓库基线已提交；M1 领域内核与持久化闭环已交付，提交 `9a2ced2` 上的四组合 CI（Windows/Linux × Python 3.10/3.14）[实际通过](https://github.com/ayukyo/task-tree/actions/runs/49981079561)。M2 的 MCP stdio 适配（官方 SDK `mcp 2.3.0`）、17 个 P0 工具、独立 SKILL 与参考文档、协议/契约测试已实装；本地完整套件 87 个用例在 WSL2 Linux + CPython 3.10.12 通过，Windows CPython 3.15.0 上的 79 项非 MCP 测试通过（该受限沙箱不能运行需要 loopback 的异步 MCP 测试），候选提交 `40cc74a` 的四组远端 CI[全部通过](https://github.com/ayukyo/task-tree/actions/runs/49988195084)。2026-12-17 在隔离工作区用 Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2` 完成真实多会话验收：两家均完成独立交付与并发冲突；Codex 完整覆盖租约接手、旧凭证拒绝和恢复原会话后停止盲写；Cursor 的原会话恢复尝试被周配额阻断，明确标为未验证。Claude Code 与 DSH 未实测。验收范围、偏差与证据见[兼容性记录](compat.md)及[验收证据](evidence/v0.1.0-host-acceptance.md)。
 
 **M3 已交付（`v0.2.0`，2026-12-17 发布）：** 第一切片包括 schema v3 迁移与 `idempotency_keys`、20 个 MCP 工具中的 3 个新增工具（`search`、`branch_archive`、`branch_restore`）、`tree_overview` 的归档过滤/休眠派生、`node_get.source_update`、`output_add`/`sediment_add` 可选幂等键；提交 `a3c39f7` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)。第二切片新增仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入、相应 SKILL、文档与 `tests/test_snapshot.py`；提交 `26b3635` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)，本地 WSL2 Linux + CPython 3.10.12 完整套件 **128 passed**（含真实 stdio MCP 协议层），Windows CPython 3.15.0 受限沙箱排除 MCP 测试后 **119 passed**。真实自举由两个独立 Codex CLI 会话在源码工作区完成：A 覆盖搜索/归档/恢复/幂等并沉淀，B 覆盖 JSON/Markdown 导出、全新目录恢复、重复导入拒绝并沉淀；详见[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。Cursor 的 M3 复测尝试被周配额阻断且没有工具调用，M3 新能力在 Cursor 上仍未验证；Claude Code、DSH 未实测。发布提交 `8cb4448` 同步版本号为 `0.2.0`、发布文档并修正一处测试夹具对随机 UUID 排序的隐式依赖（仅测试代码，不改领域、MCP、CLI 或快照生产代码）；该提交的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50046228763)。
+
+**M4 分发基线已交付（`v0.3.0`，2026-12-17）：** 完成版本标签驱动的发布工作流、固定 commit SHA 的 Actions、先测试后构建的 sdist/wheel、全新 venv 与 `uvx --from <wheel>` 的真实 CLI/MCP stdio 安装冒烟、默认受仓库变量保护的 PyPI Trusted Publishing 配置，以及从 Git 标签 `uv tool install`/`uvx` 的可复现安装路径。本切片不增加 MCP 工具、不改变 schema/领域语义，也不新增宿主验收。WSL2 Ubuntu + CPython 3.10.12 完整套件 **132 passed**、Windows CPython 3.15.0 受限沙箱非 MCP **123 passed**，Ruff 与工作流 `actionlint` 通过；实现提交 `fc07846` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50076483322)；标签构建与发布记录见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。**PyPI 上传开关保持关闭，未配置 PyPI Trusted Publisher，未执行任何包上传；`uvx --from task-tree` 在真实发布前仍不可用。**
 
 计划原则：
 
@@ -30,7 +32,7 @@
 | M1 | 内部基线 | 领域内核与持久化闭环 | 无 MCP 情况下，核心 P0 语义与并发保证通过测试 | 已交付验证（CI 成功） |
 | M2 | v0.1.0 | MCP Server、SKILL 与多宿主接入 | Agent 可经 MCP + SKILL 完成真实双会话协作闭环 | 已交付并发布；Cursor 与 Codex 实测，覆盖边界见兼容性记录 |
 | M3 | v0.2.0 | 长期使用与知识沉淀增强 | 搜索/归档/休眠/幂等与导出等 P1 能力就绪；task-tree 自举验证 | 已交付并发布：20 工具、schema v3、快照导出/导入、128 项本地自动化、四组 CI、Codex 双会话自举复测；Cursor M3 复测受配额阻断未验证 |
-| M4 | v0.3.0+ | 分发、生态与按需增强 | 便捷安装分发；远程/依赖/写范围等由反馈决定 | 未开始 |
+| M4 | v0.3.0+ | 分发、生态与按需增强 | 便捷安装分发；远程/依赖/写范围等由反馈决定 | 第一切片（可信分发与安装验证）已作为 `v0.3.0` 交付；PyPI 实际上传、叶子依赖、写范围、宿主插件/注册表等其余候选未开始，待反馈逐项评审 |
 
 ## 3. 里程碑详情
 
@@ -152,6 +154,12 @@
 
 **进入标准**：M3 退出、自举问题清单评审完成、维护者确认下一批范围。每项功能仍须满足 Definition of Done，不以“路线图写了”为由强行实现。
 
+**第一切片交付记录（`v0.3.0`，2026-12-17）：**
+
+- **已实装并验证：** `.github/workflows/release.yml` 由 `v*` 标签触发：完整测试与 Ruff → `uv build` 生成 sdist/wheel → 全新 venv 安装 wheel 并用 `scripts/smoke_installed.py` 走通 CLI 版本/初始化及真实 MCP stdio 握手、20 工具校验、写入分支后回读 → 独立缓存的 `uvx --from <wheel>` 临时环境重跑同冒烟 → 上传构建产物。`publish` job 使用受保护的 `pypi` environment 与 OIDC `id-token: write`，仅在 tag 且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时运行，无密码或长期 token。所有 CI/发布第三方 Actions 固定完整 commit SHA；CI 保持 Ubuntu/Windows × Python 3.10/3.14 四组。新增 `tests/test_release_contract.py`（发布契约静态测试）并把 `pyyaml` 纳入开发依赖。版本升至 `0.3.0`。
+- **安装路径：** Git 标签可通过 `uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree` 或 `uvx --from "...@v0.3.0" task-tree ...` 安装/运行；README 明确 PyPI 尚未发布。两命令语法先在 `v0.2.0` 验证，`v0.3.0` 标签上的实际结果记录在证据文件中。
+- **未验证/未启用：** 没有配置 PyPI Trusted Publisher 或开启上传变量，真实 PyPI 上传、发布后 `uvx --from task-tree`、MCP Registry、MCPB、宿主插件均未执行；不把“配置存在”写成“已发布”。本切片不新增宿主实测；M3 验收边界（Cursor 的 M3 新能力、Claude Code、DSH 未验证）仍然有效。
+
 ## 4. 测试与质量策略
 
 ### 4.1 测试层次
@@ -234,7 +242,7 @@
 
 ## 8. 当前推进重点
 
-1. M0、M1、M2、M3 已交付；`v0.1.0` 与 `v0.2.0` 已打标签发布，当前分发基线是源码/Git 标签与本地构建 wheel，尚未发布到 PyPI。许可证、版权主体与 Python/uv 基线的后续调整仍需显式记录。
-2. **M4 尚未开始，先按反馈筛选：** 叶子依赖（FR-TREE-08）、写范围提示、宿主插件/MCPB/单文件分发与 PyPI 可信发布是候选；进入前确认实际采用阻碍、兼容策略与验证方式，不预先扩张成 PM、Git 或通用工作流平台。
-3. **持续保留的验证项：** 配额恢复后再核查 Cursor 的 M3 新能力复测与原会话恢复、Claude Code 与 DSH 真实宿主接入，以及其它平台/原生 Windows 启动路径；未亲自验证前继续标注“未验证”。
-4. **发布后维护：** 通过真实使用决定 M4 优先级；出现任务树自身缺陷或文档漂移时先修正并补测试，不回改 `v0.2.0` 标签。
+1. M0、M1、M2、M3 已交付；`v0.1.0`、`v0.2.0` 已打标签发布；M4 第一切片（分发基线）已作为 `v0.3.0` 交付，当前可用安装渠道为源码、Git 标签 `uv tool install`/`uvx` 与本地构建 wheel，PyPI 可信发布通道已配置但默认关闭、未上传。许可证、版权主体与 Python/uv 基线的后续调整仍需显式记录。
+2. **M4 其余候选未开始，按反馈逐项评审：** 真实 PyPI 上传及发布后验证、宿主插件/MCPB/注册表、叶子依赖（FR-TREE-08）、写范围提示等；进入前确认实际采用阻碍、兼容策略与验证方式，不预先扩张成 PM、Git 或通用工作流平台。
+3. **持续保留的验证项：** 按维护者要求继续补齐此前待验收项——Cursor 的 M3 新能力复测与原会话恢复、Claude Code 与 DSH 真实宿主接入，以及其它平台/原生 Windows 启动路径；只有真实执行并留证后才改为已验证，受配额、安装或权限限制时如实记录阻塞。
+4. **发布后维护：** 通过真实使用决定后续优先级；出现任务树自身缺陷或文档漂移时先修正并补测试，不回改已发布标签。

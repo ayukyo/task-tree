@@ -44,7 +44,9 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.2.0 已发布：[M3 的长期使用与知识沉淀增强已交付。](https://github.com/ayukyo/task-tree/releases/tag/v0.2.0)** 在 `v0.1.0` 的 M1 内核、MCP Server、独立 SKILL 与 17 个 P0 工具之上，新增 `search`、`branch_archive`、`branch_restore`、休眠与来源更新提示，以及 `output_add`/`sediment_add` 的可选幂等键；MCP 工具面共 20 个，数据库自动迁移到 schema v3。另提供仅通过 CLI / Python 使用的 JSON 可搬运导出、只读 Markdown 审阅导出与非覆盖式导入；MCP 工具面不包含导出/导入。完整变更见 [CHANGELOG](CHANGELOG.md)。
+**v0.3.0 已发布：M4 的首个“可信分发与安装验证”切片已交付。** 版本标签会触发 `release.yml`：先在 Python 3.10 上运行完整测试与 Ruff，再构建 sdist/wheel，把 wheel 装进全新虚拟环境并通过 CLI 与真实 MCP stdio 会话完成“初始化 → 列 20 个工具 → 建分支写入 → 回读”冒烟，同时用 `uvx --from <wheel>` 的临时环境重跑同一冒烟。所有第三方 Actions 固定 commit SHA；PyPI 可信发布（OIDC，无长期 token）已配置为 tag 上由仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 显式开启的独立 job。**当前尚未配置 PyPI Trusted Publisher 并保持开关关闭，所以 PyPI 上还没有 `task-tree` 包，真实上传未执行。** 可通过 Git 标签直接安装运行（见下方快速开始）。本切片没有新增 MCP 工具、没有修改 schema 或任务语义，也没有新增宿主验收；自动化结果为 WSL 完整套件 132 项、Windows 非 MCP 123 项，证据见 [v0.3.0 分发与安装验证记录](docs/evidence/v0.3.0-distribution-verification.md)。
+
+**v0.2.0（历史版本）：[M3 的长期使用与知识沉淀增强已交付。](https://github.com/ayukyo/task-tree/releases/tag/v0.2.0)** 在 `v0.1.0` 的 M1 内核、MCP Server、独立 SKILL 与 17 个 P0 工具之上，新增 `search`、`branch_archive`、`branch_restore`、休眠与来源更新提示，以及 `output_add`/`sediment_add` 的可选幂等键；MCP 工具面共 20 个，数据库自动迁移到 schema v3。另提供仅通过 CLI / Python 使用的 JSON 可搬运导出、只读 Markdown 审阅导出与非覆盖式导入；MCP 工具面不包含导出/导入。完整变更见 [CHANGELOG](CHANGELOG.md)。
 
 `v0.1.0` 的宿主验收在隔离工作区使用 **Cursor CLI 与 Codex CLI** 完成：两家都覆盖独立交付与并发冲突，Codex 完整覆盖租约接手、旧凭证拒绝及恢复原会话后的停止盲写；Cursor 的原会话恢复尝试受周配额限制。`v0.2.0` 新增工具与快照由 **两个独立 Codex CLI 会话**从 SKILL 出发完成真实自举复测：分别实测搜索/归档/幂等与 JSON/Markdown 导出/恢复；Cursor CLI 的 M3 复测尝试被周配额阻断，**Cursor 的 M3 新能力仍未验证**。**Claude Code 与 DeepSeek Harness 尚未实测。** 覆盖细节与原始记录摘要见[兼容性记录](docs/compat.md)和[v0.2.0 自举与复测证据](docs/evidence/v0.2.0-selfhost-and-host-retest.md)。
 
@@ -54,11 +56,24 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 - [x] M2 实现：官方 Python MCP SDK stdio 适配、结构化的成功/错误信封、SKILL 与参考文档、本地自动化测试
 - [x] M2 验收：Cursor CLI 与 Codex CLI 真实多会话实测记录、发布 `v0.1.0`
 - [x] M3：搜索、归档/恢复、休眠与来源提示、幂等键、JSON/Markdown 快照导出与非覆盖式导入；Codex 双会话自举复测、128 项自动化、四组远端 CI 与 `v0.2.0` 发布
-- [ ] M4：分发与按需增强
+- [x] M4 第一切片：固定版本 SHA 的 CI/发布工作流、标签驱动 sdist/wheel 构建、干净 venv 与 `uvx` 的 CLI/MCP 冒烟、受开关保护的 PyPI Trusted Publishing 配置、`v0.3.0`
+- [ ] M4 其余候选（按真实反馈逐项评审）：PyPI 实际上传、叶子依赖、写范围提示、宿主插件/MCPB/注册表元数据等
 
 ## 快速开始
 
 ### 1. 安装并初始化工作区
+
+**从 Git 标签安装（`v0.3.0` 起）：** 不克隆仓库，直接用 uv 安装到用户工具环境。以下命令已在 WSL2 Ubuntu + uv 0.13.0 验证；`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.3.0"`，不能省略为 `uvx --from task-tree`。
+
+```bash
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree
+task-tree --version
+task-tree init ~/work/my-project --actor alice --json
+```
+
+若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree <子命令>` 临时运行（本次验证了 `task-tree mcp` 经 `uvx` 安装后的真实 stdio 冒烟）。Windows 上使用相同命令，把工作区路径换为本地路径。
+
+**从源码安装（开发与贡献）：**
 
 Windows PowerShell：
 
@@ -80,7 +95,7 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 .venv/bin/task-tree init ~/work/my-project --actor alice --json
 ```
 
-`init` 会在目标工作区创建 `.task-tree/tree.db` 与主干节点。详细安装方式、Python 门面示例和构建冒烟见[开发与测试说明](docs/development.md)。
+`init` 会在目标工作区创建 `.task-tree/tree.db` 与主干节点。详细安装方式、Python 门面示例、构建与发布冒烟见[开发与测试说明](docs/development.md)。
 
 ### 2. 让 Agent 宿主启动 MCP Server
 
@@ -132,13 +147,13 @@ uv tool run ruff format --check .
 
 ## 当前能力与限制
 
-- **17 个 P0 MCP 工具**：读取（`tree_overview`、`node_get`、`doc_get`）；结构（`branch_add`、`leaf_add`、`leaf_edit`、`leaf_promote`）；状态（`leaf_block`、`leaf_reopen`）；文档（`doc_create`、`doc_revise`）；认领（`leaf_claim`、`leaf_renew`、`leaf_release`、`leaf_finish`）；知识（`output_add`、`sediment_add`）。参数、结果信封和错误码见 [SKILL 工具参考](skills/task-tree/references/tools.md)。
-- **20 个 MCP 工具**：上述 17 个 P0 工具，加上 M3 新增的只读搜索 `search`、分支归档 `branch_archive` 与恢复 `branch_restore`。`tree_overview` 可显示派生休眠提示与按需包含归档节点；`node_get` 对文档来源叶子提示来源是否已更新；`output_add`/`sediment_add` 支持可选 `idempotency_key`。参数、结果信封和错误码见 [SKILL 工具参考](skills/task-tree/references/tools.md)。
+- **20 个 MCP 工具**：17 个 P0 工具覆盖读取、结构、状态、文档、认领与知识（`tree_overview`、`node_get`、`doc_get`、`branch_add`、`leaf_add`、`leaf_edit`、`leaf_promote`、`leaf_block`、`leaf_reopen`、`doc_create`、`doc_revise`、`leaf_claim`、`leaf_renew`、`leaf_release`、`leaf_finish`、`output_add`、`sediment_add`），加上 M3 的只读搜索 `search`、分支归档 `branch_archive` 与恢复 `branch_restore`。`tree_overview` 可显示派生休眠提示与按需包含归档节点；`node_get` 对文档来源叶子提示来源是否已更新；`output_add`/`sediment_add` 支持可选 `idempotency_key`。参数、结果信封和错误码见 [SKILL 工具参考](skills/task-tree/references/tools.md)。
 - **真实宿主覆盖**：`v0.1.0` 在 Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2` 上完成多会话验收；`v0.2.0` 新工具与快照由 Codex CLI 的两个独立会话完成自举复测，Cursor CLI 的 M3 复测因周配额阻断未执行，不能把 v0.1.0 的 Cursor 记录外推到新能力。已验证路径为 Windows 宿主 + WSL2 MCP Server。覆盖细节、未验证宿主与原始记录摘要见[兼容性记录](docs/compat.md)、[v0.1.0 验收证据](docs/evidence/v0.1.0-host-acceptance.md)与[v0.2.0 复测证据](docs/evidence/v0.2.0-selfhost-and-host-retest.md)。
 - **可携带快照（CLI / Python，非 MCP 工具）**：`task-tree export` 从单个一致性读事务导出 JSON 或 Markdown；`task-tree import` 严格校验格式版本、SHA-256 摘要、表结构与业务不变量后，先构建临时数据库再原子发布到全新工作区，从不覆盖已有工作区，也不合并。JSON 保留全部表与凭证，Markdown 为有损只读审阅视图。用法与边界见[开发与测试说明](docs/development.md#4-cli-用法)和[架构设计](docs/architecture.md)。
 - **只做本地单机协作**：每个工作区一个 SQLite 数据库，同一机器上的多个 MCP 进程可共享；没有 HTTP 服务、账号体系或跨机同步。
 - **结构化错误**：领域错误以 `{"ok": false, "error": {"code": ...}, "meta": ...}` 返回，`isError` 为真；调用方按 `error.code` 分支，不解析文案。
-- **尚未交付**：叶子依赖、写范围提示、宿主插件/单文件分发属于后续 M4 里程碑，当前不提供；导出/导入不提供远端同步、部分合并或实时热备份。Cursor 的 M3 新能力复测、Claude Code 与 DeepSeek Harness 的接入仍未验证。
+- **分发现状（v0.3.0）**：支持从 Git 标签用 `uv tool install` / `uvx` 安装运行；发布工作流生成 wheel 与 sdist 并在干净虚拟环境中验证 CLI 与 MCP stdio。PyPI 可信发布通道已写好但尚未配置启用（未上传任何包）；MCPB、MCP Registry、Claude Code 插件等打包未实现。
+- **尚未交付**：叶子依赖、写范围提示、宿主插件/单文件分发属于后续 M4 候选，当前不提供；导出/导入不提供远端同步、部分合并或实时热备份。Cursor 的 M3 新能力复测、Claude Code 与 DeepSeek Harness 的接入仍未验证。
 
 ## 文档导航
 
@@ -150,6 +165,8 @@ uv tool run ruff format --check .
 | [开发与测试说明](docs/development.md) | 环境、测试、CLI/Python 用法、MCP 配置、构建冒烟与 CI 说明。 |
 | [兼容性记录](docs/compat.md) | 实际验证过的宿主、版本、场景与证据；未验证项明确标注。 |
 | [v0.1.0 验收证据](docs/evidence/v0.1.0-host-acceptance.md) | 真实宿主验收的环境、叶子/认领/产出 ID、场景边界与原始记录清单。 |
+| [v0.2.0 自举与复测证据](docs/evidence/v0.2.0-selfhost-and-host-retest.md) | 两个独立 Codex 会话的自举、实测结果与边界。 |
+| [v0.3.0 分发与安装验证记录](docs/evidence/v0.3.0-distribution-verification.md) | 发布工作流、干净 venv 与 `uvx` 的 CLI/MCP 冒烟、自动化与远端 CI 证据。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |
 | [文档索引](docs/README.md) | 阅读顺序与文档维护约定。 |

@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.3（M3 已作为 `v0.2.0` 交付；M4 规划中） |
+| 文档状态 | 草案 v0.4（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付，其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-17 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -241,6 +241,7 @@ task-tree 用一个**持续生长的项目知识—任务树**来承载这些内
 | --- | --- | --- | --- |
 | OD-08 | M3 增强技能的实装顺序 | 先交付可独立验证的搜索、归档/恢复、休眠/来源提示与追加写入幂等（schema v3、20 工具）；随后交付 CLI/Python 快照导出与导入，再完成真实自举复测与发布。 | 已按两个切片完成并随 `v0.2.0` 交付。 |
 | OD-09 | 导出/导入的格式与边界 | JSON 快照 v1 整库、可校验、含历史与活动凭证，可导入到全新工作区；Markdown 只读不可导入；导出/导入仅 CLI/Python，不进入 MCP 工具面，不做覆盖、合并、实时热备份或远端同步。 | 已实装并通过自动化与 Codex 会话复测，随 `v0.2.0` 交付。 |
+| OD-10 | M4 分发基线的发布通道与安全边界 | 第三方 Actions 固定完整 commit SHA；版本标签触发测试、构建、干净 venv 与 `uvx` 的 CLI/MCP 冒烟；PyPI 上传采用 OIDC Trusted Publishing，仅在 tag 且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时执行，默认不配置、不上传；不新增密码或长期令牌。 | `v0.3.0` 已实装并验证构建/冒烟；PyPI 开关保持关闭，真实上传与 `uvx --from task-tree` 待另行配置验证。 |
 
 **M3 复盘后的其余开放决议：** OD-03 维持运行时数据库与含凭证快照默认不入 Git，公开仓库只提交证据摘要；OD-04 叶子依赖仍推迟到 M4，只在出现真实多叶互阻反馈时引入内核依赖模型；OD-05 分支写范围声明仍为 M4 提示能力候选，当前不是权限系统；OD-06 保持离线快照与本地 SQLite，不新增远端服务或实时合并；OD-07 actor 继续是协作标签，fencing 不是身份认证。两次 Codex 自举未提供需要在本版扩张这些能力的证据。
 
@@ -258,9 +259,9 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 8. 在 Windows 与 Linux 上的核心并发测试通过；在至少两家不同宿主中实际完成过双会话协作验收；所有声称支持的宿主都有可复现配置与调用记录。
 9. 文档与实际工具行为一致；不存在会被当成“可用功能”展示但尚未实现的占位命令。
 
-### 9.1 v0.2.0 实装与验收状态（2026-12-17）
+### 9.1 v0.3.0 实装与验收状态（2026-12-17）
 
-`v0.1.0` 的 17 个 P0 工具、内核、SKILL 与 Cursor + Codex 真实宿主双会话验收已交付，证据保留在[兼容性记录](compat.md)与 [v0.1.0 宿主验收证据](evidence/v0.1.0-host-acceptance.md)。`v0.2.0` 的 M3 增强、快照能力与真实自举复测已交付，证据见[兼容性记录](compat.md)与[v0.2.0 自举与复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。下表描述当前实现与验收边界：
+`v0.1.0` 的 17 个 P0 工具、内核、SKILL 与 Cursor + Codex 真实宿主双会话验收已交付，证据保留在[兼容性记录](compat.md)与 [v0.1.0 宿主验收证据](evidence/v0.1.0-host-acceptance.md)。`v0.2.0` 的 M3 增强、快照能力与真实自举复测已交付，证据见[兼容性记录](compat.md)与[v0.2.0 自举与复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。`v0.3.0` 交付 M4 可信分发与安装验证；本版没有新增或修改领域需求、MCP 工具或 schema。下表描述当前实现与验收边界：
 
 | 需求 | 当前状态 | 自动化覆盖边界 |
 | --- | --- | --- |
@@ -270,5 +271,6 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 | FR-CLAIM-07 幂等键 | 已实装并交付（限定 `output_add`/`sediment_add`） | 内核与 MCP 协议层：重放、冲突、并发、失败不占键、凭据删除后的重放、不可改删；不是通用命令去重。Codex 会话 A 用同一键连续两次 `output_add`，确认返回载荷一致且只有一条产出。 |
 | FR-QUERY-04 / FR-DATA-04 快照导出与恢复 | 已实装并交付（仅 CLI/Python，不在 MCP 工具面） | 内核、CLI 与快照专项：确定性摘要、全部表与历史往返、归档/租约/凭证/幂等语义保持、篡改/非法快照拒绝且不污染目标、不覆盖已有工作区、原子发布与清理；Markdown 仅只读审阅且不可导入。Codex 会话 B 实测导出、全新目录恢复、再次导出 `data` 一致与重复导入拒绝且恢复库不变。 |
 | FR-TREE-08 叶子依赖 | 未实装 | 仅在开发计划中，不对外宣称可用。 |
+| NFR-04 易安装（M4 分发切片） | 已实装到“Git 标签/本地构建包 + 干净环境冒烟”层级 | `release.yml` 在 Ubuntu/Python 3.10 上先测后建，sdist/wheel 安装到全新 venv 并经真实 MCP stdio 校验 20 个工具与写入回读，`uvx --from <wheel>` 独立环境再测；Git 标签上的 `uv tool install`/`uvx --from git+...` 已实测。PyPI Trusted Publishing job 默认关闭且未真实上传，`uvx --from task-tree` 尚不可用；本切片不替代宿主验收。 |
 
-`v0.2.0` 已按上述范围发布：本地 WSL 完整套件 128 项、Windows 非 MCP 119 项与四组远端 CI 通过，两个独立 Codex CLI 会话完成真实自举复测。真实自举只覆盖 Codex 同一宿主的两个独立会话，不构成本版在 Cursor、Claude Code 或 DSH 上的新能力验收；分发仍限于源码/Git 标签/本地构建 wheel，未发布到 PyPI。后续 M4 候选与未验证项见[开发计划](development-plan.md)和[兼容性记录](compat.md)。
+`v0.2.0` 的 M3 范围由本地 WSL 完整套件 128 项、Windows 非 MCP 119 项与四组远端 CI 通过，两个独立 Codex CLI 会话完成真实自举复测；真实自举只覆盖 Codex 同一宿主的两个独立会话，不构成本版在 Cursor、Claude Code 或 DSH 上的新能力验收。`v0.3.0` 在不改变上述能力边界的前提下，将自动化推进到 WSL 132 项与 Windows 非 MCP 123 项，四组远端 CI 通过，并以 `release.yml` 完成标签分发构建、全新 venv 与 `uvx --from <wheel>` 的 CLI/MCP 冒烟证据，详见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。当前安装渠道为源码/Git 标签/本地构建 wheel；PyPI 上传通道已配置但未启用，真实上传未执行。后续 M4 候选与未验证项见[开发计划](development-plan.md)和[兼容性记录](compat.md)。

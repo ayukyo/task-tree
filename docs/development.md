@@ -2,19 +2,31 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：`v0.1.0` 交付了 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL；**`v0.2.0`** 已交付 M3 的搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入；MCP 共 20 个工具、schema v3。`v0.1.0` 的 Cursor + Codex 真实宿主验收历史见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断，见[v0.2.0 复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。
+> 当前实现进度：`v0.1.0` 交付了 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL；`v0.2.0` 交付了 M3 的搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，MCP 共 20 个工具、schema v3；**`v0.3.0`** 交付 M4 的分发基线：固定版本 SHA 的发布工作流、标签驱动的 sdist/wheel 构建、干净 venv 与 `uvx` 的 CLI/MCP stdio 冒烟，以及默认受开关保护的 PyPI Trusted Publishing 配置（尚未配置启用，未上传 PyPI）。本版不改变工具面、schema 或领域行为。宿主验收历史与未验证边界见[兼容性记录](compat.md)，分发验证见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。
 
 ## 1. 环境要求
 
 - Python **≥ 3.10**
 - 领域内核只依赖 Python 标准库与内置 `sqlite3`
 - MCP 适配层依赖官方 Python MCP SDK：`mcp>=2.3.0` 与 `pydantic>=2.10,<3`（当前锁文件为 `mcp 2.3.0`、`pydantic 2.14.4`）；导入 `task_tree` 内核本身不导入 MCP SDK
-- 开发/测试依赖：`pytest`、`ruff`
+- 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地直接验证过的组合包括：Windows + CPython 3.15.0 的 119 个非 MCP 用例（内核、CLI、并发、快照、SKILL 契约与 M3 测试）；WSL2 Linux + CPython 3.10.12 的完整 128 个用例（含 MCP stdio 协议测试）。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。已推送的 M3 第一切片提交 `a3c39f7` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，记录见[兼容性记录](compat.md)；该运行不包含后续导出/导入改动，后者的远端 CI 以 GitHub Actions 实际记录为准。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
+本地在 `v0.3.0` 上直接验证过的组合包括：Windows + CPython 3.15.0 的 123 个非 MCP 用例（内核、CLI、并发、快照、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 132 个用例（含 MCP stdio 协议测试）。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。实现提交 `fc07846` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50076483322)，记录见[兼容性记录](compat.md)与[v0.3.0 分发验证记录](evidence/v0.3.0-distribution-verification.md)。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
 
 ## 2. 获取代码与安装开发环境
+
+### 方式 0：仅使用已发布版本（不克隆仓库）
+
+`v0.3.0` 起可从 Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.3.0"`；这条安装与版本/CLI/`uvx` 路径已在 WSL2 Ubuntu + uv 0.13.0 实测：
+
+```bash
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree
+task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree --version
+```
+
+若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（本版验证的是安装产物的 CLI 与 stdio 协议冒烟，不新增宿主验收）。开发贡献仍使用下面的源码安装：
 
 ### 方式 A：使用 uv（推荐）
 
@@ -78,11 +90,11 @@ uv tool run ruff format --check .
 
 某些受限 Windows 沙箱禁止 loopback 连接。此时 CPython 的 `asyncio.run(asyncio.sleep(0))` 会卡在 Windows `_fallback_socketpair`，与 task-tree 代码无关；受影响的是 `tests/test_mcp.py` 中的异步/stdio 用例。遇到这种情况请在 WSL/Linux 或正常 Windows 环境运行完整测试，不要将环境卡死误判为内核失败。普通内核/CLI 测试不依赖 asyncio，可直接在 Windows 运行。
 
-发布候选实现（M3 第二切片提交 `26b3635`，开发版本号 `0.2.0.dev0`；`v0.2.0` 在此基础上同步版本号、文档并修正一处测试夹具，不改变生产代码）的完整套件在 WSL2 环境运行，结果为 **128 passed**（CPython 3.10.12，包含真实 stdio MCP 协议、M3 新工具与快照测试）；同一代码在 Windows CPython 3.15.0 上排除 `tests/test_mcp.py` 后为 **119 passed**。`v0.1.0` 发布前的 87 项历史结果与 CI 运行见[兼容性记录](compat.md#3-自动化协议客户端与平台记录)。
+`v0.3.0` 实现提交 `fc07846` 在 WSL2 环境运行完整套件，结果为 **132 passed**（CPython 3.10.12，包含真实 stdio MCP 协议、M3 新工具、快照与发布契约测试）；同一代码在 Windows CPython 3.15.0 上排除 `tests/test_mcp.py` 后为 **123 passed**。本机受限沙箱的 `test_mcp.py` 未执行，不宣称通过；四组远端 CI 含 Windows/Linux 的完整 MCP/stdio 测试并已全部通过。`v0.1.0` / `v0.2.0` 历史结果与 CI 运行见[兼容性记录](compat.md#3-自动化协议客户端与平台记录)。
 
 ### 测试覆盖概览
 
-当前测试共 128 个用例（`pytest` 收集口径）：
+当前测试共 132 个用例（`pytest` 收集口径）：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -97,6 +109,7 @@ uv tool run ruff format --check .
 | `tests/test_mcp.py` | 20 个工具的注册与 schema（含搜索、归档/恢复）、只读/写工具注解、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
 | `tests/test_m3_features.py` | 搜索的中文/Unicode 命中、类型、有界片段、归档过滤与分页；归档隐藏/恢复边界、有效认领拒绝与事务回滚；休眠阈值与全子树活动汇总；来源更新提示；幂等重放/冲突/并发重试/失败不占键/凭据失效后的重放/记录不可改删；v2→v3 向前迁移与 v3 新高版本拒绝 |
 | `tests/test_snapshot.py` | JSON 导出摘要与重复导出一致性、全套数据与历史恢复（含活动认领凭证、fence 延续、升格来源、归档状态、旧修订/事件/幂等记录）、恢复后归档边界（归档叶子认领返回 `NOT_CLAIMABLE`、归档父分支下新增叶子返回 `ARCHIVED`）、篡改与非法快照拒绝且不污染目标、非覆盖已有工作区与 CLI 文件写出原子性 |
+| `tests/test_release_contract.py` | 发布/CI 工作流静态契约：第三方 `uses` 固定完整 commit SHA；CI 保留 Ubuntu/Windows × Python 3.10/3.14 与既定测试、Ruff 步骤；发布工作流保留标签/手动触发、只读默认权限、构建与干净环境/`uvx` 冒烟步骤、构建产物上传、受仓库变量保护的 OIDC 发布 job、最小权限且无密码/长期令牌 |
 | `tests/test_skill.py` | `SKILL.md` frontmatter、体量预算、相对参考链接、工具参考覆盖全部暴露工具、恢复参考覆盖关键错误码与凭证保密提示 |
 
 ## 4. CLI 用法
@@ -187,38 +200,54 @@ with TaskTree.open(workspace / ".task-tree" / "tree.db", actor="alice") as tree:
 
 ## 7. 构建与安装冒烟
 
+发布流水线使用同一命令链：先完整测试与 Ruff，再 `uv build --out-dir dist`，将 wheel 安装进全新虚拟环境，并以 [`scripts/smoke_installed.py`](../scripts/smoke_installed.py) 验证版本、`init --json` 与真实 MCP stdio 闭环；随后用独立缓存创建 `uvx --from <wheel>` 包装入口重跑冒烟。本地 Linux / WSL 可复现：
+
 ```powershell
-uv build
+uv build --out-dir dist
 uv venv C:\Temp\task-tree-clean
-uv pip install --python C:\Temp\task-tree-clean\Scripts\python.exe (Get-ChildItem dist\*.whl | Select-Object -First 1).FullName
+uv pip install --python C:\Temp\task-tree-clean\Scripts\python.exe dist\*.whl
 C:\Temp\task-tree-clean\Scripts\task-tree.exe --version
+C:\Temp\task-tree-clean\Scripts\python.exe scripts\smoke_installed.py --task-tree C:\Temp\task-tree-clean\Scripts\task-tree.exe --expected-version 0.3.0
 ```
 
 Linux / macOS：
 
 ```bash
-uv build
+uv build --out-dir dist
 uv venv /tmp/task-tree-clean
 uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 /tmp/task-tree-clean/bin/task-tree --version
+/tmp/task-tree-clean/bin/python scripts/smoke_installed.py --task-tree /tmp/task-tree-clean/bin/task-tree --expected-version 0.3.0
 ```
 
-安装 wheel 会从包索引拉取 MCP 依赖（`mcp`、`pydantic` 及其传递依赖）。`dist/`、`.venv/`、`.task-tree/` 与测试缓存已在 [`.gitignore`](../.gitignore) 中忽略，不应提交。2026-12-17 由 `uv build` 生成的 `0.2.0` wheel 在临时全新 venv 安装通过：`task-tree --version` 返回 `0.2.0`，`init --json`、JSON/Markdown 导出、从 JSON 导入全新工作区及再次导出均成功，源与恢复后的 `data` 完全相等；这仅是干净安装 smoke，不替代 MCP 宿主验收。
+免克隆运行与常驻安装（已实测）：
+
+```bash
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree --version
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree
+```
+
+安装 wheel 会从包索引拉取 MCP 依赖（`mcp`、`pydantic` 及其传递依赖）。`dist/`、`.venv/`、`.task-tree/` 与测试缓存已在 [`.gitignore`](../.gitignore) 中使用忽略规则，不应提交。2026-12-17 在 WSL2 Ubuntu + uv 0.13.0 上实测 `0.3.0`：`uv build` 生成 wheel 与 sdist；全新 venv 安装 wheel 后 `task-tree --version` 返回 `0.3.0`，`smoke_installed.py --expected-version 0.3.0` 通过（20 个工具、写探针可回读）；另用独立缓存与 `uvx --from <wheel>` 包装入口运行同一冒烟也通过。`uv tool install --from ...@v0.2.0` 的安装命令语法先在 `v0.2.0` 上验证，`v0.3.0` 标签上的实际安装结果见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。这些是安装/协议层 smoke，不替代真实宿主验收。
 
 ## 8. 持续集成
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 `ubuntu-latest` 与 `windows-latest` 上使用 Python 3.10 与 3.14 运行：
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 `ubuntu-latest` 与 `windows-latest` 上使用 Python 3.10 与 3.14 运行（checkout 与 Python 安装 Actions 固定到完整 commit SHA）：
 
 - `python -m pip install -e ".[dev]"`
 - `python -m pytest -q`
 - `python -m ruff check .`
 - `python -m ruff format --check .`
 
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) 由 `v*` 标签推送（或手动触发构建）激活：
+
+- `build` job：在 Ubuntu + Python 3.10 上 `uv sync --frozen --extra dev`，运行完整 `pytest -q` 与 Ruff 检查/格式检查；`uv build --out-dir dist` 生成 wheel 与 sdist；在 `/tmp/task-tree-wheel` 全新 venv 安装 wheel 并运行 `scripts/smoke_installed.py`（标签上断言包版本）；再以 `uvx --from "$PWD/dist/<wheel>"` 在独立缓存环境运行相同的 CLI + MCP stdio 冒烟；最后上传 `python-package-distributions` 构建产物。第三方 Actions 均 pin 到完整 SHA，`enable-cache: false`，默认 `contents: read`。
+- `publish` job：仅当 `github.ref` 是 `refs/tags/v*` 且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时运行，`needs: build`，关联受保护的 `pypi` environment，单独授予 `id-token: write`，用 `pypa/gh-action-pypi-publish` 对已测试构建产物做 Trusted Publishing 与 attestation；不引用任何密码或长期 token。**当前该变量与 PyPI Trusted Publisher 尚未配置、实际发布未执行，因此不得把此 job 写成已上传；`uvx --from task-tree`（不带 `--from git+...`）当前仍不可用。**
+
 本地未运行过的平台/版本不要宣称已通过；以 GitHub Actions 结果与 [兼容性记录](compat.md) 为准。
 
-`0.1.0` 的候选提交曾在四组远端 CI 上通过；M3 第一切片提交 `a3c39f7` 的四组远端 CI[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)；包含快照导出/导入的提交 `26b3635` 的四组远端 CI 也[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)，记录见[兼容性记录](compat.md)。`v0.2.0` 发布提交 `8cb4448` 在该实现上仅同步版本号、发布文档并修正一处测试夹具，不改变生产代码，其[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50046228763)；不要把前一版本的运行结果当作当前提交的证明。
+`v0.3.0` 实现提交 `fc07846` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50076483322)，包含新增发布契约测试。`v0.3.0` 标签触发的发布以及此前 `0.1.0` / `0.2.0` 的运行记录见[兼容性记录](compat.md)与[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)；不要把旧提交的运行结果当作当前提交的证明。
 
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、20 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前发布版本 `0.2.0`：M3 的搜索/归档/幂等与 JSON/Markdown 快照导出/导入均已通过本地 WSL 完整自动化、Windows 非 MCP 回归与四组远端 CI，并完成两个独立 Codex CLI 会话的真实自举复测；Cursor 的 M3 复测被周配额阻断，Claude Code 与 DSH 未验证。`v0.1.0` 的 Cursor + Codex 双会话验收见[兼容性记录](compat.md)。后续范围以[开发计划](development-plan.md)为准，不把规划中的叶子依赖、宿主插件等能力当作已可用功能。
+- 当前发布版本 `0.3.0`：在 `0.2.0` 的 20 工具、schema v3 与 M3 能力之上，新增 M4 分发基线与安装验证，工具面/数据语义未变。M3 的搜索/归档/幂等与 JSON/Markdown 快照导出/导入仍由本地 WSL 完整自动化、Windows 非 MCP 回归与四组远端 CI 覆盖；其真实自举为两个独立 Codex CLI 会话，Cursor 的 M3 复测被周配额阻断，Claude Code 与 DSH 未验证，本版不改变这些覆盖边界。后续范围以[开发计划](development-plan.md)为准，不把规划中的 PyPI 实际发布、叶子依赖、宿主插件等能力当作已可用功能。

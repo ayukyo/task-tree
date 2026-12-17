@@ -2,12 +2,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.2；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，共 20 个 MCP 工具、schema v3 |
+| 文档状态 | 实现说明 v0.3；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，共 20 个 MCP 工具、schema v3；`v0.3.0` 交付 M4 分发与安装验证（工具面与 schema 未变） |
 | 更新日期 | 2026-12-17 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
-本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断，Claude Code 与 DeepSeek Harness 未实测。安装、测试与 Python 用法见[开发与测试说明](development.md)。
+本文档描述系统的目标架构与已落地的实现边界。M1 的表结构、触发器、事件类型与错误码，以及 M3 新增的 schema v3 幂等表、搜索、归档/恢复、休眠/来源提示、JSON/Markdown 快照导出与受控导入已按第 5、6 节实装；MCP 工具面（第 7 节）与 SKILL 文件（第 8 节）已按 `v0.2.0` 落地，精确参数 schema 以运行中的 `tools/list` 与 [SKILL 工具参考](../skills/task-tree/references/tools.md) 为准。`v0.3.0` 不改变数据模型、内核与工具面，只补齐第 10.3 节的分发流水线、安装冒烟与默认关闭的 PyPI 可信发布配置。真实宿主验收状态、已验证边界与未验证项见[兼容性记录](compat.md)：`v0.1.0` 由 Cursor 与 Codex 完成多会话验收；`v0.2.0` 新工具与快照由两个独立 Codex 会话完成自举复测，Cursor 的 M3 复测被周配额阻断，Claude Code 与 DeepSeek Harness 未实测。安装、测试与 Python 用法见[开发与测试说明](development.md)。
 
 ## 1. 设计原则
 
@@ -62,7 +62,7 @@ flowchart LR
 | 核心依赖 | 仅标准库 | 领域逻辑可脱离 MCP 单测；避免 ORM 隐藏事务与并发语义，直接使用参数化 SQL。 |
 | MCP 层 | 官方 Python MCP SDK `mcp 2.3.0`，stdio 传输；配套 `pydantic 2.14.4` | 只做薄适配；版本锁定在 `uv.lock`，测试覆盖工具 schema、结构化信封与真实 stdio 握手。 |
 | 存储 | SQLite 3，WAL 模式 | 单文件、随工作区、跨平台、支持多进程并发读写；写入由事务串行化。 |
-| 打包与分发 | `pyproject.toml` + `uv`/`uvx`；PyPI 发布放 M4 | 发布后可用 `uvx --from task-tree task-tree mcp` 启动。 |
+| 打包与分发 | `pyproject.toml` + `hatchling` + `uv` 构建/`uvx`；`v0.3.0` 支持从 Git 标签用 `uv tool install`/`uvx --from git+...` 安装；PyPI 可信发布工作流已配置但默认关闭，尚未配置上传 | `task-tree` 尚未在 PyPI 发布，`uvx --from task-tree` 当前不可用；标签分发与本地 wheel 已验证。 |
 | 测试 | `pytest`（开发依赖） | 单元、事务/并发、迁移、MCP 协议 smoke、跨平台 CI。 |
 | 许可证 | Apache-2.0（暂定，版权声明为 task-tree contributors） | 可在首次公开发布前调整。 |
 
@@ -375,7 +375,7 @@ SKILL 的规则与内核强制点要区分：例如“先读主干”是行为�
 
 ## 9. 仓库结构与模块边界
 
-`src/task_tree/`（`__init__.py`、`cli.py`、`mcp_server.py`、`errors.py`、`limits.py`、`store.py`、`snapshot.py`、`core/`）、`tests/` 与 `skills/task-tree/` 已实装；`examples/` 与宿主插件/一键分发属于后续工作：
+`src/task_tree/`（`__init__.py`、`cli.py`、`mcp_server.py`、`errors.py`、`limits.py`、`store.py`、`snapshot.py`、`core/`）、`scripts/smoke_installed.py`、`tests/`、`.github/workflows/ci.yml`、`.github/workflows/release.yml` 与 `skills/task-tree/` 已实装；`examples/`、MCPB/MCP Registry 与宿主插件属于后续工作：
 
 ```text
 task-tree/
@@ -419,10 +419,13 @@ task-tree/
 
 上表区分两类验证：`v0.1.0` 的 17 个 P0 工具由 Cursor + Codex 完成多会话验收；`v0.2.0` 的 20 工具面与快照由两个独立 Codex 会话完成自举复测，其中新增 MCP 工具、幂等重放与导入拒绝是真实调用，但**不是新增两家宿主**，Cursor 的 M3 新能力仍未验证。已验证的配置结构与证据位置见[兼容性记录](compat.md)、[v0.1.0 验收证据](evidence/v0.1.0-host-acceptance.md)与[v0.2.0 复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。其它宿主或平台的具体配置片段、目录位置与是否需要重启等细节，必须由对应版本实测后写入指南；当前文档不虚构已验证结论。MCP 与 SKILL 是两个独立发布物，宿主可只用其一，但完整体验需要两者。
 
-### 10.3 分发路线
+### 10.3 分发路线与实现（v0.3.0 分发基线）
 
-- **v0.1/v0.2**：源码/本地安装运行，README 给出通用 stdio 配置与 SKILL 目录。`v0.2.0` 已以 Git 标签发布，尚未发布到 PyPI，`uvx --from task-tree task-tree mcp` 是发布到包索引后的目标启动方式，当前不可用。
-- **M4**：PyPI 可信发布、版本标签与变更日志；评估 MCP Registry（发布 `server.json` 元数据，实际运行仍由宿主拉取包）、MCPB 单文件打包（含 Node 启动器）以及 pip/npm 替代分发。注册表命名空间、验证方式与包大小在动手前再核实，避免提前承诺。
+- **v0.1/v0.2**：源码/本地安装运行，README 给出通用 stdio 配置与 SKILL 目录；`v0.2.0` 以 annotated Git 标签发布，未发布到 PyPI。
+- **v0.3.0（已实装）**：`v*` 标签触发 `.github/workflows/release.yml`。`build` job 在 Python 3.10 上先跑完整测试与 Ruff，再以 `uv build` 生成 sdist/wheel；同一 wheel 分别安装到全新 venv（`/tmp/task-tree-wheel`）和由 `uvx --from <wheel>` 经包装入口启动的独立缓存环境（`/tmp/task-tree-uvx`），运行 `scripts/smoke_installed.py`：检查 CLI 版本与 `init --json`，并通过官方 MCP SDK stdio 客户端握手、校验 20 个工具、调用 `tree_overview`、写入分支并回读。该脚本不替代真实宿主验收。
+- **PyPI 可信发布（配置就绪、默认关闭）**：`publish` job 依赖 `build`，只在 `refs/tags/v*` 且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时运行，使用受保护的 `pypi` environment 与 OIDC `id-token: write`，不引用密码或长期 token，发布已测试的 dist 产物并开启 attestation。顶层与 build job 仅 `contents: read`。当前没有配置 PyPI Trusted Publisher、没有开启该变量，故 `v0.3.0` 不会上传 PyPI；`uvx --from task-tree` 在真正发布并完成干净环境验证前保持不可用。
+- **Git 标签安装（已实装）**：`uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree` 或 `uvx --from "git+...@v0.3.0" task-tree ...`；使用说明见 [README](../README.md) 与[开发说明](development.md#2-获取代码与安装开发环境)。
+- **M4 其余候选（未实装）**：真实 PyPI 发布后验证、MCP Registry 元数据（`server.json`）、MCPB 单文件打包、Claude Code 等宿主插件、叶子依赖、写范围提示。注册表命名空间、验证方式与包大小须在动手前再核实，不提前承诺。
 - **Skills 分发**：`skills/task-tree/` 可作为独立目录/压缩包/插件资源分发；不依赖特定宿主的私有格式作为真源。
 
 ## 11. 安全、隐私与信任边界
@@ -442,7 +445,7 @@ task-tree/
 2. **并发与崩溃测试**：多进程同时 claim 同一叶子（恰好一个成功）、多叶子并行、续租/过期/接手、旧 fence 全部写入被拒、进程被杀后接手、SQLite busy 重试。
 3. **持久化与迁移**：重启后数据与不可变历史不变、WAL 行为、迁移从空库/旧版本升级、数据库损坏/高版本 schema 的明确报错。
 4. **MCP 协议测试**：stdio 握手、工具列表与 schema、错误结构化、截断与分页；用真实宿主做端到端双会话验收并留存版本与记录。
-5. **跨平台与打包**：Windows/Linux CI；发布后在干净环境用 `uvx` 启动，核对 README 命令确实是可运行命令。
+5. **跨平台与打包**：Windows/Linux CI × Python 3.10/3.14；`v0.3.0` 的 `release.yml` 在标签上构建分发包并用全新 venv 与 `uvx --from <wheel>` 对 CLI 和真实 MCP stdio 冒烟；从 Git 标签 `uv tool install` / `uvx --from git+...` 已实测。发布到 PyPI 后的 `uvx --from task-tree` 仍待真实发布配置完成并单独验证。
 6. **M3 增强**：中文搜索与游标分页、归档默认隐藏与恢复的祖先/后代边界、有效认领阻止归档、休眠阈值与活动汇总、来源更新提示、幂等重放/冲突/并发/不可改删、v2→v3 迁移，MCP 协议层的新工具覆盖，以及快照导出摘要/重复导出一致性、全表与历史恢复、篡改/非法输入拒绝、不覆盖已有工作区和 CLI 原子写出；真实自举、真实宿主重测与发布仍按开发计划推进。
 
 ## 13. 架构决策摘要
@@ -458,5 +461,6 @@ task-tree/
 | AD-07 | Python + SQLite，uvx 分发 | 低运维、跨平台、团队熟悉（语言与分发暂定，待确认 OD-02；许可证另见 OD-01）。 |
 | AD-08 | 归档按分支写标记、休眠按需派生、幂等记录与业务写入同事务追加 | 不删除历史、不引入后台任务；重试不产生重复知识记录；不把一次性迁移状态写进文档正文。 |
 | AD-09 | JSON 快照整库导出/导入、Markdown 仅审阅；导入只落全新工作区且原子发布 | 完整保留历史与引用、可校验且不静默覆盖；避免把有损视图当恢复源或把备份误当同步/合并协议。 |
+| AD-10 | 发布与 CI 的第三方 Actions 固定完整 commit SHA；标签产物先过测试与干净环境 CLI/MCP 冒烟；PyPI 上传经 OIDC Trusted Publishing 且由仓库变量显式开启 | 防止可变的 action tag 改变发布行为；避免“构建成功但装不上/跑不起来”；不在未配置 PyPI 身份时误触发上传，也不引入长期包仓库令牌。 |
 
 未决问题与暂定项见 [需求文档第 8 节](requirements.md#8-开放问题与暂定决议)。

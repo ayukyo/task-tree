@@ -17,9 +17,9 @@
 
 ## 当前阶段（2026-12-17）
 
-- 仓库处于 **M1、M2（`v0.1.0`）与 M3（`v0.2.0`）已交付**：领域内核 `task_tree.core`、SQLite 迁移与触发器、`task-tree init/version/mcp/export/import` CLI、20 个 MCP 工具与独立 SKILL 已提供；M3 新增搜索、归档/恢复、休眠与来源提示、可选幂等键，以及仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，schema 为 v3。导出/导入不属于 MCP 工具面。后续里程碑（叶子依赖、写范围提示、宿主分发）见[开发计划](docs/development-plan.md)，未实现的能力不要写成已可用。
+- 仓库处于 **M1、M2（`v0.1.0`）、M3（`v0.2.0`）与 M4 分发基线（`v0.3.0`）已交付**：领域内核 `task_tree.core`、SQLite 迁移与触发器、`task-tree init/version/mcp/export/import` CLI、20 个 MCP 工具与独立 SKILL 已提供；M3 新增搜索、归档/恢复、休眠与来源提示、可选幂等键，以及仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，schema 为 v3。M4 分发基线新增 `release.yml` 标签发布流水线、干净 venv/`uvx` 的 CLI+MCP stdio 冒烟、默认关闭的 PyPI Trusted Publishing 配置与 Git 标签安装方式；不改变工具面或 schema。**尚未配置 PyPI Trusted Publisher 或开启上传变量，`task-tree` 未发布到 PyPI；`uvx --from task-tree` 当前不可用。** 导出/导入不属于 MCP 工具面。后续候选（真实 PyPI 上传、叶子依赖、写范围提示、宿主插件/MCPB/注册表等）见[开发计划](docs/development-plan.md)，未实现的能力不要写成已可用。
 - 不要编造或展示未实现的命令、安装步骤、测试结果或宿主支持结论。真实命令以 README 与[开发与测试说明](docs/development.md)为准；`v0.1.0` 的 Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2` 多会话验收边界（含 Cursor 原会话恢复受配额限制）以[兼容性记录](docs/compat.md)为准；`v0.2.0` 的 M3 新工具与快照由两个独立 Codex CLI 会话真实自举复测，Cursor CLI 的 M3 复测尝试被周配额阻断、没有发生工具调用；Claude Code 与 DeepSeek Harness 未验证。不得把协议测试通过或 v0.1.0 的宿主记录写成这些宿主已验证 v0.2 新能力。
-- `v0.1.0` 发布验收基于提交 `434a3bc`（后续仅版本与文档）；M3 第一切片 `a3c39f7` 的[四组远端 CI 通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，第二切片提交 `26b3635` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)，`v0.2.0` 发布提交 `8cb4448`（同步版本号与文档并修正一处 `tests/test_snapshot.py` 测试夹具，不改变生产代码）的[四组远端 CI 也全部通过](https://github.com/ayukyo/task-tree/actions/runs/50046228763)。当前转入 M4 规划，继续保持展示诚实：Cursor 的 M3 新能力、Claude Code、DeepSeek Harness、未实现功能与未验证的宿主场景都明确标注。
+- `v0.1.0` 发布验收基于提交 `434a3bc`（后续仅版本与文档）；M3 第一切片 `a3c39f7` 的[四组远端 CI 通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，第二切片提交 `26b3635` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50038368867)，`v0.2.0` 发布提交 `8cb4448`（同步版本号与文档并修正一处 `tests/test_snapshot.py` 测试夹具，不改变生产代码）的[四组远端 CI 也全部通过](https://github.com/ayukyo/task-tree/actions/runs/50046228763)。`v0.3.0` 分发实现提交 `fc07846` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50076483322)，本地 WSL 完整套件 132 项、Windows 非 MCP 123 项；标签发布与安装验证记录见[分发证据](docs/evidence/v0.3.0-distribution-verification.md)。继续保持展示诚实：Cursor 的 M3 新能力、Claude Code、DeepSeek Harness、未实现功能与未验证的宿主场景都明确标注；不得把“有发布配置”写成“已上传 PyPI”。
 
 ## 不可破坏的核心约束
 
@@ -54,8 +54,8 @@
 
 ## 工程形态与验证
 
-- 已实装：Python ≥ 3.10；内核仅标准库 + `sqlite3`；MCP 适配依赖 `mcp>=2.3.0` 与 `pydantic>=2.10,<3`；打包 `pyproject.toml` + `uv`，`hatchling` 构建；入口 `src/task_tree/cli.py`、`src/task_tree/mcp_server.py`、`src/task_tree/core/`、`skills/task-tree/`、`tests/`。规划中目录：`examples/`、宿主插件/分发封装（后续）。
-- 测试与检查：`pytest -q`、`ruff check .`、`ruff format --check .`；开发/测试依赖在 `[project.optional-dependencies].dev`，运行与开发版本用 `uv.lock` 锁定。CI 工作流在 `.github/workflows/ci.yml` 覆盖 Windows/Linux × Python 3.10/3.14，实际结果以远端运行记录为准。
-- 当前开发版已在 WSL2 Linux + CPython 3.10.12 运行完整套件（128 个用例，含 MCP 协议层新工具与快照专项），Windows 受限沙箱的 119 项非 MCP 测试通过；提交 `a3c39f7` 的四组远端 CI 全部通过（该提交不含后续快照改动）。远端结果须以实际运行记录为准，不把旧提交的 CI 写成新提交已通过。
+- 已实装：Python ≥ 3.10；内核仅标准库 + `sqlite3`；MCP 适配依赖 `mcp>=2.3.0` 与 `pydantic>=2.10,<3`；开发依赖含 `pytest`、`ruff` 与 `pyyaml`（发布契约测试）；打包 `pyproject.toml` + `uv`，`hatchling` 构建；入口 `src/task_tree/cli.py`、`src/task_tree/mcp_server.py`、`src/task_tree/core/`、`skills/task-tree/`、`tests/`、`scripts/smoke_installed.py`、`.github/workflows/ci.yml` 与 `.github/workflows/release.yml`。规划中目录：`examples/`、宿主插件/MCPB 等分发封装（后续）。
+- 测试与检查：`pytest -q`、`ruff check .`、`ruff format --check .`；开发/测试依赖在 `[project.optional-dependencies].dev`，运行与开发版本用 `uv.lock` 锁定。CI 工作流在 `.github/workflows/ci.yml` 覆盖 Windows/Linux × Python 3.10/3.14，实际结果以远端运行记录为准。`release.yml` 在 `v*` 标签上先测试后构建、用全新 venv 与 `uvx --from <wheel>` 做 CLI+MCP stdio 冒烟，PyPI 上传仅由 tag + 仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 触发（当前未启用，不要擅自开启或上传）。
+- 当前 `v0.3.0` 已在 WSL2 Linux + CPython 3.10.12 运行完整套件 **132 个用例**（含 MCP 协议层、快照与发布契约测试），Windows CPython 3.15.0 受限沙箱排除 `tests/test_mcp.py` 后 **123 项通过**；实现提交 `fc07846` 的四组远端 CI 全部通过。远端结果须以实际运行记录为准，不把旧提交的 CI 写成新提交已通过。
 - 本机受限 Windows 沙箱若禁止 loopback，异步 MCP/stdio 测试会卡在 asyncio 事件循环初始化；在 WSL/Linux 或正常 Windows 运行完整套件，不要宣称在该沙箱中已通过 MCP 测试。其余内核/CLI 测试可原生运行。
 - 提交前至少运行完整 `pytest -q` 与 `ruff check .` / `ruff format --check .`；未实跑的宿主或平台不得宣称通过。

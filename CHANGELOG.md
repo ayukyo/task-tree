@@ -2,6 +2,35 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.3.0] - 2026-12-17
+
+### 新增
+
+- **M4 分发基线：标签驱动的发布流水线**：新增 `.github/workflows/release.yml`。在 `v*` 标签（或手动触发构建）上，先在 Python 3.10 上执行完整测试与 Ruff，再构建 sdist 与 wheel、上传为构建产物；把 wheel 安装进全新虚拟环境，并通过 CLI 与真实 MCP stdio 会话完成端到端安装冒烟；另以 `uvx --from <wheel>` 在独立临时环境重装并重跑冒烟。第三方 Actions 均固定到完整 commit SHA，顶层权限默认只读。
+- **PyPI Trusted Publishing 配置（默认关闭）**：发布 job 仅在版本标签且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时运行，使用 GitHub OIDC 的 `id-token: write` 权限发布已测试的构建产物并开启 attestation，不使用 PyPI 密码或长期令牌。没有开启变量时构建 job 仍会运行并产出分发物，publish job 明确跳过。
+- **独立安装冒烟脚本**：新增 `scripts/smoke_installed.py`，可从安装后的 `task-tree` 可执行文件启动，校验版本、无 MCP 的初始化，再通过官方 MCP SDK 以真实 stdio 握手、列出 20 个工具、读取树视图并写入分支后回读，确保打包产物不只是“能导入”。
+- **发布契约测试**：新增 `tests/test_release_contract.py`，用 PyYAML 检查发布/CI 工作流的权限、固定版本引用、标签与开关条件、构建/冒烟/发布步骤及无凭据约束；开发依赖增加 `pyyaml`。
+- **无需克隆的安装方式**：`v0.3.0` 起可直接从 Git 标签安装或临时运行：`uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree`；已实测安装后的版本号、CLI、`uvx` 入口与 MCP stdio 冒烟。
+- **文档**：新增 `docs/evidence/v0.3.0-distribution-verification.md`，并同步 README、开发与测试说明、架构、开发计划、需求验收记录、兼容性记录、文档索引与技能工具参考中的版本示例。
+
+### 变更
+
+- 包版本由 `0.2.0` 升至 `0.3.0`；`pyproject.toml` 增加项目与文档链接，锁文件同步；CLI、Python API、MCP 工具面（20 个）与数据库 schema（v3）语义保持不变。
+- CI 的 checkout 与 Python 安装 Actions 升级并固定到完整 commit SHA；原有 Linux/Windows × Python 3.10/3.14 四组检查保持不变。
+
+### 验证
+
+- 本地 WSL2 Ubuntu + CPython 3.10.12：完整套件 **132 passed**（含真实 stdio MCP 协议测试与新增发布契约测试）；Ruff 检查与格式检查通过。
+- 本地 Windows + CPython 3.15.0 受限沙箱：排除需要 loopback 的 `tests/test_mcp.py` 后 **123 passed**；Ruff 检查与格式检查通过。
+- 工作流经 `actionlint` 检查通过；本地模拟发布流程得到 `task_tree-0.3.0-py3-none-any.whl` 与 sdist，在全新 venv 与独立缓存/环境的 `uvx` 中分别通过带版本断言的 CLI + MCP stdio 冒烟。
+- 实现提交 `fc07846` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50076483322)（Ubuntu/Windows × Python 3.10/3.14）。
+
+### 已知限制
+
+- **尚未真实发布到 PyPI**：仓库变量与 PyPI Trusted Publisher 没有配置，`v0.3.0` 的 PyPI 上传 job 不会执行；当前可用的安装方式是 Git 标签 + `uv tool install` / `uvx`，以及 `git clone` 后本地安装/构建。`uvx --from task-tree` 在真实 PyPI 发布并验证前不可用。
+- 本版不新增或修改任何领域行为，也不新增宿主验收；`v0.1.0` / `v0.2.0` 的宿主覆盖与边界（包括 Cursor 的 M3 新能力、Claude Code、DSH 尚未实测）保持不变。
+- M4 其余候选（PyPI 实际上传后验证、宿主插件、MCPB、MCP Registry、叶子依赖、写范围提示、远端协作等）仍未实现，须按真实反馈另行评审。
+
 ## [0.2.0] - 2026-12-17
 
 ### 新增

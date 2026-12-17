@@ -1,6 +1,6 @@
 # 兼容性与实测记录
 
-本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)与 [v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。
+本文件只记录实际执行过的验证；“未验证”不等于“不支持”。日期、宿主/客户端精确版本、操作系统、配置结构、场景与原始记录摘要见 [v0.1.0 真实宿主验收证据](evidence/v0.1.0-host-acceptance.md)、[v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)与 [v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。
 
 ## 1. 结论摘要
 
@@ -113,7 +113,22 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | GitHub Actions（发布提交）：`ubuntu-latest` / `windows-latest` × Python 3.10 / 3.14 | 四组 job **全部通过** | 提交 `8cb4448` 的 [CI run](https://github.com/ayukyo/task-tree/actions/runs/50046228763) 对版本 `0.2.0`、发布文档与测试夹具修正运行完整测试与 Ruff 检查。 |
 | Windows + CPython 3.15.0 干净 wheel smoke | **通过** | 从 `0.2.0` 源码构建 `task_tree-0.2.0-py3-none-any.whl` 安装到临时全新 venv；`task-tree --version` 返回 `0.2.0`；`init`、JSON/Markdown 导出、导入新目录、再次导出 `data` 一致。仅验证构建物可安装与最小 CLI/快照链路，不是 MCP 宿主验收。 |
 
-自举的会话、叶子、产出、沉淀 ID、数据库回查与原始日志哈希见 [v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。`v0.2.0` 发布版尚未发布到 PyPI；当前分发基线仍是源码/Git 标签与本地构建 wheel。
+自举的会话、叶子、产出、沉淀 ID、数据库回查与原始日志哈希见 [v0.2.0 自举与真实宿主复测证据](evidence/v0.2.0-selfhost-and-host-retest.md)。`v0.2.0` 发布版尚未发布到 PyPI。
+
+### 0.3.0（正式发布：M4 分发基线与安装验证）
+
+`v0.3.0` 不新增或修改 MCP 工具、schema 或宿主交互语义，因此**不新增真实宿主验收**；上表的宿主验证状态与未验证边界保持不变。本版在 Linux/WSL 与 GitHub Actions 上增加可复现的分发验证：
+
+| 环境 | 结果 | 范围与说明 |
+| --- | --- | --- |
+| WSL2 Ubuntu + CPython 3.10.12 + uv 0.13.0 | 完整套件 **132 passed**；Ruff 通过；`actionlint` 通过 | `fc07846` 上运行，新增发布契约静态测试；`uv build --out-dir dist` 生成 `task_tree-0.3.0-py3-none-any.whl` 与 sdist。 |
+| 全新 venv 安装 `task_tree-0.3.0-py3-none-any.whl` | **通过** | 隔离环境安装后 `task-tree --version` 返回 `0.3.0`；`scripts/smoke_installed.py --expected-version 0.3.0` 通过真实 MCP stdio 握手、20 工具校验、分支写入回读；另以独立缓存 `uvx --from <wheel>` 包装入口运行同一冒烟通过。是安装/协议冒烟，不是宿主验收。 |
+| Windows CPython 3.15.0（本机受限沙箱） | **123 项非 MCP 测试通过**；Ruff 通过 | 排除 `tests/test_mcp.py` 后运行；loopback 受限不是产品失败，不宣称 Windows 本机执行了 MCP 测试。 |
+| GitHub Actions：`ubuntu-latest` / `windows-latest` × Python 3.10 / 3.14 | 四组 job **全部通过** | 实现提交 `fc07846` 的 [CI run](https://github.com/ayukyo/task-tree/actions/runs/50076483322)，包含发布契约、MCP/stdio 与既有全部自动化。 |
+| Git 标签安装（`uv tool install` / `uvx`） | **语法先于 v0.2.0 验证；v0.3.0 标签结果见分发证据** | `uv tool install --from "git+...@v0.2.0" task-tree` 与 `uvx --from "...@v0.2.0" task-tree --version` 实测可用；`v0.3.0` 标签构建/发布流水线结果见[v0.3.0 分发与安装验证记录](evidence/v0.3.0-distribution-verification.md)。 |
+| PyPI 可信发布（OIDC） | **未执行 / 开关默认关闭** | 仓库变量 `PYPI_PUBLISH_ENABLED` 与 PyPI Trusted Publisher 未配置；没有凭证、密码或长期 token，不外推为已发布 PyPI。`uvx --from task-tree` 当前不可用。 |
+
+当前可用安装渠道为源码、annotated Git 标签的 `uv tool install`/`uvx --from git+...` 与本地构建 wheel；MCPB、MCP Registry、宿主插件与 PyPI 实际上传未交付。
 
 ## 4. 维护规则
 

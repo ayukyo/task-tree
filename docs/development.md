@@ -12,7 +12,7 @@
 - 开发/测试依赖：`pytest`、`ruff`
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地直接验证过的组合包括：Windows + CPython 3.15.0 的 106 个非 MCP 用例（内核、CLI、并发、SKILL 契约与 M3 内核测试）；WSL2 Linux + CPython 3.10.12 的完整 115 个用例（含 MCP stdio 协议测试）。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。跨平台 CI 矩阵配置为 Windows/Linux × Python 3.10/3.14，当前提交的远端结果以 GitHub Actions 与 [兼容性记录](compat.md) 为准。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
+本地直接验证过的组合包括：Windows + CPython 3.15.0 的 106 个非 MCP 用例（内核、CLI、并发、SKILL 契约与 M3 内核测试）；WSL2 Linux + CPython 3.10.12 的完整 115 个用例（含 MCP stdio 协议测试）。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。跨平台 CI 矩阵为 Windows/Linux × Python 3.10/3.14，提交 `a3c39f7` 的四组 job [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，记录见[兼容性记录](compat.md)。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
 
 ## 2. 获取代码与安装开发环境
 
@@ -192,7 +192,7 @@ uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 /tmp/task-tree-clean/bin/task-tree --version
 ```
 
-安装 wheel 会从包索引拉取 MCP 依赖（`mcp`、`pydantic` 及其传递依赖）。`dist/`、`.venv/`、`.task-tree/` 与测试缓存已在 [`.gitignore`](../.gitignore) 中忽略，不应提交。
+安装 wheel 会从包索引拉取 MCP 依赖（`mcp`、`pydantic` 及其传递依赖）。`dist/`、`.venv/`、`.task-tree/` 与测试缓存已在 [`.gitignore`](../.gitignore) 中忽略，不应提交。2026-12-17 由 `uv build` 生成的 `0.2.0.dev0` wheel 已在临时全新 venv 安装，`task-tree --version` 返回 `0.2.0.dev0` 且 `init --json` 成功；这仅是干净安装 smoke，不替代 MCP 宿主验收。
 
 ## 8. 持续集成
 
@@ -205,9 +205,9 @@ uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 
 本地未运行过的平台/版本不要宣称已通过；以 GitHub Actions 结果与 [兼容性记录](compat.md) 为准。
 
-`0.1.0` 的候选提交曾在四组远端 CI 上通过；`0.2.0.dev0` 开发切片的远端 CI 结果在提交后记录到[兼容性记录](compat.md)，不要将前一版本的运行结果当作当前提交的证明。
+`0.1.0` 的候选提交曾在四组远端 CI 上通过；`0.2.0.dev0` 开发切片提交 `a3c39f7` 的四组远端 CI 也[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，记录见[兼容性记录](compat.md)。不要将前一版本的运行结果当作当前提交的证明。
 
 ## 9. 文档与实现状态
 
 - 需求与架构文档保留“草案”措辞的是产品/协议层面的设计；当前开发版已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、20 个 MCP 工具与信封格式同步到架构文档第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与 [工具参考](../skills/task-tree/references/tools.md) 为准。
-- 当前包版本 `0.2.0.dev0`（未发布）：M3 第一切片已实装并通过 WSL 完整自动化，但导出/导入、真实自举与真实宿主新工具重测尚未完成。Cursor CLI 与 Codex CLI 的双会话验收属于 `v0.1.0`，见[兼容性记录](compat.md)；Claude Code 与 DSH 未验证。后续范围以[开发计划](development-plan.md)为准，不把规划中的导出/导入等能力当作已可用功能。
+- 当前包版本 `0.2.0.dev0`（未发布）：M3 第一切片已实装并通过 WSL 完整自动化与四组远端 CI，但导出/导入、真实自举与真实宿主新工具重测尚未完成。Cursor CLI 与 Codex CLI 的双会话验收属于 `v0.1.0`，见[兼容性记录](compat.md)；Claude Code 与 DSH 未验证。后续范围以[开发计划](development-plan.md)为准，不把规划中的导出/导入等能力当作已可用功能。

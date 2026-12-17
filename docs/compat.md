@@ -81,7 +81,8 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | --- | --- | --- |
 | WSL2 Ubuntu + CPython 3.10.12 | 完整套件 **115 个用例通过** | 在开发切片版本号 `0.2.0.dev0` 上运行；包含真实 stdio MCP 协议层对 20 个工具（含 `search`、`branch_archive`、`branch_restore`、休眠参数及幂等键）的成功/失败路径、后端全部既有与新增测试。 |
 | Windows + CPython 3.15.0（本机受限沙箱） | **106 项非 MCP 测试通过** | 同一版本号上排除 `tests/test_mcp.py` 后运行；本机沙箱阻止 loopback，未运行异步 MCP 用例，不是产品失败。 |
-| GitHub Actions 当前开发提交 | 待提交后记录 | 需要四组 Windows/Linux × Python 3.10/3.14 对 `0.2.0.dev0` 当前提交的结果；旧 `40cc74a` 的通过结果不能替代。 |
+| GitHub Actions：`ubuntu-latest` / `windows-latest` × Python 3.10 / 3.14 | 四组 job **全部通过** | 提交 `a3c39f7` 的 [CI run](https://github.com/ayukyo/task-tree/actions/runs/50025100781) 对 `0.2.0.dev0` 的 M3 第一切片运行完整测试与 Ruff 检查，包含 Windows/Linux 的 MCP/stdio 自动化；旧 `40cc74a` 的结果不替代本结果。 |
+| Windows + CPython 3.15.0 干净 wheel smoke | **通过** | 由 `uv build` 生成的 `task_tree-0.2.0.dev0-py3-none-any.whl` 安装到临时全新 venv；`task-tree --version` 返回 `0.2.0.dev0`，`init --json` 成功创建工作区。仅验证构建物可安装与最小 CLI，不是 MCP 宿主验收。 |
 
 本轮没有新增真实宿主验收证据，也没有发布 `v0.2.0`。当前兼容性记录不改变任何宿主的已验证范围：Cursor/Codex 的结论属于 `v0.1.0`，新工具真实宿主路径仍为未验证。
 

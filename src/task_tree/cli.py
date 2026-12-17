@@ -17,12 +17,17 @@ from .core.service import TaskTree, workspace_db_path
 from .diagnostics import diagnose_workspace
 from .errors import ErrorCode, TaskTreeError
 from .limits import (
+    DEFAULT_CHILDREN_LIMIT,
+    DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_LEAF_LIST_LIMIT,
+    DEFAULT_OUTPUTS_LIMIT,
     DEFAULT_OVERVIEW_DEPTH,
     DEFAULT_OVERVIEW_LIMIT,
     DEFAULT_SEARCH_LIMIT,
+    DEFAULT_SEDIMENTS_LIMIT,
     MAX_DORMANT_AFTER_DAYS,
+    MAX_LIST_LIMIT,
     MAX_OVERVIEW_DEPTH,
     MAX_OVERVIEW_LIMIT,
     MAX_SEARCH_LIMIT,
@@ -297,6 +302,42 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
+
+    show = sub.add_parser(
+        "show",
+        help="Show one node's metadata, claim summary and related records without MCP.",
+    )
+    show.add_argument("node_id", help="Node id (trunk, branch or leaf).")
+    show.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    section_defaults = {
+        "children": DEFAULT_CHILDREN_LIMIT,
+        "docs": DEFAULT_DOCS_LIMIT,
+        "outputs": DEFAULT_OUTPUTS_LIMIT,
+        "sediments": DEFAULT_SEDIMENTS_LIMIT,
+    }
+    for section, default_limit in section_defaults.items():
+        show.add_argument(
+            f"--{section}-limit",
+            type=int,
+            default=default_limit,
+            help=(f"Maximum {section} to print, 1-{MAX_LIST_LIMIT} (default: {default_limit})."),
+        )
+        show.add_argument(
+            f"--{section}-cursor",
+            default=None,
+            help=f"Opaque next_cursor for the {section} section.",
+        )
+    show.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow an archived node and include archived children or related records.",
+    )
+    show.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
     return parser
 
 
@@ -448,6 +489,106 @@ def _print_search(payload: dict[str, object]) -> None:
         print(f"  {item['snippet']}")
     if payload["truncated"]:
         print(f"More results available; next cursor: {payload['next_cursor']}")
+
+
+def _print_indented_block(text: str, indent: str = "  ") -> None:
+    for line in text.splitlines() or [""]:
+        print(f"{indent}{line}")
+
+
+def _print_show_section_tail(section: dict[str, object]) -> None:
+    if section["truncated"]:
+        print(f"  More available; next cursor: {section['next_cursor']}")
+
+
+def _print_show(payload: dict[str, object]) -> None:
+    node = payload["node"]
+    print(f"task-tree show {__version__}")
+    print(f"Workspace: {payload['workspace']}")
+    qualifiers = [node["kind"]]
+    if node["effective_status"] is not None:
+        qualifiers.append(node["effective_status"])
+    if node["archived_at"] is not None:
+        qualifiers.append("archived")
+    print(f"Node: [{'; '.join(qualifiers)}] {node['title']}")
+    print(f"ID: {node['id']}")
+    print(f"Parent: {node['parent_id'] if node['parent_id'] is not None else '(trunk)'}")
+    print(f"Revision: {node['revision']}")
+    if node["archived_at"] is not None:
+        print(f"Archived at: {node['archived_at']}")
+    claim = payload["active_claim"]
+    if claim is None:
+        print("Active claim: none")
+    else:
+        print(f"Active claim: {claim['actor']} until {claim['expires_at']}")
+    for label, key in (
+        ("Brief", "brief"),
+        ("Done criteria", "done_criteria"),
+        ("Blocked reason", "blocked_reason"),
+    ):
+        if node[key]:
+            print(f"{label}:")
+            _print_indented_block(node[key])
+    source = node["source"]
+    if source is not None:
+        anchor = source["anchor"] if source["anchor"] is not None else "-"
+        print(
+            f"Source: document {source['document_id']}, revision {source['revision_no']}, "
+            f"anchor {anchor}"
+        )
+    update = payload["source_update"]
+    if update is not None:
+        state = "stale" if update["stale"] else "current"
+        print(
+            f"Source update: {state}; anchored revision {update['anchored_revision']}, "
+            f"latest revision {update['latest_revision']} ({update['latest_title']})"
+        )
+
+    children = payload["children"]["items"]
+    print(f"Children: {len(children)} shown")
+    for child in children:
+        child_qualifiers = [child["kind"]]
+        if child["effective_status"] is not None:
+            child_qualifiers.append(child["effective_status"])
+        if child["archived_at"] is not None:
+            child_qualifiers.append("archived")
+        print(f"- [{'; '.join(child_qualifiers)}] {child['title']} ({child['id']})")
+    _print_show_section_tail(payload["children"])
+
+    documents = payload["documents"]["items"]
+    print(f"Documents: {len(documents)} shown")
+    for document in documents:
+        print(
+            f"- [{document['role']}] {document['title']} ({document['id']}), "
+            f"revision {document['current_revision']}"
+        )
+        print(f"  sha256: {document['content_sha256']}")
+        print(f"  created by {document['created_by']} at {document['created_at']}")
+    _print_show_section_tail(payload["documents"])
+
+    outputs = payload["outputs"]["items"]
+    print(f"Outputs: {len(outputs)} shown")
+    for output in outputs:
+        print(f"- [{output['kind']}] {output['title']} ({output['id']})")
+        print(f"  by {output['created_by']} at {output['created_at']}")
+        if output["summary"]:
+            _print_indented_block(output["summary"])
+        if output["ref"]:
+            print(f"  ref: {output['ref']}")
+    _print_show_section_tail(payload["outputs"])
+
+    sediments = payload["sediments"]["items"]
+    print(f"Sediments: {len(sediments)} shown")
+    for sediment in sediments:
+        print(f"- {sediment['id']}, by {sediment['created_by']} at {sediment['created_at']}")
+        if sediment["summary"]:
+            _print_indented_block(sediment["summary"])
+        print(f"  source node: {sediment['source_node_id']}")
+        if sediment["source_output_id"] is not None:
+            print(f"  source output: {sediment['source_output_id']}")
+        if sediment["source_doc_revision_id"] is not None:
+            print(f"  source doc revision: {sediment['source_doc_revision_id']}")
+    _print_show_section_tail(payload["sediments"])
 
 
 def _write_export(output: str, text: str) -> None:
@@ -615,6 +756,46 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_search(payload)
+        return 0
+    if args.command == "show":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.node_get(
+                    args.node_id,
+                    children_limit=args.children_limit,
+                    children_cursor=args.children_cursor,
+                    docs_limit=args.docs_limit,
+                    docs_cursor=args.docs_cursor,
+                    outputs_limit=args.outputs_limit,
+                    outputs_cursor=args.outputs_cursor,
+                    sediments_limit=args.sediments_limit,
+                    sediments_cursor=args.sediments_cursor,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
+            else:
+                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            return 1
+        payload = {
+            "command": "show",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_show(payload)
         return 0
     if args.command == "mcp":
         from .mcp_server import run_server

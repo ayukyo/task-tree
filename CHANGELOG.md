@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.10.0] - 2026-12-18
+
+### 新增
+
+- **CLI-only 终端只读节点上下文 `task-tree show <node_id> [path]`**：复用领域 `node_get`，显示单个可见分支或叶子的字段、有效状态、活动认领人/到期时间（不含凭据）、来源更新、子节点、文档元数据、产出与沉淀。四节各支持 `--children-limit`/`--docs-limit`/`--outputs-limit`/`--sediments-limit`（默认 50/50/20/20，范围 1–100）与独立 `--<section>-cursor`，另有 `--include-archived` 和 `--json`。不返回文档正文、不替代 `doc_get`；只查询，不认领、不续租、不写任务或事件；缺库返回 `NOT_FOUND` 而不初始化，已有库仍执行正常迁移检查。MCP 工具面保持 21 个，schema 仍为 v3，服务层、MCP 注册表、既有领域字段、状态机与写路径不变。
+- **技能参考同步**：`SKILL.md` 与 `references/tools.md` 说明 `show` 的命令、参数、分页提示、JSON 输出与只读/归档/凭据边界，明确它是终端命令而不是第 22 个 MCP 工具；同步包版本与锁文件。
+
+### 验证
+
+- 新增 `tests/test_cli_show.py`（5 个测试）：覆盖主干/叶子字段与文档元数据、活动认领摘要、归档默认隐藏与显式包含、四节上限与游标、人读与单对象 JSON、环境变量路径、缺库不初始化、错误信封与读取前后业务表不变。`tests/test_skill.py` 的新契约测试与 CLI 测试先真实失败，更新 SKILL/参考后通过。`0.10.0` 本地回归为 WSL2 完整套件 **189 passed**、Windows 排除 `tests/test_mcp.py` 后 **179 passed**，Ruff、格式与 `uv lock --check` 通过。
+- 候选/标签 wheel 与 sdist 摘要、隔离安装和真实 MCP stdio 冒烟、远端 CI/Release、WSL2 全局安装及维护者本机 Claude Code/Codex 用户级技能同步和只读 `show` 验证见[v0.10.0 发布验证记录](docs/evidence/v0.10.0-release-verification.md)。PyPI 上传仍 skipped。
+
 ## [0.9.1] - 2026-12-18
 
 ### 修复

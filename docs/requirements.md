@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试，其余 M4 候选按反馈待评审） |
+| 文档状态 | 草案 v0.9（M3 已作为 `v0.2.0` 交付；M4 分发基线已作为 `v0.3.0` 交付；`v0.4.0` 交付树总览活动认领人增强；`v0.4.1` 校准 MCP 工具安全注解；`v0.5.0` 新增只读叶子工作队列 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增终端工作队列视图 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增终端只读树总览 `overview`；`v0.9.0` 新增终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并加契约测试；`v0.10.0` 新增终端只读节点上下文 `show`，其余 M4 候选按反馈待评审） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -329,3 +329,9 @@ v0.1 交付物包括可运行的内核与 MCP Server、SKILL 包、为 Claude Co
 ### 9.10 v0.9.1 实装与验收状态（2026-12-18）
 
 `v0.9.1` 是发布后文档契约补丁：修正 `v0.9.0` 已知瑕疵——`skills/task-tree/references/tools.md` 的通用成功响应示例仍写旧版本 `0.8.0`，与运行时 `0.9.0` 不一致。现在示例使用当前包版本，并由 `tests/test_skill.py` 的 `test_success_response_examples_match_runtime_version` 防回归：解析 `references/*.md` 内每个 JSON 示例，仅筛选 `ok: true` 且 `meta.server="task-tree"` 的成功响应，要求收集到的 `meta.version` 非空且等于运行时 `task_tree.__version__`。该测试在修复前实际失败（示例版本 `0.8.0`、运行时 `0.9.0`），修复版本号与示例后通过；它不依赖发布产物，也不把失败或非 task-tree 示例误当成功响应。本版只改技能参考、包版本、测试与状态文档，不新增 MCP 工具（仍 21 个）、不改 schema v3、CLI、领域状态机、参数、错误码或写路径。`0.9.1` 本地回归为 WSL2 完整套件 **183 passed**、Windows 非 MCP **173 passed**，Ruff、格式与 `uv lock --check` 通过；远端 CI、标签发布、全局安装与双宿主读取校验见[v0.9.1 发布验证记录](evidence/v0.9.1-release-verification.md)。工具面、数据与宿主支持边界不变，PyPI 仍未上传。
+
+### 9.11 v0.10.0 实装与验收状态（2026-12-18）
+
+`v0.10.0` 为终端维护者、脚本与审计者新增 CLI-only `task-tree show <node_id> [path]`：在 `overview`/`leaves`/`search` 定位之后，不启动 MCP 宿主也能读取单个分支或叶子的上下文。命令直接复用 `TaskTree.node_get`，显示节点字段、有效状态、活动认领摘要（仅 `actor`/`expires_at`，不含 `claim_id`/fence）、来源更新、子节点、文档元数据、产出与沉淀；不返回文档正文。四个分节分别支持 `--children-limit`（默认 50）、`--docs-limit`（默认 50）、`--outputs-limit`（默认 20）、`--sediments-limit`（默认 20），范围均为 1–100，以及对应的 `--...-cursor`；另支持 `--include-archived` 与 `--json`。默认隐藏归档节点及其内容，显式包含归档节点时可读取；缺库返回 `NOT_FOUND` 且不初始化，参数域或游标错误沿用 `INVALID_ARGUMENT`。省略路径时读取 `TASK_TREE_WORKSPACE` 或当前目录；`--json` 在领域结果上增加 `command="show"`、`version` 与解析后的 `workspace`。它只查询，不认领、不续租、不写任务或事件；与普通命令一样打开已有库时执行正常迁移检查，不是 `doctor` 式只读连接。MCP 工具面仍 21 个、schema 仍 v3，服务层、MCP 注册表、既有字段、状态机与写路径不变。
+
+新增 `tests/test_cli_show.py`（5 个用例）覆盖主干/叶子上下文与文档元数据、活动认领凭据隐藏、归档默认隐藏与显式包含/`--include-archived`、四节上限与游标透传的人读/JSON 输出、环境变量路径、缺库不初始化以及只读不改任务数据；`tests/test_skill.py` 新增 `test_skill_documents_terminal_show` 锁定宿主可见技能与工具参考中的命令、六个标志和只读/非 MCP 边界。两个测试均先在实现或文档修改前真实失败，再在实现与文档同步后通过。本地回归、标签发布、WSL2 全局安装与本机 Claude Code/Codex 同步结果见[v0.10.0 发布验证记录](evidence/v0.10.0-release-verification.md)。其余未交付项和宿主支持边界不变。

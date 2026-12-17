@@ -1,0 +1,298 @@
+from __future__ import annotations
+
+import json
+
+from task_tree import TaskTree, __version__
+from task_tree.cli import main
+
+
+def _json(capsys) -> dict:
+    return json.loads(capsys.readouterr().out)
+
+
+def _seed_show_workspace(workspace, db_path) -> tuple[TaskTree, dict]:
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="CLI Show")
+    root_id = initialized["project"]["root_node_id"]
+    tree = TaskTree.open(db_path, actor="owner")
+    branch = tree.branch_add(
+        root_id,
+        title="Context branch",
+        brief="Read this branch before working.",
+    )
+    document = tree.doc_create(
+        branch["id"],
+        title="Working guide",
+        content="first document body",
+    )
+    revised = tree.doc_revise(
+        document["document"]["id"],
+        base_revision=1,
+        title="Working guide",
+        content="latest document body",
+    )
+    leaf = tree.leaf_add(branch["id"], title="Context leaf")
+    claim = tree.leaf_claim(leaf["id"])
+    output = tree.output_add(
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        kind="note",
+        title="Context output",
+        summary="A concise result summary",
+        ref="evidence/context.txt",
+    )
+    sediment = tree.sediment_add(
+        branch["id"],
+        source_node_id=leaf["id"],
+        summary="Reusable context lesson",
+        source_output_id=output["id"],
+    )
+    archived = tree.branch_add(root_id, title="Archived context")
+    archived_leaf = tree.leaf_add(archived["id"], title="Archived context leaf")
+    tree.branch_archive(archived["id"])
+    return tree, {
+        "root_id": root_id,
+        "branch": branch,
+        "document": document["document"],
+        "revision": revised["revision"],
+        "leaf": leaf,
+        "claim": claim,
+        "output": output,
+        "sediment": sediment,
+        "archived": archived,
+        "archived_leaf": archived_leaf,
+    }
+
+
+def test_show_json_mirrors_node_get_sections_and_is_read_only(workspace, db_path, capsys):
+    tree, data = _seed_show_workspace(workspace, db_path)
+    try:
+        before = tree.export_snapshot()["data"]
+
+        assert main(["show", data["leaf"]["id"], str(workspace), "--json"]) == 0
+        leaf_payload = _json(capsys)
+        assert leaf_payload["command"] == "show"
+        assert leaf_payload["version"] == __version__
+        assert leaf_payload["workspace"] == str(workspace.resolve())
+        assert leaf_payload["node"]["id"] == data["leaf"]["id"]
+        assert leaf_payload["node"]["kind"] == "leaf"
+        assert leaf_payload["node"]["title"] == "Context leaf"
+        assert leaf_payload["effective_status"] == "in_progress"
+        assert leaf_payload["active_claim"] == {
+            "actor": "owner",
+            "expires_at": data["claim"]["expires_at"],
+        }
+        assert "claim_id" not in leaf_payload["active_claim"]
+        assert "fence" not in leaf_payload["active_claim"]
+        assert [item["id"] for item in leaf_payload["outputs"]["items"]] == [data["output"]["id"]]
+        output = leaf_payload["outputs"]["items"][0]
+        assert output["title"] == "Context output"
+        assert output["summary"] == "A concise result summary"
+        assert output["ref"] == "evidence/context.txt"
+        assert leaf_payload["outputs"]["truncated"] is False
+        assert leaf_payload["outputs"]["next_cursor"] is None
+        assert leaf_payload["children"]["items"] == []
+        assert leaf_payload["documents"]["items"] == []
+        assert leaf_payload["sediments"]["items"] == []
+        assert leaf_payload["source_update"] is None
+
+        assert main(["show", data["branch"]["id"], str(workspace), "--json"]) == 0
+        branch_payload = _json(capsys)
+        assert branch_payload["node"]["kind"] == "branch"
+        assert branch_payload["active_claim"] is None
+        assert [child["id"] for child in branch_payload["children"]["items"]] == [
+            data["leaf"]["id"]
+        ]
+        document = branch_payload["documents"]["items"][0]
+        assert document["id"] == data["document"]["id"]
+        assert document["title"] == "Working guide"
+        assert document["role"] == "material"
+        assert document["current_revision"] == 2
+        assert "content" not in document
+        assert [item["id"] for item in branch_payload["sediments"]["items"]] == [
+            data["sediment"]["id"]
+        ]
+        assert branch_payload["sediments"]["items"][0]["summary"] == "Reusable context lesson"
+        assert branch_payload["sediments"]["items"][0]["source_output_id"] == data["output"]["id"]
+
+        assert tree.export_snapshot()["data"] == before
+    finally:
+        tree.close()
+
+
+def test_show_archives_errors_and_missing_workspace(workspace, db_path, capsys):
+    tree, data = _seed_show_workspace(workspace, db_path)
+    tree.close()
+
+    assert main(["show", data["archived"]["id"], str(workspace), "--json"]) == 1
+    archived_error = _json(capsys)
+    assert archived_error["ok"] is False
+    assert archived_error["error"]["code"] == "ARCHIVED"
+    assert archived_error["error"]["details"]["node_id"] == data["archived"]["id"]
+
+    assert (
+        main(
+            [
+                "show",
+                data["archived"]["id"],
+                str(workspace),
+                "--include-archived",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    archived_payload = _json(capsys)
+    assert archived_payload["node"]["id"] == data["archived"]["id"]
+    assert archived_payload["node"]["archived_at"] is not None
+    assert [child["id"] for child in archived_payload["children"]["items"]] == [
+        data["archived_leaf"]["id"]
+    ]
+
+    assert (
+        main(
+            [
+                "show",
+                "00000000-0000-0000-0000-000000000000",
+                str(workspace),
+                "--json",
+            ]
+        )
+        == 1
+    )
+    missing = _json(capsys)
+    assert missing["ok"] is False
+    assert missing["error"]["code"] == "NOT_FOUND"
+    assert missing["error"]["details"] == {
+        "entity": "node",
+        "id": "00000000-0000-0000-0000-000000000000",
+    }
+
+    assert main(["show", "not-a-node", str(workspace), "--json"]) == 1
+    invalid = _json(capsys)
+    assert invalid["ok"] is False
+    assert invalid["error"]["code"] == "INVALID_ARGUMENT"
+    assert invalid["error"]["details"]["field"] == "node_id"
+
+    empty = workspace.parent / "missing-show-workspace"
+    assert (
+        main(
+            [
+                "show",
+                "00000000-0000-0000-0000-000000000000",
+                str(empty),
+                "--json",
+            ]
+        )
+        == 1
+    )
+    no_workspace = _json(capsys)
+    assert no_workspace["ok"] is False
+    assert no_workspace["error"]["code"] == "NOT_FOUND"
+    assert not (empty / ".task-tree").exists()
+
+    assert main(["show", "not-used", str(empty)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error [NOT_FOUND]" in captured.err
+    assert not (empty / ".task-tree").exists()
+
+
+def test_show_section_pagination_has_no_gaps_or_duplicates(workspace, db_path, capsys):
+    tree, data = _seed_show_workspace(workspace, db_path)
+    try:
+        for index in range(4):
+            tree.leaf_add(data["branch"]["id"], title=f"Additional leaf {index}")
+        expected = tree.node_get(data["branch"]["id"], children_limit=100)
+        expected_ids = [child["id"] for child in expected["children"]["items"]]
+        assert len(expected_ids) == 5
+
+        seen: list[str] = []
+        cursor = None
+        pages = 0
+        while True:
+            arguments = [
+                "show",
+                data["branch"]["id"],
+                str(workspace),
+                "--children-limit",
+                "2",
+                "--json",
+            ]
+            if cursor is not None:
+                arguments += ["--children-cursor", cursor]
+            assert main(arguments) == 0
+            payload = _json(capsys)
+            section = payload["children"]
+            seen.extend(child["id"] for child in section["items"])
+            pages += 1
+            if section["truncated"]:
+                assert section["next_cursor"]
+                cursor = section["next_cursor"]
+            else:
+                assert section["next_cursor"] is None
+                break
+        assert pages == 3
+        assert seen == expected_ids
+        assert len(set(seen)) == 5
+    finally:
+        tree.close()
+
+
+def test_show_human_output_and_workspace_environment(workspace, db_path, monkeypatch, capsys):
+    tree, data = _seed_show_workspace(workspace, db_path)
+    tree.close()
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(workspace))
+
+    assert main(["show", data["leaf"]["id"]]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    output = captured.out
+    assert output.splitlines()[0] == f"task-tree show {__version__}"
+    assert f"Workspace: {workspace.resolve()}" in output
+    assert "Node: [leaf; in_progress] Context leaf" in output
+    assert f"Active claim: owner until {data['claim']['expires_at']}" in output
+    assert "Outputs: 1 shown" in output
+    assert f"- [note] Context output ({data['output']['id']})" in output
+    assert "A concise result summary" in output
+    assert "claim_id" not in output
+    assert "fence" not in output
+
+    assert main(["show", data["branch"]["id"]]) == 0
+    branch_output = capsys.readouterr().out
+    assert "Node: [branch] Context branch" in branch_output
+    assert "Brief:" in branch_output
+    assert "Read this branch before working." in branch_output
+    assert "Children: 1 shown" in branch_output
+    assert f"- [leaf; in_progress] Context leaf ({data['leaf']['id']})" in branch_output
+    assert "Documents: 1 shown" in branch_output
+    assert f"- [material] Working guide ({data['document']['id']}), revision 2" in branch_output
+    assert "latest document body" not in branch_output
+    assert "Sediments: 1 shown" in branch_output
+    assert "Reusable context lesson" in branch_output
+    assert "fence" not in branch_output
+
+    assert main(["show", data["archived"]["id"], "--include-archived"]) == 0
+    archived_output = capsys.readouterr().out
+    assert "archived" in archived_output
+    assert "Archived context leaf" in archived_output
+
+
+def test_show_invalid_section_options_are_machine_readable(tree, root_id, workspace, capsys):
+    cases = [
+        (["--children-limit", "0"], "children_limit"),
+        (["--children-limit", "101"], "children_limit"),
+        (["--children-cursor", "not-a-cursor"], "children_cursor"),
+        (["--docs-limit", "0"], "docs_limit"),
+        (["--docs-cursor", "not-a-cursor"], "docs_cursor"),
+        (["--outputs-limit", "101"], "outputs_limit"),
+        (["--outputs-cursor", "not-a-cursor"], "outputs_cursor"),
+        (["--sediments-limit", "0"], "sediments_limit"),
+        (["--sediments-cursor", "not-a-cursor"], "sediments_cursor"),
+    ]
+    for options, field in cases:
+        assert main(["show", root_id, str(workspace), *options, "--json"]) == 1
+        payload = _json(capsys)
+        assert payload["ok"] is False
+        assert payload["error"]["code"] == "INVALID_ARGUMENT"
+        assert payload["error"]["details"]["field"] == field

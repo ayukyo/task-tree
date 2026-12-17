@@ -11,7 +11,7 @@
 ### 验证
 
 - 新增/扩展 `tests/test_claims.py` 与 `tests/test_mcp.py` 断言：认领后总览显示执行者与过期时间，续租后更新、过期/释放/完成后清除，且不泄露认领凭据。
-- 本地回归：WSL2 Ubuntu + CPython 3.10.12 完整套件 133 passed（含真实 stdio MCP）；Windows + CPython 3.15.0 排除 `tests/test_mcp.py` 后 124 passed；两侧 Ruff 检查与格式检查通过。尚未发布或更新版本标签。
+- 本地回归：WSL2 Ubuntu + CPython 3.10.12 完整套件 133 passed（含真实 stdio MCP）；Windows + CPython 3.15.0 排除 `tests/test_mcp.py` 后 124 passed；两侧 Ruff 检查与格式检查通过。提交 `66e126d` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)（Ubuntu/Windows × Python 3.10/3.14）；尚未发布或更新版本标签。
 - 维护者本机把稳定 `v0.3.0` 安装到 Claude Code 与 Codex 的用户级全局环境；Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 各经新注册 MCP 实际调用 `tree_overview`，读取到同一真实项目的 6 个可见节点。未发布开发版没有安装到全局环境。
 
 ### 文档

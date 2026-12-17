@@ -50,7 +50,7 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 **维护者本机全局宿主安装（`v0.3.0`）：** 已把稳定标签的完整 SKILL 安装到用户级 `~/.claude/skills/task-tree` 与 `~/.agents/skills/task-tree`，并通过各宿主 CLI 注册用户级 `task-tree` MCP（Windows 宿主调用 WSL2 内持久安装的 `task-tree 0.3.0`，不传 `--workspace` 以读取宿主当前目录所属的树）。真实 Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 会话均经新注册的 MCP 调用 `tree_overview`，读到同一真实项目与 6 个可见节点。**这是安装落位与只读读取验证，不是全局技能自动触发、写路径或多会话验收；尚未发布的开发版没有安装到全局环境。** 命令、产物摘要与边界见[v0.3.0 全局宿主安装验证](docs/evidence/v0.3.0-global-host-install.md)。
 
-**未发布开发版（基于 `v0.3.0`）：** `tree_overview` 的节点条目将增加只读的 `active_claim`（仅 `actor`/`expires_at`，不暴露认领凭据），让协调者不必逐叶查询即可看见谁在执行；列入 [Unreleased 变更记录](CHANGELOG.md)，未改变版本号、标签或已安装的 `v0.3.0` 产物。
+**未发布开发版（基于 `v0.3.0`）：** `tree_overview` 的节点条目将增加只读的 `active_claim`（仅 `actor`/`expires_at`，不暴露认领凭据），让协调者不必逐叶查询即可看见谁在执行；实现提交 `66e126d` 的[四组远端 CI 已全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)，列入 [Unreleased 变更记录](CHANGELOG.md)，未改变版本号、标签或已安装的 `v0.3.0` 产物。
 
 **v0.2.0（历史版本）：[M3 的长期使用与知识沉淀增强已交付。](https://github.com/ayukyo/task-tree/releases/tag/v0.2.0)** 在 `v0.1.0` 的 M1 内核、MCP Server、独立 SKILL 与 17 个 P0 工具之上，新增 `search`、`branch_archive`、`branch_restore`、休眠与来源更新提示，以及 `output_add`/`sediment_add` 的可选幂等键；MCP 工具面共 20 个，数据库自动迁移到 schema v3。另提供仅通过 CLI / Python 使用的 JSON 可搬运导出、只读 Markdown 审阅导出与非覆盖式导入；MCP 工具面不包含导出/导入。完整变更见 [CHANGELOG](CHANGELOG.md)。
 

@@ -18,7 +18,7 @@
 
 **发布后 M3 宿主补测（`v0.3.0`，2026-12-17 文档补录）：** 按 m04717 的“M3 待验收项也要做”，在 `task-tree 0.3.0` 上补做了 Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各一次真实 M3 单会话验收：两者均加载项目 SKILL，经 MCP 完成认领、产出、沉淀、检索、叶子完成闭环；DSH 另验证归档/恢复与可见性过滤，Claude Code 另验证 CLI JSON/Markdown 导出、全新目录恢复后 `data` 完全相等、重复导入与 Markdown 导入拒绝。独立只读回查数据库、原始 JSON 流与哈希，详见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。这是发布后证据补录，不回改 `v0.3.0` 包或标签；**仅单会话**，没有双会话并发/租约接手/原会话恢复，不能据此宣称“已支持”；Cursor M3 仍被周配额阻断而未验证。
 
-**未发布开发版（2026-12-17，持续自迭代）：** 用 `task-tree` 自己治理仓库时发现：`tree_overview` 只给节点与状态，协调者必须逐叶调用 `node_get` 才能看见谁正在执行。因此开发版在总览节点条目增加只读 `active_claim`（`actor`、`expires_at` 或 `null`），不暴露 `claim_id`/fence；不改 schema、工具数、版本号或已有字段。WSL 完整套件 133 passed、Windows 非 MCP 124 passed、Ruff 通过；这些是本地结果，尚未发布、未安装到全局宿主，远端 CI 结果在提交后补录。详细约束见 [Unreleased 变更记录](../CHANGELOG.md)。
+**未发布开发版（2026-12-17，持续自迭代）：** 用 `task-tree` 自己治理仓库时发现：`tree_overview` 只给节点与状态，协调者必须逐叶调用 `node_get` 才能看见谁正在执行。因此开发版在总览节点条目增加只读 `active_claim`（`actor`、`expires_at` 或 `null`），不暴露 `claim_id`/fence；不改 schema、工具数、版本号或已有字段。WSL 完整套件 133 passed、Windows 非 MCP 124 passed、Ruff 通过；实现提交 `66e126d` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)。尚未发布、未安装到全局宿主。详细约束见 [Unreleased 变更记录](../CHANGELOG.md)。
 
 **维护者本机全局宿主（`v0.3.0`，2026-12-17）：** 为让日常 Claude Code 与 Codex 会话不必每次配置项目级 MCP，已从稳定标签导出完整技能到两处用户级技能目录，用各自 CLI 注册用户级 stdio MCP，指向 WSL2 中持久安装的 `task-tree 0.3.0`。两套真实会话均经新注册的 MCP 调用 `tree_overview`，读到同一真实项目的 6 个可见节点；验证边界仅是安装与只读读取。后续约定是每个稳定里程碑（测试、证据与版本清晰后）同步更新两处全局环境，不安装开发工作树；步骤与证据见[v0.3.0 全局宿主安装验证](evidence/v0.3.0-global-host-install.md)。
 

@@ -30,6 +30,12 @@ from task_tree.mcp_server import (
 )
 
 READ_TOOLS = {"tree_overview", "node_get", "doc_get", "search"}
+# These two writes return the current node on a repeated call and emit no new
+# archive/restore event. Optional idempotency keys on output_add/sediment_add
+# are deliberately not enough for a static idempotent hint.
+IDEMPOTENT_WRITE_TOOLS = {"branch_archive", "branch_restore"}
+# Promotion converts leaf identity one way and clears leaf-only fields.
+DESTRUCTIVE_WRITE_TOOLS = {"leaf_promote"}
 
 EXPECTED_TOOL_NAMES = [
     "tree_overview",
@@ -219,9 +225,14 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
         annotations = tool.annotations
         assert annotations is not None
         assert annotations.read_only_hint is (tool.name in READ_TOOLS)
-        assert annotations.idempotent_hint is (tool.name in READ_TOOLS)
-        assert annotations.destructive_hint is False
+        assert annotations.idempotent_hint is (
+            tool.name in READ_TOOLS or tool.name in IDEMPOTENT_WRITE_TOOLS
+        )
+        assert annotations.destructive_hint is (tool.name in DESTRUCTIVE_WRITE_TOOLS)
         assert annotations.open_world_hint is False
+    descriptions = {tool.name: tool.description for tool in tools}
+    assert "one-way transition" in descriptions["leaf_promote"]
+    assert "no-op" in descriptions["branch_restore"]
 
 
 def test_resolve_actor_and_workspace_precedence(
@@ -906,6 +917,8 @@ def test_m3_discovery_archive_source_drift_and_idempotency_through_mcp(tmp_path:
         archived = _success(await call("branch_archive", branch_id=plan["id"]))["data"]
         assert archived["id"] == plan["id"]
         assert archived["archived_at"]
+        archived_again = _success(await call("branch_archive", branch_id=plan["id"]))["data"]
+        assert archived_again == archived
 
         visible = _success(await call("tree_overview", max_depth=3, limit=100))["data"]
         assert plan["id"] not in {node["id"] for node in visible["nodes"]}
@@ -935,6 +948,8 @@ def test_m3_discovery_archive_source_drift_and_idempotency_through_mcp(tmp_path:
         restored = _success(await call("branch_restore", branch_id=plan["id"]))["data"]
         assert restored["id"] == plan["id"]
         assert restored["archived_at"] is None
+        restored_again = _success(await call("branch_restore", branch_id=plan["id"]))["data"]
+        assert restored_again == restored
         visible_again = _success(await call("tree_overview", max_depth=3, limit=100))["data"]
         assert plan["id"] in {node["id"] for node in visible_again["nodes"]}
         assert leaf_id in {node["id"] for node in visible_again["nodes"]}

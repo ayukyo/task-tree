@@ -77,12 +77,23 @@ def _read_annotations(title: str) -> ToolAnnotations:
     )
 
 
-def _write_annotations(title: str) -> ToolAnnotations:
+def _write_annotations(
+    title: str, *, idempotent: bool = False, destructive: bool = False
+) -> ToolAnnotations:
+    """Describe a write conservatively.
+
+    Most mutators either append history or can be reversed without losing data,
+    so only tools with an explicit no-op retry guarantee opt into ``idempotent``.
+    Promotion is the one-way transition that drops leaf-only metadata, so it
+    opts into ``destructive``. Optional user-supplied idempotency keys do not
+    make a whole tool idempotent: callers may omit them.
+    """
+
     return ToolAnnotations(
         title=title,
         readOnlyHint=False,
-        destructiveHint=False,
-        idempotentHint=False,
+        destructiveHint=destructive,
+        idempotentHint=idempotent,
         openWorldHint=False,
     )
 
@@ -497,9 +508,11 @@ class TaskTreeMCPServer(MCPServer):
             name="leaf_promote",
             description=(
                 "Promote a terminal leaf (done or dropped) into a branch, preserving its "
-                "history so former outputs and conclusions can become shared context."
+                "history so former outputs and conclusions can become shared context. "
+                "This is a one-way transition: there is no demote tool and leaf-only "
+                "fields such as done criteria and source linkage are cleared."
             ),
-            annotations=_write_annotations("Promote leaf to branch"),
+            annotations=_write_annotations("Promote leaf to branch", destructive=True),
             structured_output=False,
         )
         def leaf_promote(
@@ -548,7 +561,7 @@ class TaskTreeMCPServer(MCPServer):
                 "data. Rejected with HAS_ACTIVE_CLAIM when any leaf in the subtree has an "
                 "unexpired active claim. The trunk cannot be archived."
             ),
-            annotations=_write_annotations("Archive branch"),
+            annotations=_write_annotations("Archive branch", idempotent=True),
             structured_output=False,
         )
         def branch_archive(
@@ -560,9 +573,10 @@ class TaskTreeMCPServer(MCPServer):
             name="branch_restore",
             description=(
                 "Restore a branch previously archived by clearing only its own archived_at. "
-                "Ancestor and descendant archive flags are not changed."
+                "Ancestor and descendant archive flags are not changed. Repeating the call "
+                "on an already restored branch is a no-op."
             ),
-            annotations=_write_annotations("Restore branch"),
+            annotations=_write_annotations("Restore branch", idempotent=True),
             structured_output=False,
         )
         def branch_restore(

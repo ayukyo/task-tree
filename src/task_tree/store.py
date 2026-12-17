@@ -459,8 +459,12 @@ class Database:
             pass
 
     @contextmanager
-    def write_tx(self) -> Iterator[sqlite3.Connection]:
-        """Run a write transaction under ``BEGIN IMMEDIATE``."""
+    def write_tx(self, *, integrity_code: str | None = None) -> Iterator[sqlite3.Connection]:
+        """Run a write transaction under ``BEGIN IMMEDIATE``.
+
+        ``integrity_code`` lets a bulk importer report constraint failures as
+        its own stable error code without changing the normal write path.
+        """
 
         try:
             self.conn.execute("BEGIN IMMEDIATE")
@@ -474,6 +478,11 @@ class Database:
             raise
         except sqlite3.Error as exc:
             self._rollback_quietly()
+            if integrity_code is not None and isinstance(exc, sqlite3.IntegrityError):
+                raise TaskTreeError(
+                    integrity_code,
+                    "Data violates task-tree integrity constraints.",
+                ) from exc
             raise _map_sqlite_error(exc) from exc
         except BaseException:
             self._rollback_quietly()

@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import hashlib
 import json
+import os
+import sqlite3
 import uuid
-from collections import deque
+from collections import defaultdict, deque
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -56,6 +59,7 @@ from ..limits import (
     MAX_TITLE_LENGTH,
     MIN_LEASE_SECONDS,
 )
+from ..snapshot import build_snapshot_envelope, render_snapshot_markdown, validate_snapshot
 from ..store import Database, workspace_db_path
 from .validation import (
     UNSET,
@@ -2586,3 +2590,358 @@ class TaskTree:
                 now=now,
             )
             return result
+
+    # ------------------------------------------------------------------
+    # Portable snapshots (M3)
+    # ------------------------------------------------------------------
+
+    def export_snapshot(self) -> dict[str, Any]:
+        """Return one consistent, self-contained JSON snapshot of the project."""
+
+        from .. import __version__
+
+        with self.db.read_tx() as conn:
+            project = self._project(conn)
+            node_rows = [
+                dict(row)
+                for row in conn.execute("SELECT * FROM nodes ORDER BY created_at, id").fetchall()
+            ]
+            node_map = {row["id"]: row for row in node_rows}
+            child_ids: dict[str, list[str]] = defaultdict(list)
+            for row in node_rows:
+                if row["parent_id"] is not None:
+                    child_ids[row["parent_id"]].append(row["id"])
+            for values in child_ids.values():
+                values.sort(key=lambda node_id: (node_map[node_id]["created_at"], node_id))
+            ordered_nodes: list[dict[str, Any]] = []
+            seen: set[str] = set()
+            stack = [project["root_node_id"]]
+            while stack:
+                node_id = stack.pop()
+                if node_id in seen or node_id not in node_map:
+                    continue
+                seen.add(node_id)
+                ordered_nodes.append(node_map[node_id])
+                stack.extend(reversed(child_ids.get(node_id, [])))
+            # Never drop an unexpected detached row from the export; import will
+            # reject a structurally invalid tree with a clear error.
+            ordered_nodes.extend(row for row in node_rows if row["id"] not in seen)
+
+            def rows(sql: str) -> list[dict[str, Any]]:
+                return [dict(row) for row in conn.execute(sql).fetchall()]
+
+            data: dict[str, Any] = {
+                "project": project,
+                "nodes": ordered_nodes,
+                "documents": rows("SELECT * FROM documents ORDER BY created_at, id"),
+                "document_revisions": rows(
+                    "SELECT * FROM document_revisions ORDER BY document_id, revision_no, id"
+                ),
+                "claims": rows("SELECT * FROM claims ORDER BY leaf_id, fence, id"),
+                "outputs": rows("SELECT * FROM outputs ORDER BY created_at, id"),
+                "sediments": rows("SELECT * FROM sediments ORDER BY created_at, id"),
+                "events": rows("SELECT * FROM events ORDER BY seq"),
+                "idempotency_keys": rows(
+                    "SELECT * FROM idempotency_keys "
+                    "ORDER BY created_at, project_id, actor, operation, key"
+                ),
+            }
+            _, exported_at = self._now_pair()
+            return build_snapshot_envelope(
+                data,
+                exported_at=exported_at,
+                generator_version=__version__,
+            )
+
+    def export_markdown(self) -> str:
+        """Render a human-review Markdown view; JSON remains the restore format."""
+
+        return render_snapshot_markdown(self.export_snapshot())
+
+    @classmethod
+    def import_snapshot(
+        cls,
+        workspace: str | Path,
+        *,
+        actor: str,
+        snapshot: dict[str, Any],
+        clock: Clock | None = None,
+        busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_MS,
+    ) -> dict[str, Any]:
+        """Restore a validated snapshot into a new workspace, never overwriting one."""
+
+        actor_value = _normalize_actor(actor)
+        timeout = require_int(busy_timeout_ms, "busy_timeout_ms", minimum=0, maximum=600_000)
+        clock_obj: Clock = clock if clock is not None else SystemClock()
+        _, now = cls._now_from_clock(clock_obj)
+        data = validate_snapshot(snapshot)
+
+        ws = Path(workspace)
+        if ws.exists() and not ws.is_dir():
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "workspace must be a directory.",
+                details={"field": "workspace"},
+            )
+        db_path = workspace_db_path(ws)
+        if db_path.exists():
+            raise TaskTreeError(
+                ErrorCode.PROJECT_EXISTS,
+                "The workspace already has a task-tree database; import never overwrites it.",
+            )
+        temp_path = db_path.parent / f".tree.db.import-{uuid.uuid4().hex}.tmp"
+        temp_db: Database | None = None
+        schema_version = 0
+        created_dirs: list[Path] = []
+        published = False
+        try:
+            # Create only missing directories, shallowest first, and remember
+            # exactly which ones this call created so a failed import can put
+            # the filesystem back the way it found it.
+            missing: set[Path] = set()
+            for directory in (ws, db_path.parent):
+                cursor = directory
+                while not cursor.exists():
+                    missing.add(cursor)
+                    if cursor.parent == cursor:
+                        break
+                    cursor = cursor.parent
+            for directory in sorted(missing, key=lambda item: len(item.parts)):
+                try:
+                    directory.mkdir()
+                except FileExistsError:
+                    if not directory.is_dir():
+                        raise OSError("workspace path component is not a directory") from None
+                else:
+                    created_dirs.append(directory)
+            if not ws.is_dir():
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "workspace must be a directory.",
+                    details={"field": "workspace"},
+                )
+            temp_db = Database.open(temp_path, now=now, busy_timeout_ms=timeout)
+            temp_tree = cls(temp_db, actor=actor_value, clock=clock_obj)
+            with temp_db.write_tx(integrity_code=ErrorCode.SNAPSHOT_INVALID) as conn:
+                temp_tree._write_snapshot_data(conn, data)
+                if conn.execute("PRAGMA foreign_key_check").fetchall():
+                    raise TaskTreeError(
+                        ErrorCode.SNAPSHOT_INVALID,
+                        "Snapshot references an entity that does not exist.",
+                    )
+            try:
+                temp_db.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.Error as exc:
+                raise TaskTreeError(
+                    ErrorCode.STORAGE_ERROR,
+                    "The imported workspace could not be finalized.",
+                ) from exc
+            schema_version = temp_db.schema_version()
+            temp_db.close()
+            temp_db = None
+            if os.name == "nt":
+                os.rename(temp_path, db_path)
+            else:
+                os.link(temp_path, db_path)
+                os.unlink(temp_path)
+            published = True
+        except FileExistsError:
+            raise TaskTreeError(
+                ErrorCode.PROJECT_EXISTS,
+                "The workspace already has a task-tree database; import never overwrites it.",
+            ) from None
+        except TaskTreeError:
+            raise
+        except OSError as exc:
+            raise TaskTreeError(
+                ErrorCode.STORAGE_ERROR,
+                "The imported snapshot could not be published to the workspace.",
+            ) from exc
+        finally:
+            if temp_db is not None:
+                temp_db.close()
+            if not published:
+                for suffix in ("", "-wal", "-shm"):
+                    with contextlib.suppress(OSError):
+                        Path(str(temp_path) + suffix).unlink()
+                for directory in reversed(created_dirs):
+                    with contextlib.suppress(OSError):
+                        directory.rmdir()
+
+        return {
+            "project": dict(data["project"]),
+            "schema_version": schema_version,
+            "format_version": snapshot["format_version"],
+            "digest": snapshot["integrity"]["digest"],
+            "counts": {
+                table: len(data[table])
+                for table in (
+                    "nodes",
+                    "documents",
+                    "document_revisions",
+                    "claims",
+                    "outputs",
+                    "sediments",
+                    "events",
+                    "idempotency_keys",
+                )
+            },
+        }
+
+    def _write_snapshot_data(self, conn: Any, data: dict[str, Any]) -> None:
+        """Replay snapshot rows through the schema using lifecycle-safe ordering.
+
+        Existing integrity triggers assume normal forward lifecycle operations.
+        Import therefore inserts leaves, claims, outputs and promotions in that
+        order, keeps branches unarchived until their descendants exist, and
+        applies archive flags at the end of the same transaction.
+        """
+
+        def insert_row(table: str, row: dict[str, Any]) -> None:
+            columns = list(row)
+            quoted = ", ".join(f'"{column}"' for column in columns)
+            placeholders = ", ".join("?" for _ in columns)
+            conn.execute(
+                f"INSERT INTO {table} ({quoted}) VALUES ({placeholders})",
+                [row[column] for column in columns],
+            )
+
+        project = data["project"]
+        nodes = {node["id"]: node for node in data["nodes"]}
+        children: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for node in data["nodes"]:
+            if node["parent_id"] is not None:
+                children[node["parent_id"]].append(node)
+        for items in children.values():
+            items.sort(key=lambda node: (node["created_at"], node["id"]))
+        docs_by_node: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for doc in sorted(data["documents"], key=lambda item: (item["created_at"], item["id"])):
+            docs_by_node[doc["node_id"]].append(doc)
+        revisions_by_doc: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for revision in sorted(
+            data["document_revisions"],
+            key=lambda item: (item["document_id"], item["revision_no"], item["id"]),
+        ):
+            revisions_by_doc[revision["document_id"]].append(revision)
+        claims_by_leaf: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for claim in sorted(data["claims"], key=lambda item: (item["leaf_id"], item["fence"])):
+            claims_by_leaf[claim["leaf_id"]].append(claim)
+        outputs_by_node: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for output in sorted(data["outputs"], key=lambda item: (item["created_at"], item["id"])):
+            outputs_by_node[output["node_id"]].append(output)
+
+        insert_row("projects", project)
+
+        def insert_claims_and_outputs(node: dict[str, Any]) -> None:
+            for claim in claims_by_leaf.get(node["id"], []):
+                conn.execute(
+                    "UPDATE nodes SET fence_seq = ? WHERE id = ?",
+                    (claim["fence"], node["id"]),
+                )
+                insert_row("claims", claim)
+            conn.execute(
+                "UPDATE nodes SET fence_seq = ? WHERE id = ?",
+                (node["fence_seq"], node["id"]),
+            )
+            for output in outputs_by_node.get(node["id"], []):
+                insert_row("outputs", output)
+
+        def insert_documents(node: dict[str, Any]) -> None:
+            for doc in docs_by_node.get(node["id"], []):
+                insert_row("documents", doc)
+                for revision in revisions_by_doc.get(doc["id"], []):
+                    insert_row("document_revisions", revision)
+
+        def insert_node(node: dict[str, Any]) -> None:
+            promoted_branch = node["kind"] == "branch" and node["promoted_at"] is not None
+            if promoted_branch:
+                temporary = dict(node)
+                temporary.update(
+                    kind="leaf",
+                    status="done",
+                    blocked_reason=None,
+                    origin="adhoc",
+                    source_doc_id=None,
+                    source_revision=None,
+                    source_anchor=None,
+                    fence_seq=0,
+                    archived_at=None,
+                    promoted_at=None,
+                )
+                insert_row("nodes", temporary)
+                insert_claims_and_outputs(node)
+                conn.execute(
+                    """
+                    UPDATE nodes
+                    SET kind = 'branch', status = NULL, blocked_reason = NULL,
+                        done_criteria = NULL, origin = NULL, source_doc_id = NULL,
+                        source_revision = NULL, source_anchor = NULL,
+                        promoted_at = ?, archived_at = NULL
+                    WHERE id = ?
+                    """,
+                    (node["promoted_at"], node["id"]),
+                )
+            elif node["kind"] == "leaf":
+                temporary = dict(node)
+                temporary.update(
+                    origin="adhoc",
+                    source_doc_id=None,
+                    source_revision=None,
+                    source_anchor=None,
+                    fence_seq=0,
+                    archived_at=None,
+                    promoted_at=None,
+                )
+                insert_row("nodes", temporary)
+                insert_claims_and_outputs(node)
+            else:
+                temporary = dict(node)
+                temporary.update(archived_at=None, promoted_at=None)
+                insert_row("nodes", temporary)
+
+            insert_documents(node)
+            for child in children.get(node["id"], []):
+                insert_node(child)
+
+        insert_node(nodes[project["root_node_id"]])
+
+        # Source fields and archive flags need their target rows to exist first.
+        for node in data["nodes"]:
+            if node["kind"] == "leaf" and node["origin"] == "document":
+                conn.execute(
+                    """
+                    UPDATE nodes
+                    SET origin = ?, source_doc_id = ?, source_revision = ?, source_anchor = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        node["origin"],
+                        node["source_doc_id"],
+                        node["source_revision"],
+                        node["source_anchor"],
+                        node["id"],
+                    ),
+                )
+            if node["kind"] == "branch" and node["archived_at"] is not None:
+                conn.execute(
+                    "UPDATE nodes SET archived_at = ? WHERE id = ?",
+                    (node["archived_at"], node["id"]),
+                )
+
+        for sediment in sorted(
+            data["sediments"], key=lambda item: (item["created_at"], item["id"])
+        ):
+            insert_row("sediments", sediment)
+        for event in sorted(data["events"], key=lambda item: item["seq"]):
+            insert_row("events", event)
+        for record in sorted(
+            data["idempotency_keys"],
+            key=lambda item: (
+                item["created_at"],
+                item["project_id"],
+                item["actor"],
+                item["operation"],
+                item["key"],
+            ),
+        ):
+            insert_row("idempotency_keys", record)

@@ -9,7 +9,8 @@
 - **搜索与发现**：新增只读 MCP 工具 `search`，不区分大小写地检索节点标题/说明、当前文档修订、产出与沉淀摘要；返回有界片段、命中类型、所在节点与不透明分页游标，默认隐藏已归档子树。
 - **长期使用与归档**：`tree_overview` 新增 `include_archived` 与 `dormant_after_days`；节点条目带 `archived`、`dormant` 与 `last_activity_at`。新增 `branch_archive` / `branch_restore`，归档前检查子树内是否有未过期认领；恢复只清除分支自身的归档标记。`node_get` 对固定文档来源的叶子返回 `source_update` 提示来源是否已更新，但不改写叶子。
 - **幂等重试**：`output_add` 与 `sediment_add` 支持可选 `idempotency_key`；同 actor、同操作、同键且请求相同则重放首次结果，请求不同返回 `IDEMPOTENCY_CONFLICT`。幂等记录在数据库 schema v3 中只追加、不可修改或删除，随事务提交。
-- **测试与文档**：新增 `tests/test_m3_features.py`，并扩展 MCP、CLI、SKILL 契约测试；MCP 工具面为 20 个。架构、需求追踪、开发说明与 SKILL 参考同步更新。
+- **可携带快照与非覆盖式导入**：新增 `task-tree export [--format json|markdown] [-o FILE]` 与 `task-tree import SNAPSHOT [PATH] [--actor] [--json]`，以及 Python 门面 `TaskTree.export_snapshot()`、`export_markdown()`、`TaskTree.import_snapshot(...)`。JSON 快照是唯一可恢复格式，包含全部表、历史与小写十六进制 SHA-256 完整性摘要；导入先校验格式版本、摘要、字段/引用/生命周期不变量，再在临时数据库中恢复全部记录并原子发布到全新工作区，已有数据库即使不是合法 SQLite 也拒绝覆盖。Markdown 只包含树结构、当前文档修订、有效任务状态与摘要，明确不可导入。导出/导入不属于 MCP 工具面。
+- **测试与文档**：新增 `tests/test_m3_features.py` 与 `tests/test_snapshot.py`（导出确定性、完整回滚恢复、篡改拒绝、非覆盖与 CLI 原子写出），并扩展 MCP、CLI、SKILL 契约测试；MCP 工具面为 20 个，当前测试套件 128 个用例。架构、需求追踪、开发说明与 SKILL 同步更新。
 
 ### 变更
 
@@ -18,8 +19,9 @@
 
 ### 已知限制
 
-- 本版本仍在 M3 开发中：Markdown/JSON 导出与受控导入、真实自举试运行尚未交付；叶子依赖、写范围提示与宿主分发封装仍属后续里程碑。
+- 本版本仍在 M3 开发中：导出/导入已实装并有自动化覆盖，但真实自举试运行、新工具在真实宿主中的会话验收与 `v0.2.0` 正式发布尚未完成；叶子依赖、写范围提示与宿主分发封装仍属后续里程碑。
 - 自动化验证覆盖内核与 MCP 协议层；v0.2 新工具尚未在 Cursor/Codex 等真实宿主中重新执行多会话验收，不把 v0.1.0 的宿主记录外推到新工具。
+- 导出/导入仅通过 CLI / Python 使用，不是 MCP 工具。JSON 是含完整历史与活动认领凭证的时点快照，不是加密容器、数字签名或实时热备份；导入只面向全新工作区，不覆盖、不合并、不解决跨机并发同步。Markdown 是有损只读审阅视图，不能作为恢复来源。
 
 ## [0.1.0] - 2026-12-17
 

@@ -26,6 +26,9 @@ class ErrorCode:
     HAS_ACTIVE_CLAIM = "HAS_ACTIVE_CLAIM"
     ARCHIVED = "ARCHIVED"
     IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT"
+    SNAPSHOT_INVALID = "SNAPSHOT_INVALID"
+    SNAPSHOT_TOO_NEW = "SNAPSHOT_TOO_NEW"
+    PROJECT_EXISTS = "PROJECT_EXISTS"
     CYCLE_DETECTED = "CYCLE_DETECTED"
     STORE_BUSY = "STORE_BUSY"
     SCHEMA_TOO_NEW = "SCHEMA_TOO_NEW"
@@ -47,6 +50,9 @@ ERROR_HINTS = {
     ErrorCode.HAS_ACTIVE_CLAIM: "Wait for, release, or finish the active claim first.",
     ErrorCode.ARCHIVED: "Restore the archived branch before operating on it.",
     ErrorCode.IDEMPOTENCY_CONFLICT: "Use a new idempotency_key for a different request.",
+    ErrorCode.SNAPSHOT_INVALID: "Check that the snapshot is a complete, unmodified task-tree export.",
+    ErrorCode.SNAPSHOT_TOO_NEW: "Upgrade task-tree to a version that supports this snapshot format.",
+    ErrorCode.PROJECT_EXISTS: "Import only into an empty workspace; export the existing tree for review instead.",
     ErrorCode.CYCLE_DETECTED: "Remove the dependency that creates a cycle.",
     ErrorCode.STORE_BUSY: "Back off briefly and retry the same operation.",
     ErrorCode.SCHEMA_TOO_NEW: "Use a newer task-tree version that supports this workspace database.",

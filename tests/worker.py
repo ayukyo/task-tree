@@ -7,6 +7,7 @@ spawn semantics cannot change which code runs in the child process.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -53,7 +54,12 @@ def hold_lock(db_path: str, leaf_id: str, actor: str, ttl: int, ready_file: str)
     # Keep a real SQLite write transaction open until the parent kills us.
     tree.db.conn.execute("BEGIN IMMEDIATE")
     tree.db.conn.execute("UPDATE nodes SET updated_at = updated_at WHERE id = ?", (leaf_id,))
-    Path(ready_file).write_text(json.dumps({"claim": claim}), encoding="utf-8")
+    # Publish the complete JSON atomically: on Windows the parent can observe a
+    # newly created file before a direct write has filled it.
+    ready_path = Path(ready_file)
+    temporary_ready = ready_path.with_name(ready_path.name + ".tmp")
+    temporary_ready.write_text(json.dumps({"claim": claim}), encoding="utf-8")
+    os.replace(temporary_ready, ready_path)
     time.sleep(300)
 
 

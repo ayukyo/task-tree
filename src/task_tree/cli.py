@@ -1,18 +1,20 @@
-"""Command-line entry point: workspace initialization and the stdio MCP server."""
+"""Command-line entry point: workspaces, portable snapshots and the stdio MCP server."""
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import json
 import os
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
 from . import __version__
-from .core.service import TaskTree
-from .errors import TaskTreeError
+from .core.service import TaskTree, workspace_db_path
+from .errors import ErrorCode, TaskTreeError
 
 
 class _JsonArgumentParser(argparse.ArgumentParser):
@@ -88,8 +90,91 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    export = sub.add_parser(
+        "export",
+        help="Export a workspace as a portable JSON snapshot or a read-only Markdown review.",
+    )
+    export.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        help="Workspace directory (default: current directory).",
+    )
+    export.add_argument(
+        "--format",
+        choices=("json", "markdown"),
+        default="json",
+        help="Portable JSON (default; the only format accepted by import) or readable Markdown.",
+    )
+    export.add_argument(
+        "-o",
+        "--output",
+        default="-",
+        help="Output file, or - for stdout (default: stdout).",
+    )
+
+    restore = sub.add_parser(
+        "import",
+        help="Restore a portable JSON snapshot into a new, empty workspace.",
+    )
+    restore.add_argument("snapshot", help="Snapshot JSON file, or - to read it from stdin.")
+    restore.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        help="Target workspace directory; it must not already contain a task tree (default: .).",
+    )
+    restore.add_argument(
+        "--actor", default=None, help="Self-asserted actor name for this operation."
+    )
+    restore.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
+
     sub.add_parser("version", help="Print the task-tree version.")
     return parser
+
+
+def _write_export(output: str, text: str) -> None:
+    """Write an export atomically, leaving no partial file when the write fails."""
+
+    target = Path(output)
+    temporary: str | None = None
+    try:
+        descriptor, temporary = tempfile.mkstemp(
+            prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+        )
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        os.replace(temporary, target)
+        temporary = None
+    except OSError as exc:
+        raise TaskTreeError(
+            ErrorCode.STORAGE_ERROR,
+            "The export could not be written to the requested output path.",
+            details={"output": str(target)},
+        ) from exc
+    finally:
+        if temporary is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(temporary)
+
+
+def _read_snapshot(source: str) -> object:
+    try:
+        raw = sys.stdin.read() if source == "-" else Path(source).read_bytes().decode("utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise TaskTreeError(
+            ErrorCode.SNAPSHOT_INVALID,
+            "The snapshot file could not be read as UTF-8 text.",
+        ) from exc
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise TaskTreeError(
+            ErrorCode.SNAPSHOT_INVALID,
+            "The snapshot file is not valid JSON.",
+        ) from exc
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -135,6 +220,55 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 print(f"Initialized task tree '{project['name']}' at {location}.")
             print(f"Trunk: {project['root_node_id']}")
+        return 0
+    if args.command == "export":
+        actor = _default_actor()
+        try:
+            db_path = workspace_db_path(Path(args.path))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(args.path))},
+                )
+            with TaskTree.open(db_path, actor=actor) as tree:
+                if args.format == "markdown":
+                    payload = tree.export_markdown()
+                else:
+                    snapshot = tree.export_snapshot()
+                    payload = json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n"
+            if args.output == "-":
+                sys.stdout.write(payload)
+            else:
+                _write_export(args.output, payload)
+                print(f"Exported {args.format} snapshot to {Path(args.output)}.")
+        except TaskTreeError as exc:
+            print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "import":
+        actor = args.actor if args.actor is not None else _default_actor()
+        try:
+            snapshot = _read_snapshot(args.snapshot)
+            if not isinstance(snapshot, dict):
+                raise TaskTreeError(
+                    ErrorCode.SNAPSHOT_INVALID,
+                    "The snapshot must be a JSON object.",
+                )
+            result = TaskTree.import_snapshot(args.path, actor=actor, snapshot=snapshot)
+        except TaskTreeError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
+            else:
+                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps({"ok": True, **result}, ensure_ascii=False))
+        else:
+            project = result["project"]
+            print(f"Imported task tree '{project['name']}' into {args.path}.")
+            print(f"Trunk: {project['root_node_id']}")
+            print(f"Snapshot digest: sha256:{result['digest']}")
         return 0
     parser.print_help()
     return 2

@@ -44,7 +44,7 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.1.0 已发布：[M1 内核与 M2 的 MCP Server、17 个 P0 工具、独立 SKILL 均已交付。](https://github.com/ayukyo/task-tree/releases/tag/v0.1.0)** 当前主分支是 **M3 开发版 `0.2.0.dev0`**（尚未发布、未打新标签）：在原有 17 个工具之上已实装 `search`、`branch_archive`、`branch_restore`、休眠与来源更新提示，以及 `output_add`/`sediment_add` 的可选幂等键；MCP 工具面共 20 个，数据库自动迁移到 schema v3。导出/导入、真实自举与 v0.2.0 发布仍待完成，见[开发计划](docs/development-plan.md)。
+**v0.1.0 已发布：[M1 内核与 M2 的 MCP Server、17 个 P0 工具、独立 SKILL 均已交付。](https://github.com/ayukyo/task-tree/releases/tag/v0.1.0)** 当前主分支是 **M3 开发版 `0.2.0.dev0`**（尚未发布、未打新标签）：在原有 17 个工具之上已实装 `search`、`branch_archive`、`branch_restore`、休眠与来源更新提示，以及 `output_add`/`sediment_add` 的可选幂等键；MCP 工具面共 20 个，数据库自动迁移到 schema v3。还新增了仅通过 CLI / Python 使用的 JSON 可搬运导出、只读 Markdown 审阅导出与非覆盖式导入；MCP 工具面不包含导出/导入。真实自举、真实宿主重测与 v0.2.0 发布仍待完成，见[开发计划](docs/development-plan.md)。
 
 `v0.1.0` 的宿主验收在隔离工作区使用 **Cursor CLI 与 Codex CLI** 完成：两家都覆盖独立交付与并发冲突，Codex 完整覆盖租约接手、旧凭证拒绝及恢复原会话后的停止盲写；Cursor 的原会话恢复尝试受周配额限制，覆盖边界见[兼容性记录](docs/compat.md)。M3 新工具目前只有内核与 MCP 协议层自动化验证，尚未在真实宿主中重新验收。**Claude Code 与 DeepSeek Harness 尚未实测。**
 
@@ -53,7 +53,7 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 - [x] M1：领域内核与持久化闭环（多进程并发认领、租约/fencing、文档修订 CAS、产出/沉淀/升格）
 - [x] M2 实现：官方 Python MCP SDK stdio 适配、结构化的成功/错误信封、SKILL 与参考文档、本地自动化测试
 - [x] M2 验收：Cursor CLI 与 Codex CLI 真实多会话实测记录、发布 `v0.1.0`
-- [ ] M3（进行中）：搜索、归档/恢复、休眠与来源提示、幂等键已实装；导出/导入、真实自举与 v0.2.0 发布待完成
+- [ ] M3（进行中）：搜索、归档/恢复、休眠与来源提示、幂等键、JSON/Markdown 快照导出与非覆盖式导入已实装；真实自举、真实宿主重测与 v0.2.0 发布待完成
 - [ ] M4：分发与按需增强
 
 ## 快速开始
@@ -105,7 +105,24 @@ Linux / macOS 将 `command` 换成本项目的 `.venv/bin/task-tree`。`--worksp
 
 [skills/task-tree](skills/task-tree/SKILL.md) 是独立目录（`SKILL.md` + `references/`）。将它复制或链接到宿主的技能发现位置（项目级或用户级），或仅把 `SKILL.md` 作为项目指令交给 Agent 阅读；具体目录与启用方式随宿主版本而异。本轮实测中，完整目录放在 Cursor 的 `.cursor/skills/task-tree/` 与 Codex 的 `.agents/skills/task-tree/` 后均被真实会话读取；SKILL 只定义工作方式，所有持久化与并发规则仍由 MCP Server 强制。
 
-### 4. 运行检查
+### 4. 导出、审阅与恢复
+
+快照由已安装的 `task-tree` CLI（或 Python `TaskTree` 的 `export_snapshot` / `export_markdown` / `import_snapshot`）提供，**不是 MCP 工具**：
+
+```powershell
+$tt = ".\.venv\Scripts\task-tree.exe"
+& $tt export D:\work\my-project -o D:\work\tree.json
+& $tt export D:\work\my-project --format markdown -o D:\work\review.md
+& $tt import D:\work\tree.json D:\work\restored --actor alice
+```
+
+Linux / macOS 将 `$tt` 换成 `.venv/bin/task-tree` 并按 shell 语法传参。也可在 Python 中调用 `TaskTree.open(...).export_snapshot()` / `export_markdown()` 与 `TaskTree.import_snapshot(target, actor=..., snapshot=...)`。
+
+- **JSON 是唯一可导入格式**：包含树结构与全部持久化历史（文档修订、认领、产出、沉淀、事件、幂等记录）以及 SHA-256 校验值；导入只接受全新工作区，不覆盖已有数据库，也不做合并。
+- **Markdown 只用于审阅**：包含结构、当前修订、有效状态与知识摘要，刻意省略历史修订、认领令牌、事件与幂等记录，**不能导入**。
+- **敏感性与备份边界**：JSON 会原样保留活动认领的 `claim_id`/`fence` 与完整历史，按敏感文件保管，不要发进聊天或公开仓库；它是时点快照，不是实时热备份、跨机同步或访问控制机制。
+
+### 5. 运行检查
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
@@ -118,9 +135,10 @@ uv tool run ruff format --check .
 - **17 个 P0 MCP 工具**：读取（`tree_overview`、`node_get`、`doc_get`）；结构（`branch_add`、`leaf_add`、`leaf_edit`、`leaf_promote`）；状态（`leaf_block`、`leaf_reopen`）；文档（`doc_create`、`doc_revise`）；认领（`leaf_claim`、`leaf_renew`、`leaf_release`、`leaf_finish`）；知识（`output_add`、`sediment_add`）。参数、结果信封和错误码见 [SKILL 工具参考](skills/task-tree/references/tools.md)。
 - **20 个 MCP 工具**：上述 17 个 P0 工具，加上 M3 开发版新增的只读搜索 `search`、分支归档 `branch_archive` 与恢复 `branch_restore`。`tree_overview` 可显示派生休眠提示与按需包含归档节点；`node_get` 对文档来源叶子提示来源是否已更新；`output_add`/`sediment_add` 支持可选 `idempotency_key`。参数、结果信封和错误码见 [SKILL 工具参考](skills/task-tree/references/tools.md)。
 - **真实宿主覆盖**：`v0.1.0` 在 Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2` 上完成多会话验收；已验证路径为 Windows 宿主 + WSL2 MCP Server。覆盖细节、未验证宿主与原始记录摘要见[兼容性记录](docs/compat.md)和[验收证据](docs/evidence/v0.1.0-host-acceptance.md)。
+- **可携带快照（开发版 CLI / Python）**：`task-tree export` 从单个一致性读事务导出 JSON 或 Markdown；`task-tree import` 严格校验格式版本、SHA-256 摘要、表结构与业务不变量后，先构建临时数据库再原子发布到全新工作区，从不覆盖已有工作区，也不合并。JSON 保留全部表与凭证，Markdown 为有损只读审阅视图。用法与边界见[开发与测试说明](docs/development.md#4-cli-用法)和[架构设计](docs/architecture.md)。
 - **只做本地单机协作**：每个工作区一个 SQLite 数据库，同一机器上的多个 MCP 进程可共享；没有 HTTP 服务、账号体系或跨机同步。
 - **结构化错误**：领域错误以 `{"ok": false, "error": {"code": ...}, "meta": ...}` 返回，`isError` 为真；调用方按 `error.code` 分支，不解析文案。
-- **尚未实装**：Markdown/JSON 导出与受控导入、叶子依赖、写范围提示、宿主插件/单文件分发。它们属于 M3 后续/M4，不在当前版本中。
+- **尚未交付**：真实自举试运行、新工具/快照在真实宿主中的会话验收与 `v0.2.0` 正式发布仍在 M3 进行中。叶子依赖、写范围提示、宿主插件/单文件分发属于后续里程碑，当前不提供；导出/导入不提供远端同步、部分合并或实时热备份。
 
 ## 文档导航
 

@@ -17,9 +17,9 @@
 
 ## 当前阶段（2026-12-17）
 
-- 仓库处于 **M1 与 M2 已交付（`v0.1.0`）、M3 开发中（`0.2.0.dev0`）**：领域内核 `task_tree.core`、SQLite 迁移与触发器、`task-tree init/version/mcp` CLI、17 个 P0 MCP 工具与独立 SKILL 已提供；M3 开发版新增搜索、归档/恢复、休眠与来源提示、可选幂等键，MCP 工具面共 20 个，schema 为 v3。导出/导入、真实自举与 v0.2.0 发布尚未完成，后续里程碑见[开发计划](docs/development-plan.md)，未实现的能力不要写成已可用。
+- 仓库处于 **M1 与 M2 已交付（`v0.1.0`）、M3 开发中（`0.2.0.dev0`）**：领域内核 `task_tree.core`、SQLite 迁移与触发器、`task-tree init/version/mcp/export/import` CLI、20 个 MCP 工具与独立 SKILL 已提供；M3 开发版新增搜索、归档/恢复、休眠与来源提示、可选幂等键，以及仅 CLI/Python 提供的 JSON/Markdown 快照导出与非覆盖式导入，schema 为 v3。导出/导入不属于 MCP 工具面。真实自举、真实宿主重测与 v0.2.0 发布尚未完成，后续里程碑见[开发计划](docs/development-plan.md)，未实现的能力不要写成已可用。
 - 不要编造或展示未实现的命令、安装步骤、测试结果或宿主支持结论。真实命令以 README 与[开发与测试说明](docs/development.md)为准；Cursor CLI `2026.11.22-e9042b2` 与 Codex CLI `0.167.0-alpha.3.2` 已在 Windows 宿主 + WSL2 MCP Server 路径完成多会话验收，边界（含 Cursor 原会话恢复受配额限制）以[兼容性记录](docs/compat.md)为准；Claude Code 与 DeepSeek Harness 未验证，不得把协议测试通过写成这些宿主已验证。
-- `v0.1.0` 发布验收基于提交 `434a3bc`（后续仅版本与文档）；此前候选提交 `40cc74a` 的四组远端 CI 已通过。M3 第一切片已提交并推送为 `a3c39f7`，其四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)。当前按开发计划继续 M3，继续保持展示诚实：v0.2 新工具只在 WSL 的内核 + MCP SDK 协议自动化层验证，尚未在真实宿主重测；Cursor 未验证的原会话恢复、未实测宿主和未实现功能都明确标注。
+- `v0.1.0` 发布验收基于提交 `434a3bc`（后续仅版本与文档）；此前候选提交 `40cc74a` 的四组远端 CI 已通过。M3 第一切片 `a3c39f7` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)；第二切片（快照导出/导入与文档）的远端 CI 以其实际提交记录为准。当前按开发计划继续 M3，继续保持展示诚实：v0.2 新工具与快照只在 WSL 的内核/协议自动化层验证，尚未在真实宿主重测；Cursor 未验证的原会话恢复、未实测宿主和未实现功能都明确标注。
 
 ## 不可破坏的核心约束
 
@@ -56,6 +56,6 @@
 
 - 已实装：Python ≥ 3.10；内核仅标准库 + `sqlite3`；MCP 适配依赖 `mcp>=2.3.0` 与 `pydantic>=2.10,<3`；打包 `pyproject.toml` + `uv`，`hatchling` 构建；入口 `src/task_tree/cli.py`、`src/task_tree/mcp_server.py`、`src/task_tree/core/`、`skills/task-tree/`、`tests/`。规划中目录：`examples/`、宿主插件/分发封装（后续）。
 - 测试与检查：`pytest -q`、`ruff check .`、`ruff format --check .`；开发/测试依赖在 `[project.optional-dependencies].dev`，运行与开发版本用 `uv.lock` 锁定。CI 工作流在 `.github/workflows/ci.yml` 覆盖 Windows/Linux × Python 3.10/3.14，实际结果以远端运行记录为准。
-- 当前开发版已在 WSL2 Linux + CPython 3.10.12 运行完整套件（115 个用例，含 MCP 协议层新工具），Windows 受限沙箱的 106 项非 MCP 测试通过；提交 `a3c39f7` 的四组远端 CI 全部通过。远端结果须以实际运行记录为准，不把旧提交的 CI 写成新提交已通过。
+- 当前开发版已在 WSL2 Linux + CPython 3.10.12 运行完整套件（128 个用例，含 MCP 协议层新工具与快照专项），Windows 受限沙箱的 119 项非 MCP 测试通过；提交 `a3c39f7` 的四组远端 CI 全部通过（该提交不含后续快照改动）。远端结果须以实际运行记录为准，不把旧提交的 CI 写成新提交已通过。
 - 本机受限 Windows 沙箱若禁止 loopback，异步 MCP/stdio 测试会卡在 asyncio 事件循环初始化；在 WSL/Linux 或正常 Windows 运行完整套件，不要宣称在该沙箱中已通过 MCP 测试。其余内核/CLI 测试可原生运行。
 - 提交前至少运行完整 `pytest -q` 与 `ruff check .` / `ruff format --check .`；未实跑的宿主或平台不得宣称通过。

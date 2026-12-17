@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：`v0.1.0` 已交付 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL。当前主分支为 M3 第一切片开发版 **`0.2.0.dev0`**（未发布、未打 `v0.2.0` 标签）：新增搜索、分支归档/恢复、休眠/来源提示与追加写入幂等，MCP 共 20 个工具、schema v3。`v0.1.0` 的真实宿主验收历史见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)；新工具尚未在真实宿主重测。
+> 当前实现进度：`v0.1.0` 已交付 M1 领域内核、M2 的 MCP stdio 适配、17 个 P0 工具与独立 SKILL。当前主分支为 M3 开发版 **`0.2.0.dev0`**（未发布、未打 `v0.2.0` 标签）：已实装搜索、分支归档/恢复、休眠/来源提示、追加写入幂等，以及通过 CLI / Python 提供的 JSON/Markdown 快照导出与非覆盖式导入；MCP 共 20 个工具、schema v3。`v0.1.0` 的真实宿主验收历史见[兼容性记录](compat.md)与[验收证据](evidence/v0.1.0-host-acceptance.md)；真实自举、新工具/快照的真实宿主验收与 v0.2.0 发布尚未完成。
 
 ## 1. 环境要求
 
@@ -12,7 +12,7 @@
 - 开发/测试依赖：`pytest`、`ruff`
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地直接验证过的组合包括：Windows + CPython 3.15.0 的 106 个非 MCP 用例（内核、CLI、并发、SKILL 契约与 M3 内核测试）；WSL2 Linux + CPython 3.10.12 的完整 115 个用例（含 MCP stdio 协议测试）。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。跨平台 CI 矩阵为 Windows/Linux × Python 3.10/3.14，提交 `a3c39f7` 的四组 job [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，记录见[兼容性记录](compat.md)。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
+本地直接验证过的组合包括：Windows + CPython 3.15.0 的 119 个非 MCP 用例（内核、CLI、并发、快照、SKILL 契约与 M3 测试）；WSL2 Linux + CPython 3.10.12 的完整 128 个用例（含 MCP stdio 协议测试）。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。已推送的 M3 第一切片提交 `a3c39f7` 的四组远端 CI [全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，记录见[兼容性记录](compat.md)；该运行不包含后续导出/导入改动，后者的远端 CI 以 GitHub Actions 实际记录为准。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程。
 
 ## 2. 获取代码与安装开发环境
 
@@ -78,11 +78,11 @@ uv tool run ruff format --check .
 
 某些受限 Windows 沙箱禁止 loopback 连接。此时 CPython 的 `asyncio.run(asyncio.sleep(0))` 会卡在 Windows `_fallback_socketpair`，与 task-tree 代码无关；受影响的是 `tests/test_mcp.py` 中的异步/stdio 用例。遇到这种情况请在 WSL/Linux 或正常 Windows 环境运行完整测试，不要将环境卡死误判为内核失败。普通内核/CLI 测试不依赖 asyncio，可直接在 Windows 运行。
 
-`0.2.0.dev0` 当前开发切片的完整套件在同一 WSL2 环境运行，结果为 **115 passed**（CPython 3.10.12，包含真实 stdio MCP 协议与 M3 新工具）；同一工作区在 Windows CPython 3.15.0 上排除 `tests/test_mcp.py` 后为 **106 passed**。`v0.1.0` 发布前的 87 项历史结果与 CI 运行见[兼容性记录](compat.md#3-自动化协议客户端与平台记录)。
+`0.2.0.dev0` 当前工作区（含快照导出/导入）的完整套件在同一 WSL2 环境运行，结果为 **128 passed**（CPython 3.10.12，包含真实 stdio MCP 协议、M3 新工具与快照测试）；同一工作区在 Windows CPython 3.15.0 上排除 `tests/test_mcp.py` 后为 **119 passed**。`v0.1.0` 发布前的 87 项历史结果与 CI 运行见[兼容性记录](compat.md#3-自动化协议客户端与平台记录)。
 
 ### 测试覆盖概览
 
-当前测试共 115 个用例（`pytest` 收集口径）：
+当前测试共 128 个用例（`pytest` 收集口径）：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -93,9 +93,10 @@ uv tool run ruff format --check .
 | `tests/test_outputs_sediments.py` | 交付产出、沉淀来源校验、权限/状态门禁、升格后的来源保持 |
 | `tests/test_invariants.py` | 追加写事件、不可变表触发器、失败 CAS 不破坏状态 |
 | `tests/test_concurrency.py` | 真实多进程抢同一叶子恰好一个成功、不同叶子并行、持锁进程被杀后的接手与 WAL 单写入者 |
-| `tests/test_cli.py` | `task-tree init/version` 人类与 JSON 输出、退出码、actor 注入 |
+| `tests/test_cli.py` | `task-tree init/version/export/import` 人类与 JSON 输出、退出码、actor 注入、标准输入/标准输出与原子文件写出 |
 | `tests/test_mcp.py` | 20 个工具的注册与 schema（含搜索、归档/恢复）、只读/写工具注解、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
 | `tests/test_m3_features.py` | 搜索的中文/Unicode 命中、类型、有界片段、归档过滤与分页；归档隐藏/恢复边界、有效认领拒绝与事务回滚；休眠阈值与全子树活动汇总；来源更新提示；幂等重放/冲突/并发重试/失败不占键/凭据失效后的重放/记录不可改删；v2→v3 向前迁移与 v3 新高版本拒绝 |
+| `tests/test_snapshot.py` | JSON 导出摘要与重复导出一致性、全套数据与历史恢复（含活动认领凭证、fence 延续、升格来源、归档状态、旧修订/事件/幂等记录）、恢复后归档边界（归档叶子认领返回 `NOT_CLAIMABLE`、归档父分支下新增叶子返回 `ARCHIVED`）、篡改与非法快照拒绝且不污染目标、非覆盖已有工作区与 CLI 文件写出原子性 |
 | `tests/test_skill.py` | `SKILL.md` frontmatter、体量预算、相对参考链接、工具参考覆盖全部暴露工具、恢复参考覆盖关键错误码与凭证保密提示 |
 
 ## 4. CLI 用法
@@ -106,6 +107,9 @@ Windows PowerShell：
 .\.venv\Scripts\task-tree.exe --version
 .\.venv\Scripts\task-tree.exe init D:\work\my-project --actor alice --project-name "My Project" --json
 .\.venv\Scripts\task-tree.exe mcp --workspace D:\work\my-project --actor alice
+.\.venv\Scripts\task-tree.exe export D:\work\my-project -o D:\work\tree.json
+.\.venv\Scripts\task-tree.exe export D:\work\my-project --format markdown -o D:\work\review.md
+.\.venv\Scripts\task-tree.exe import D:\work\tree.json D:\work\restored --actor alice --json
 ```
 
 Linux / macOS：
@@ -114,12 +118,18 @@ Linux / macOS：
 .venv/bin/task-tree --version
 .venv/bin/task-tree init ~/work/my-project --actor alice --project-name "My Project" --json
 .venv/bin/task-tree mcp --workspace ~/work/my-project --actor alice
+.venv/bin/task-tree export ~/work/my-project -o ~/work/tree.json
+.venv/bin/task-tree export ~/work/my-project --format markdown -o ~/work/review.md
+.venv/bin/task-tree import ~/work/tree.json ~/work/restored --actor alice --json
 ```
 
 - `init` 在目标工作区创建 `.task-tree/tree.db` 与唯一主干根节点；重复初始化同一工作区幂等返回 `already_initialized: true`，不覆盖数据。省略 `--actor` 时依次读取 `TASK_TREE_ACTOR`、当前登录用户名，最后回退为 `owner`。`--json` 需放在 `init` 子命令之后；失败时输出 `{"ok": false, "error": {...}}` 并返回非零退出码。
 - `mcp` 在 **stdio** 上运行 MCP Server，正常时不向终端输出交互提示，由宿主进程通过 JSON-RPC 驱动；请勿在普通终端交互运行。`--workspace` 省略时依次读取 `TASK_TREE_WORKSPACE`、当前目录；`--actor` 省略时读取 `TASK_TREE_ACTOR`，仍没有则生成进程内稳定的临时标签 `agent-<6 位十六进制>`。临时身份会写入每条结果的 `meta`，并标记 `temporary_actor: true`；连接临时身份认领的任务前应告知用户该标签，需要跨会话可识别时请配置稳定 actor。
 - `mcp` 不自动初始化工作区；数据库不存在时工具调用返回结构化 `NOT_FOUND` 并提示先运行 `task-tree init`。无效的 actor/空白 workspace 在启动阶段以退出码 2 报 `INVALID_ARGUMENT`；正常媒体输入、工具参数错误、领域错误通过工具结果返回，由宿主显示。
 - `version` 输出包版本；`--version` 输出 `task-tree <version>`。
+- `export [path] [--format json|markdown] [-o FILE]` 从同一读事务导出一个工作区；默认 `--format json`、`-o -` 写标准输出。`--format markdown` 只输出供人审阅的有损视图，**不可导入**。写文件时先在目标目录创建临时文件再原子替换，失败不留下半成品；工作区不存在时返回 `NOT_FOUND`。JSON 含完整历史与活动认领的 `claim_id`/`fence` 等敏感信息，按敏感文件保管，不要贴入聊天、日志或公开仓库。
+- `import SNAPSHOT [path] [--actor 标签] [--json]` 只恢复到全新/空工作区；`SNAPSHOT` 可为文件或 `-`（标准输入）。校验通过后先在目标目录构建临时数据库并恢复全部表，再原子发布为 `.task-tree/tree.db`；已有工作区（哪怕数据库不是合法 SQLite）返回 `PROJECT_EXISTS`，不覆盖、不合并，失败不留下临时文件或半初始化的 `.task-tree/`。`--actor` 省略时与 `init` 相同（环境变量、登录用户、`owner`），仅记为导入操作者，不替换快照中的历史归属。JSON 输出含 `project`、`schema_version`、`format_version`、`digest` 与 `counts`。
+- 快照信封为 `task-tree-snapshot` v1，摘要为去掉 `integrity` 字段后规范化 JSON 的 SHA-256，用于发现损坏/非预期改动而非身份认证或加密。当前没有远端合并、在线同步或实时热备份；备份语义与格式细节见[架构设计](architecture.md#68-快照导出导入与恢复)。
 
 ## 5. 在 Agent 宿主中接入 MCP 与 SKILL
 
@@ -172,7 +182,8 @@ with TaskTree.open(workspace / ".task-tree" / "tree.db", actor="alice") as tree:
 
 - 入口位于 [`src/task_tree/core/service.py`](../src/task_tree/core/service.py) 的 `TaskTree`；导出错误码与异常见 [`src/task_tree/errors.py`](../src/task_tree/errors.py)；MCP 薄适配位于 [`src/task_tree/mcp_server.py`](../src/task_tree/mcp_server.py)。
 - 所有修改类调用记录事件与 actor；时间由可注入 `Clock` 产生。失败抛出 `TaskTreeError`，`code` 为稳定字符串，`details` 含字段/实体信息。
-- 文档修订、产出、沉淀、事件与幂等记录不可改删。当前 `0.2.0.dev0` 可通过 `search`、`branch_archive`、`branch_restore` 与 `tree_overview(include_archived=..., dormant_after_days=...)` 使用搜索/归档/休眠能力；`output_add`/`sediment_add` 可传 `idempotency_key`。导出/导入与宿主插件仍未实装，属于后续范围。
+- 文档修订、产出、沉淀、事件与幂等记录不可改删。当前 `0.2.0.dev0` 可通过 `search`、`branch_archive`、`branch_restore` 与 `tree_overview(include_archived=..., dormant_after_days=...)` 使用搜索/归档/休眠能力；`output_add`/`sediment_add` 可传 `idempotency_key`。宿主插件、叶子依赖与写范围提示仍未实装，属于后续范围。
+- 快照 API：已打开的 `TaskTree` 实例提供 `export_snapshot()`（返回带摘要的信封字典）与 `export_markdown()`（只读审阅文本）；无需先打开源工作区可用静态方法 `TaskTree.import_snapshot(target_workspace, actor=..., snapshot=<字典>)` 恢复到全新工作区。读 API 在同一事务里取数；导入会校验信封与全部语义不变量，不接受部分快照或合并模式。宿主插件、叶子依赖与写范围提示仍未实装，属于后续范围。
 
 ## 7. 构建与安装冒烟
 
@@ -192,7 +203,7 @@ uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 /tmp/task-tree-clean/bin/task-tree --version
 ```
 
-安装 wheel 会从包索引拉取 MCP 依赖（`mcp`、`pydantic` 及其传递依赖）。`dist/`、`.venv/`、`.task-tree/` 与测试缓存已在 [`.gitignore`](../.gitignore) 中忽略，不应提交。2026-12-17 由 `uv build` 生成的 `0.2.0.dev0` wheel 已在临时全新 venv 安装，`task-tree --version` 返回 `0.2.0.dev0` 且 `init --json` 成功；这仅是干净安装 smoke，不替代 MCP 宿主验收。
+安装 wheel 会从包索引拉取 MCP 依赖（`mcp`、`pydantic` 及其传递依赖）。`dist/`、`.venv/`、`.task-tree/` 与测试缓存已在 [`.gitignore`](../.gitignore) 中忽略，不应提交。2026-12-17 由 `uv build` 生成的 `0.2.0.dev0` wheel（已包含快照功能）在临时全新 venv 安装通过：`task-tree --version` 返回 `0.2.0.dev0`，`init --json`、JSON/Markdown 导出、从 JSON 导入全新工作区及再次导出均成功，源与恢复后的 `data` 完全相等；这仅是干净安装 smoke，不替代 MCP 宿主验收。
 
 ## 8. 持续集成
 
@@ -205,9 +216,9 @@ uv pip install --python /tmp/task-tree-clean/bin/python dist/task_tree-*.whl
 
 本地未运行过的平台/版本不要宣称已通过；以 GitHub Actions 结果与 [兼容性记录](compat.md) 为准。
 
-`0.1.0` 的候选提交曾在四组远端 CI 上通过；`0.2.0.dev0` 开发切片提交 `a3c39f7` 的四组远端 CI 也[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，记录见[兼容性记录](compat.md)。不要将前一版本的运行结果当作当前提交的证明。
+`0.1.0` 的候选提交曾在四组远端 CI 上通过；`0.2.0.dev0` 第一切片提交 `a3c39f7` 的四组远端 CI 也[全部通过](https://github.com/ayukyo/task-tree/actions/runs/50025100781)，记录见[兼容性记录](compat.md)。快照导出/导入是之后的改动，其远端 CI 结果以该提交的 Actions 记录为准；不要将前一版本的运行结果当作当前提交的证明。
 
 ## 9. 文档与实现状态
 
 - 需求与架构文档保留“草案”措辞的是产品/协议层面的设计；当前开发版已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、20 个 MCP 工具与信封格式同步到架构文档第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与 [工具参考](../skills/task-tree/references/tools.md) 为准。
-- 当前包版本 `0.2.0.dev0`（未发布）：M3 第一切片已实装并通过 WSL 完整自动化与四组远端 CI，但导出/导入、真实自举与真实宿主新工具重测尚未完成。Cursor CLI 与 Codex CLI 的双会话验收属于 `v0.1.0`，见[兼容性记录](compat.md)；Claude Code 与 DSH 未验证。后续范围以[开发计划](development-plan.md)为准，不把规划中的导出/导入等能力当作已可用功能。
+- 当前包版本 `0.2.0.dev0`（未发布）：M3 的搜索/归档/幂等第一切片与后续 JSON/Markdown 快照导出/导入均已实装并通过本地 WSL 完整自动化与 Windows 非 MCP 回归；真实自举、真实宿主重测与 `v0.2.0` 发布尚未完成。Cursor CLI 与 Codex CLI 的双会话验收属于 `v0.1.0`，见[兼容性记录](compat.md)；Claude Code 与 DSH 未验证。后续范围以[开发计划](development-plan.md)为准，不把规划中的叶子依赖、宿主插件等能力当作已可用功能。

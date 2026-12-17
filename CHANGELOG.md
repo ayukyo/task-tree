@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
 ### 新增
 
 - **树总览显示活动认领人**：`tree_overview` 的每个节点条目新增 `active_claim`，对当前仍有效且未释放的叶子认领返回 `{actor, expires_at}`，其他节点为 `null`；与 `node_get` 保持一致，不暴露 `claim_id`/fence。协调者无需逐叶调用 `node_get` 即可看出谁在执行哪个叶子；不改 schema、工具数或既有字段。
@@ -11,14 +13,13 @@
 ### 验证
 
 - 新增/扩展 `tests/test_claims.py` 与 `tests/test_mcp.py` 断言：认领后总览显示执行者与过期时间，续租后更新、过期/释放/完成后清除，且不泄露认领凭据。
-- 本地回归：WSL2 Ubuntu + CPython 3.10.12 完整套件 133 passed（含真实 stdio MCP）；Windows + CPython 3.15.0 排除 `tests/test_mcp.py` 后 124 passed；两侧 Ruff 检查与格式检查通过。提交 `66e126d` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)（Ubuntu/Windows × Python 3.10/3.14）；尚未发布或更新版本标签。
-- 维护者本机把稳定 `v0.3.0` 安装到 Claude Code 与 Codex 的用户级全局环境；Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 各经新注册 MCP 实际调用 `tree_overview`，读取到同一真实项目的 6 个可见节点。未发布开发版没有安装到全局环境。
+- 功能实现提交 `66e126d` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)（Ubuntu/Windows × Python 3.10/3.14）。
+- `0.4.0` 版本回归：WSL2 Ubuntu + CPython 3.10.12 完整套件 **133 passed**（含真实 stdio MCP）；Windows + CPython 3.15.0 排除 `tests/test_mcp.py` 后 **124 passed**；`uv lock --check`、Ruff 检查与格式检查通过。本地构建的 `task_tree-0.4.0-py3-none-any.whl` 在全新 WSL2 虚拟环境安装后，通过带版本断言的 CLI + MCP stdio 冒烟。
+- 本版本以 annotated tag `v0.4.0` 发布；远端 CI、标签发布流水线与维护者本机全局宿主同步结果在流水线完成后补录。
 
 ### 文档
 
-- **`v0.3.0` 发布后 M3 真实宿主补测（2026-12-17）**：新增 [v0.3.0 M3 真实宿主补测证据](docs/evidence/v0.3.0-m3-host-retest.md)，记录在 `task-tree 0.3.0` 上使用 Claude Code `2.1.351` 与 DeepSeek Harness（DSH）`0.3.0-rc.1` 各完成一次 M3 单会话真实验收：项目级 SKILL 加载、MCP 认领/产出/沉淀/检索/叶子完成闭环；DSH 另实测归档/恢复与 `include_archived` 可见性，Claude Code 另实测 JSON/Markdown 导出、全新目录恢复后 `data` 等价、重复导入 `PROJECT_EXISTS` 与 Markdown `SNAPSHOT_INVALID`。同步更新兼容性矩阵、需求验收状态、开发计划/说明、架构接入表、README 与文档索引。
-- **稳定版本全局安装记录**：新增 [v0.3.0 全局宿主安装验证](docs/evidence/v0.3.0-global-host-install.md)，记录稳定标签技能/wheel 摘要、Claude Code 与 Codex 的用户级 MCP 注册、真实只读调用结果、未验证边界与后续稳定里程碑的同步约定；开发与测试说明补充通用步骤，README 与文档索引增加入口。
-- 本次只补录发布后证据，**未修改包代码、MCP 工具面、schema、版本号或 `v0.3.0` 标签**，也未发布 PyPI；Cursor 的 M3 复测仍被周配额阻断。Claude Code 与 DSH 均仅完成单会话补测，没有多会话并发、租约接手、旧凭证拒绝或原会话恢复证据，因此不写成“已支持”。
+- 包版本由 `0.3.0` 升至 `0.4.0`；同步 README、开发计划、开发与测试说明、架构与需求验收状态。工具面仍为 20 个，数据库 schema 仍为 v3，不改领域状态机与既有字段。
 
 ## [0.3.0] - 2026-12-17
 
@@ -43,6 +44,12 @@
 - 工作流经 `actionlint` 检查通过；本地模拟发布流程得到 `task_tree-0.3.0-py3-none-any.whl` 与 sdist，在全新 venv 与独立缓存/环境的 `uvx` 中分别通过带版本断言的 CLI + MCP stdio 冒烟。
 - 实现提交 `fc07846` 的[四组远端 CI 全部通过](https://github.com/ayukyo/task-tree/actions/runs/50076483322)（Ubuntu/Windows × Python 3.10/3.14）。
 - annotated tag `v0.3.0` 已推送并触发 [Release run 50078223314](https://github.com/ayukyo/task-tree/actions/runs/50078223314)：构建、分发物安装与 CLI/MCP stdio 冒烟 job 成功，PyPI 发布 job 按开关默认跳过；公开标签的 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree --version` 与隔离安装后的 `task-tree --version` 均返回 `task-tree 0.3.0`；文档提交 `7b79247` 的四组 CI 也全部通过。
+
+### 发布后补录
+
+- **M3 真实宿主补测（2026-12-17）**：新增 [v0.3.0 M3 真实宿主补测证据](docs/evidence/v0.3.0-m3-host-retest.md)，记录在 `task-tree 0.3.0` 上使用 Claude Code `2.1.351` 与 DeepSeek Harness（DSH）`0.3.0-rc.1` 各完成一次 M3 单会话真实验收：项目级 SKILL 加载、MCP 认领/产出/沉淀/检索/叶子完成闭环；DSH 另实测归档/恢复与 `include_archived` 可见性，Claude Code 另实测 JSON/Markdown 导出、全新目录恢复后 `data` 等价、重复导入 `PROJECT_EXISTS` 与 Markdown `SNAPSHOT_INVALID`。同步更新兼容性矩阵、需求验收状态、开发计划/说明、架构接入表、README 与文档索引。
+- **稳定版本全局安装记录（2026-12-17）**：新增 [v0.3.0 全局宿主安装验证](docs/evidence/v0.3.0-global-host-install.md)，记录稳定标签技能/wheel 摘要、Claude Code 与 Codex 的用户级 MCP 注册、真实只读调用结果、未验证边界与后续稳定里程碑的同步约定；开发与测试说明补充通用步骤，README 与文档索引增加入口。
+- 以上只补录发布后证据，**未修改包代码、MCP 工具面、schema、版本号或 `v0.3.0` 标签**，也未发布 PyPI；Cursor 的 M3 复测仍被周配额阻断。Claude Code 与 DSH 均仅完成单会话补测，没有多会话并发、租约接手、旧凭证拒绝或原会话恢复证据，因此不写成“已支持”。
 
 ### 已知限制
 

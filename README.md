@@ -44,13 +44,13 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.3.0 已发布：M4 的首个“可信分发与安装验证”切片已交付。** 版本标签会触发 `release.yml`：先在 Python 3.10 上运行完整测试与 Ruff，再构建 sdist/wheel，把 wheel 装进全新虚拟环境并通过 CLI 与真实 MCP stdio 会话完成“初始化 → 列 20 个工具 → 建分支写入 → 回读”冒烟，同时用 `uvx --from <wheel>` 的临时环境重跑同一冒烟。所有第三方 Actions 固定 commit SHA；PyPI 可信发布（OIDC，无长期 token）已配置为 tag 上由仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 显式开启的独立 job。**当前尚未配置 PyPI Trusted Publisher 并保持开关关闭，所以 PyPI 上还没有 `task-tree` 包，真实上传未执行。** `v0.3.0` 标签的[发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50078223314)构建/冒烟成功，PyPI job 按开关跳过；公开标签的 `uvx` 与隔离 `uv tool install` 均返回 `task-tree 0.3.0`。可通过 Git 标签直接安装运行（见下方快速开始）。本切片发布实现没有新增 MCP 工具、没有修改 schema 或任务语义，也没有新增宿主验收；自动化结果为 WSL 完整套件 132 项、Windows 非 MCP 123 项，证据见 [v0.3.0 分发与安装验证记录](docs/evidence/v0.3.0-distribution-verification.md)。
+**v0.4.0 已发布（2026-12-18）：树总览可直接看出谁在叶子任务上执行。** `tree_overview` 的每个节点条目新增只读 `active_claim`：当前有效的叶子认领显示执行者与过期时间，其他节点为 `null`，不暴露认领凭据；续租后更新，过期、释放或完成后清除。协调者不再需要逐叶调用 `node_get` 才能看清占用情况。本版保持 20 个 MCP 工具、schema v3、既有字段和任务语义不变；本地回归为 WSL2 完整套件 **133 passed**、Windows 非 MCP **124 passed**，Ruff 与锁文件检查通过，本地 wheel 在全新虚拟环境通过真实 CLI + MCP stdio 冒烟。`v0.4.0` 以 annotated tag 发布，GitHub Actions 与发布流水线结果在完成后补录。
+
+**v0.3.0（历史版本）：M4 的首个“可信分发与安装验证”切片已交付。** 版本标签会触发 `release.yml`：先在 Python 3.10 上运行完整测试与 Ruff，再构建 sdist/wheel，把 wheel 装进全新虚拟环境并通过 CLI 与真实 MCP stdio 会话完成“初始化 → 列 20 个工具 → 建分支写入 → 回读”冒烟，同时用 `uvx --from <wheel>` 的临时环境重跑同一冒烟。所有第三方 Actions 固定 commit SHA；PyPI 可信发布（OIDC，无长期 token）已配置为 tag 上由仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 显式开启的独立 job。**当前尚未配置 PyPI Trusted Publisher 并保持开关关闭，所以 PyPI 上还没有 `task-tree` 包，真实上传未执行。** `v0.3.0` 标签的[发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50078223314)构建/冒烟成功，PyPI job 按开关跳过；公开标签的 `uvx` 与隔离 `uv tool install` 均返回 `task-tree 0.3.0`。可通过 Git 标签直接安装运行（见下方快速开始）。本切片发布实现没有新增 MCP 工具、没有修改 schema 或任务语义，也没有新增宿主验收；自动化结果为 WSL 完整套件 132 项、Windows 非 MCP 123 项，证据见 [v0.3.0 分发与安装验证记录](docs/evidence/v0.3.0-distribution-verification.md)。
 
 **v0.3.0 发布后 M3 宿主补测（2026-12-17，文档补录）：** 按维护者“M3 待验收的项也要做”的要求，在 `task-tree 0.3.0` 上用 **Claude Code `2.1.351`** 与 **DeepSeek Harness（DSH）`0.3.0-rc.1`** 各完成一次真实 M3 单会话验收。两者都加载项目 SKILL，经 MCP 完成认领、产出、沉淀、检索与叶子完成闭环；DSH 实测分支归档/恢复及可见性过滤，Claude Code 实测 JSON/Markdown 导出、全新目录恢复后 `data` 完全相等、重复导入被拒与 Markdown 不可导入。**这是单会话、各用独立工作区的补测，不是并发/租约接手/原会话恢复验收，因此两款宿主均不写成“已支持”。** Cursor 的 M3 复测仍被周配额阻断，PyPI 仍未上传。完整环境和数据库回查见[v0.3.0 M3 真实宿主补测证据](docs/evidence/v0.3.0-m3-host-retest.md)。
 
 **维护者本机全局宿主安装（`v0.3.0`）：** 已把稳定标签的完整 SKILL 安装到用户级 `~/.claude/skills/task-tree` 与 `~/.agents/skills/task-tree`，并通过各宿主 CLI 注册用户级 `task-tree` MCP（Windows 宿主调用 WSL2 内持久安装的 `task-tree 0.3.0`，不传 `--workspace` 以读取宿主当前目录所属的树）。真实 Claude Code `2.1.351` 与 Codex CLI `0.178.0-alpha.5` 会话均经新注册的 MCP 调用 `tree_overview`，读到同一真实项目与 6 个可见节点。**这是安装落位与只读读取验证，不是全局技能自动触发、写路径或多会话验收；尚未发布的开发版没有安装到全局环境。** 命令、产物摘要与边界见[v0.3.0 全局宿主安装验证](docs/evidence/v0.3.0-global-host-install.md)。
-
-**未发布开发版（基于 `v0.3.0`）：** `tree_overview` 的节点条目将增加只读的 `active_claim`（仅 `actor`/`expires_at`，不暴露认领凭据），让协调者不必逐叶查询即可看见谁在执行；实现提交 `66e126d` 的[四组远端 CI 已全部通过](https://github.com/ayukyo/task-tree/actions/runs/50094020280)，列入 [Unreleased 变更记录](CHANGELOG.md)，未改变版本号、标签或已安装的 `v0.3.0` 产物。
 
 **v0.2.0（历史版本）：[M3 的长期使用与知识沉淀增强已交付。](https://github.com/ayukyo/task-tree/releases/tag/v0.2.0)** 在 `v0.1.0` 的 M1 内核、MCP Server、独立 SKILL 与 17 个 P0 工具之上，新增 `search`、`branch_archive`、`branch_restore`、休眠与来源更新提示，以及 `output_add`/`sediment_add` 的可选幂等键；MCP 工具面共 20 个，数据库自动迁移到 schema v3。另提供仅通过 CLI / Python 使用的 JSON 可搬运导出、只读 Markdown 审阅导出与非覆盖式导入；MCP 工具面不包含导出/导入。完整变更见 [CHANGELOG](CHANGELOG.md)。
 
@@ -69,15 +69,15 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ### 1. 安装并初始化工作区
 
-**从 Git 标签安装（`v0.3.0` 起）：** 不克隆仓库，直接用 uv 安装到用户工具环境。以下命令已在 WSL2 Ubuntu + uv 0.13.0 验证；`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.3.0"`，不能省略为 `uvx --from task-tree`。
+**从 Git 标签安装（当前 `v0.4.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。以下命令已在 WSL2 Ubuntu + uv 0.13.0 验证；`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.4.0"`，不能省略为 `uvx --from task-tree`。
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.4.0" task-tree
 task-tree --version
 task-tree init ~/work/my-project --actor alice --json
 ```
 
-若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task-tree <子命令>` 临时运行（本次验证了 `task-tree mcp` 经 `uvx` 安装后的真实 stdio 冒烟）。Windows 上使用相同命令，把工作区路径换为本地路径。
+若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.4.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。
 
 **从源码安装（开发与贡献）：**
 

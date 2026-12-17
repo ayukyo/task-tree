@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.6.0`** 新增只读 CLI 诊断 `task-tree doctor [path] [--json]`，核验已有工作区的目录、数据库、schema、SQLite 完整性、外键与项目主干并统计节点；旧 schema 为 warning，有错误退出 1。它不初始化、不迁移、不修复、不改任务状态，不新增 MCP 工具；工具面仍为 21 个，schema 仍为 v3。本地回归为 WSL2 **150 passed**、Windows 非 MCP **140 passed**，Ruff、格式与 `uv lock --check` 通过；本地 wheel 的安装/MCP 冒烟与安装版 `doctor` 对真实项目的只读检查通过。远端发布与宿主同步结果见[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。历史：`v0.5.0` 新增只读 `leaf_list`；`v0.4.1` 校准工具安全注解；`v0.4.0` 增加只读 `active_claim`；`v0.3.0` 交付分发基线；`v0.2.0` 交付搜索/归档恢复/幂等与快照；`v0.1.0` 交付内核与 MCP/SKILL。宿主实测历史与未验证项见[兼容性记录](compat.md)。
+> 当前实现进度：**`v0.6.0`** 新增只读 CLI 诊断 `task-tree doctor [path] [--json]`，核验已有工作区的目录、数据库、schema、SQLite 完整性、外键与项目主干并统计节点；旧 schema 为 warning，有错误退出 1。它不初始化、不迁移、不修复、不改任务状态，不新增 MCP 工具；工具面仍为 21 个，schema 仍为 v3。本地回归为 WSL2 **150 passed**、Windows 非 MCP **140 passed**，Ruff、格式与 `uv lock --check` 通过；本地 wheel 的安装/MCP 冒烟与安装版 `doctor` 对真实项目的只读检查通过。发布提交 `f439c2a` 的四组 CI 与 `v0.6.0` 标签 Release 流水线通过（PyPI job skipped），维护者已从标签安装到 WSL2、把完整 SKILL 同步到 Claude Code 与 Codex 用户级目录，两宿主各完成一次真实加载技能、连接 MCP 与只读 `tree_overview`；细节与边界见[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。历史：`v0.5.0` 新增只读 `leaf_list`；`v0.4.1` 校准工具安全注解；`v0.4.0` 增加只读 `active_claim`；`v0.3.0` 交付分发基线；`v0.2.0` 交付搜索/归档恢复/幂等与快照；`v0.1.0` 交付内核与 MCP/SKILL。宿主实测历史与未验证项见[兼容性记录](compat.md)。
 
 ## 1. 环境要求
 
@@ -12,7 +12,7 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.6.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **140** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **150** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与 `uv lock --check` 通过。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测沿用同一 WSL2 MCP 接入方式。
+本地在 `0.6.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **140** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、SKILL 契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **150** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与 `uv lock --check` 通过。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与 `v0.6.0` 的 Claude Code/Codex 用户级只读验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
@@ -273,4 +273,4 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、21 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.6.0`：在 `0.5.0` 的 21 工具、schema v3 之上，仅新增只读 CLI 诊断 `doctor`；不新增 MCP 工具，既有字段、写路径和宿主支持结论未变。发布与宿主同步结果待补入[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。M3 的搜索/归档/幂等与快照仍由本地 WSL 自动化、Windows 非 MCP 回归及发布流水线覆盖；`v0.3.0` 发布后，Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各补做一次真实 M3 单会话验收（各有边界），证据见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。Cursor 的 M3 复测仍被周配额阻断；后续范围以[开发计划](development-plan.md)为准，不把规划中的 PyPI 实际发布、叶子依赖、宿主插件等能力当作已可用功能。
+- 当前版本 `0.6.0`：在 `0.5.0` 的 21 工具、schema v3 之上，仅新增只读 CLI 诊断 `doctor`；不新增 MCP 工具，既有字段、写路径和宿主支持结论未变。发布提交 `f439c2a` 的四组 CI 与 `v0.6.0` 标签 Release 流水线通过（PyPI job skipped）；维护者已从标签安装到 WSL2、同步完整 SKILL 到 Claude Code/Codex 用户级目录，两宿主各完成一次真实只读 `tree_overview` 并返回 `meta.version=0.6.0`，但未验证自动触发、写路径、租约或并发，详见[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。M3 的搜索/归档/幂等与快照仍由本地 WSL 自动化、Windows 非 MCP 回归及发布流水线覆盖；`v0.3.0` 发布后，Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各补做一次真实 M3 单会话验收（各有边界），证据见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。Cursor 的 M3 复测仍被周配额阻断；后续范围以[开发计划](development-plan.md)为准，不把规划中的 PyPI 实际发布、叶子依赖、宿主插件等能力当作已可用功能。

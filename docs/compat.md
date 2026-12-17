@@ -182,7 +182,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 | --- | --- | --- |
 | WSL2 Ubuntu + CPython 3.10.12；Windows CPython 3.15.0（本机受限沙箱） | **150 passed** / **140 passed（非 MCP）**；Ruff、格式、`uv lock --check` 通过 | `0.6.0` 本地回归；新增 `doctor` 的只读打开、健康/旧 schema/损坏/未初始化/不迁移不改数据/CLI 退出码覆盖。Windows 排除 `tests/test_mcp.py`，不宣称该环境执行了 MCP 测试。 |
 | 全新 venv 安装本地候选 wheel | **通过（安装与协议冒烟）** | `task-tree --version` 返回 `0.6.0`；`scripts/smoke_installed.py --expected-version 0.6.0` 验证 21 工具与真实 MCP stdio；安装版 `doctor --json` 对真实项目报告 healthy，前后数据库 SHA-256 相同。 |
-| 远端 CI、标签发布与本机全局宿主同步 | **待发布后补齐** | 不能由本地候选结果外推；实际运行记录、标签产物、安装路径与宿主只读验证将在完成后补入本表。 |
+| 远端 CI、标签发布与本机全局宿主同步 | **通过（有边界）** | 发布提交 `f439c2a` 的四组 [CI run 50120600773](https://github.com/ayukyo/task-tree/actions/runs/50120600773) 全部成功；annotated tag `v0.6.0` 的 [Release run 50121063866](https://github.com/ayukyo/task-tree/actions/runs/50121063866) 测试/构建/安装冒烟成功、PyPI job skipped。从标签干净构建的 wheel 在 WSL2 安装为 `task-tree 0.6.0`（`INSTALLER=uv`，receipt 指向标签 wheel）；安装版 `doctor --json` 对真实项目返回 healthy、6 项检查通过，检查前后任务库 SHA-256 相同。完整 SKILL 逐字节同步到 Claude Code 与 Codex 用户级目录，两宿主各自真实加载技能并用既有用户级 MCP 完成一次只读 `tree_overview {}`，均返回 `meta.version=0.6.0`、同一真实项目与 7 个可见叶子。仅证明安装、发现、连接与只读读取，未验证自动触发、写路径、租约、并发或恢复。 |
 
 ## 4. 维护规则
 

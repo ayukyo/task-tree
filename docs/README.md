@@ -1,6 +1,6 @@
 # 文档索引
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.6.0` 新增只读 CLI 诊断 `task-tree doctor [path] [--json]`**：检查已有工作区的数据库可读性、schema、完整性、外键与主干，不初始化、不迁移、不修复、不改任务状态；MCP 工具面为 21 个，schema 仍为 v3，既有 MCP 字段、状态机与写路径不变。本地回归为 WSL2 **150 passed**、Windows 非 MCP **140 passed**，Ruff、格式与锁文件检查通过；功能提交 `a681ee9`。完整发布与宿主验证见[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。此前 `v0.5.0` 交付只读 `leaf_list`（21 个 MCP 工具），`v0.4.1` 校准工具安全注解，`v0.4.0` 增加只读 `active_claim`，`v0.3.0` 交付分发基线，`v0.2.0` 交付搜索/归档/幂等与快照，`v0.1.0` 交付内核与 MCP/SKILL。真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)；PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.6.0` 新增只读 CLI 诊断 `task-tree doctor [path] [--json]`**：检查已有工作区的数据库可读性、schema、完整性、外键与主干，不初始化、不迁移、不修复、不改任务状态；MCP 工具面为 21 个，schema 仍为 v3，既有 MCP 字段、状态机与写路径不变。本地回归为 WSL2 **150 passed**、Windows 非 MCP **140 passed**，Ruff、格式与锁文件检查通过；功能提交 `a681ee9`。发布提交 `f439c2a` 的四组 CI、标签发布与安装冒烟通过，维护者已同步 Claude Code/Codex 用户级技能并各完成一次真实只读连接；完整记录见[v0.6.0 发布验证记录](evidence/v0.6.0-release-verification.md)。此前 `v0.5.0` 交付只读 `leaf_list`（21 个 MCP 工具），`v0.4.1` 校准工具安全注解，`v0.4.0` 增加只读 `active_claim`，`v0.3.0` 交付分发基线，`v0.2.0` 交付搜索/归档/幂等与快照，`v0.1.0` 交付内核与 MCP/SKILL。真实用法见[开发与测试说明](development.md)，宿主实测状态与边界见[兼容性记录](compat.md)；PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 

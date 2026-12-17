@@ -12,7 +12,7 @@
 
 - 新增 `tests/test_doctor.py`（11 个测试，含 CLI 子进程内部测试）；覆盖健康库、缺失工作区、未初始化、旧 schema、无 schema、过高 schema、损坏库、完整性与项目异常、只读连接不创建/迁移且任务数据不变、CLI 文本/JSON 输出与退出码。`0.6.0` 本地回归为 WSL2 完整套件 **150 passed**、Windows 排除 `tests/test_mcp.py` 后 **140 passed**，Ruff、格式与 `uv lock --check` 通过。
 - 本地候选 wheel 安装到全新 WSL2 venv 后通过带版本断言的 21 工具 MCP stdio 冒烟；安装版对真实项目执行 `doctor --json` 返回 `ok=true/status=healthy`、6 项检查通过、schema v3、8 分支/10 叶子/1 归档节点，前后任务库 SHA-256 相同。候选产物摘要及通过真实 CLI/MCP 的安装验证见[v0.6.0 发布验证记录](docs/evidence/v0.6.0-release-verification.md)。
-- 远端 CI、annotated tag `v0.6.0` 的构建/安装冒烟以及从标签同步 Claude Code/Codex 的结果，待实际完成后补入上述证据与本记录；不把本地准备写成远端或宿主已通过。
+- 发布准备提交 `f439c2a` 的四组 GitHub Actions CI（run `50120600773`）通过；annotated tag `v0.6.0` 触发 Release run `50121063866`，标签产物的构建/安装冒烟成功，PyPI job `skipped`。维护者从该标签干净构建并在 WSL2 用 `uv tool install` 安装 `0.6.0`，`doctor --json` 对真实项目报告 healthy 且前后任务库哈希不变；完整 SKILL 同步到 Claude Code 与 Codex 用户级目录，两宿主分别真实加载技能、通过既有用户级 MCP 连接并完成只读 `tree_overview`，均返回 `meta.version=0.6.0` 与同一真实项目。该验证仅覆盖安装落位、连接与只读读取，不等同于自动触发、写路径或并发验收。细节、产物摘要、备份与边界见[v0.6.0 发布验证记录](docs/evidence/v0.6.0-release-verification.md)。
 
 ### 文档
 

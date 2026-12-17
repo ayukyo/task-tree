@@ -44,7 +44,7 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.6.0：新增只读工作区诊断命令 `task-tree doctor [path] [--json]`。** 在初始化、打开或排障前，维护者与 Agent 可以不通过会扩展内核的读写入口，直接检查已有工作区：报告目录、数据库、schema、`PRAGMA integrity_check`、外键与项目主干，并给出节点计数。它不初始化、不迁移、不修复、不改任务状态；健康退出 0，发现错误退出 1，旧 schema 以 warning 报告且仍不改库。MCP 工具面保持 21 个，schema 仍为 v3，既有 MCP 工具、字段、状态机与写路径不变。本地回归为 WSL2 完整套件 **150 passed**、Windows 非 MCP **140 passed**，Ruff、格式与锁文件检查通过，功能提交 `a681ee9`；完整证据见[v0.6.0 发布验证记录](docs/evidence/v0.6.0-release-verification.md)。
+**v0.6.0：新增只读工作区诊断命令 `task-tree doctor [path] [--json]`。** 在初始化、打开或排障前，维护者与 Agent 可以不通过会扩展内核的读写入口，直接检查已有工作区：报告目录、数据库、schema、`PRAGMA integrity_check`、外键与项目主干，并给出节点计数。它不初始化、不迁移、不修复、不改任务状态；健康退出 0，发现错误退出 1，旧 schema 以 warning 报告且仍不改库。MCP 工具面保持 21 个，schema 仍为 v3，既有 MCP 工具、字段、状态机与写路径不变。本地回归为 WSL2 完整套件 **150 passed**、Windows 非 MCP **140 passed**，Ruff、格式与锁文件检查通过，功能提交 `a681ee9`；发布提交 `f439c2a` 的四组 CI 与 `v0.6.0` 标签发布流水线通过（PyPI 上传 job skipped），维护者已从标签安装到 WSL2 并同步完整 SKILL 到 Claude Code/Codex 用户级目录，两宿主各完成一次真实只读连接验证。完整证据与边界见[v0.6.0 发布验证记录](docs/evidence/v0.6.0-release-verification.md)。
 
 **v0.5.0（历史版本）：新增只读叶子工作队列 `leaf_list`。** 协调者与 Agent 可以按叶子有效状态、当前有效认领人和分支子树筛选（AND），按稳定创建顺序获得有界摘要与分页游标。有效状态与当前认领人由现有租约在读取时派生；MCP 工具面增至 21 个，schema 仍为 v3。本地回归为 WSL2 完整套件 **137 passed**、Windows 非 MCP **127 passed**；功能提交 `1b5cd79`，发布提交 `a16b333` 的[四组 CI](https://github.com/ayukyo/task-tree/actions/runs/50109589786)与 annotated tag `v0.5.0` 的[标签发布流水线](https://github.com/ayukyo/task-tree/actions/runs/50110105836)均成功，PyPI job 按开关跳过（仍未上传）。当时已从该标签同步本机 Claude Code 与 Codex 并完成只读 `tree_overview`/`leaf_list` 调用，边界见[v0.5.0 发布验证记录](docs/evidence/v0.5.0-release-verification.md)。
 

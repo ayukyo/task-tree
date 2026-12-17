@@ -12,7 +12,7 @@
 ### 验证
 
 - 新增 `tests/test_cli_overview.py`（10 个测试）：覆盖按真实父子关系缩进、页外父节点作为独立根、归档/休眠/活动认领/阻塞标记、参数校验范围、游标分页、环境变量路径、单对象 JSON、错误信封、缺库不初始化与读取前后任务库不变；`0.8.0` 本地回归为 WSL2 完整套件 **170 passed**、Windows 排除 `tests/test_mcp.py` 后 **160 passed**，Ruff、格式与 `uv lock --check` 通过。
-- 候选 wheel/sdist 摘要、全新 venv 安装与真实 MCP stdio 冒烟结果见[v0.8.0 发布验证记录](docs/evidence/v0.8.0-release-verification.md)。远端 CI、标签 Release 与维护者本机双宿主同步结果将在发布后补录到同一证据文件；不把尚未执行的项目写成通过。
+- 候选与标签 wheel/sdist 摘要、全新 venv 安装与真实 MCP stdio 冒烟、四组 CI、标签 Release、WSL2 全局安装以及维护者本机 Claude Code/Codex 用户级技能同步和只读复测结果见[v0.8.0 发布验证记录](docs/evidence/v0.8.0-release-verification.md)。PyPI 上传仍 skipped。
 
 ## [0.7.1] - 2026-12-18
 

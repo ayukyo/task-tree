@@ -543,8 +543,12 @@ task-tree/
 
 ```python
 TaskTree.event_list(
-    before_seq=None, limit=20, actor=None, event_type=None,
-    event_types=None, actors=None,
+    before_seq=None,
+    limit=20,
+    actor=None,
+    event_type=None,
+    event_types=None,
+    actors=None,
 )
 ```
 

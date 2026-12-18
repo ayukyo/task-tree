@@ -103,6 +103,27 @@ def _normalize_actor(actor: Any) -> str:
     return require_text(actor, "actor", max_length=MAX_ACTOR_LENGTH, single_line=True)
 
 
+def _normalize_event_labels(values: Any, *, field: str, max_length: int) -> tuple[str, ...]:
+    if not isinstance(values, (list, tuple, set, frozenset)) or not values:
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"{field} must be a non-empty collection of labels.",
+            details={"field": field},
+        )
+    labels = [
+        require_text(
+            value,
+            field,
+            max_length=max_length,
+            single_line=True,
+        )
+        for value in values
+    ]
+    if isinstance(values, (set, frozenset)):
+        labels.sort()
+    return tuple(dict.fromkeys(labels))
+
+
 def _require_id(value: Any, field: str) -> str:
     text = require_text(value, field, max_length=MAX_ID_LENGTH, single_line=True)
     try:
@@ -1229,6 +1250,8 @@ class TaskTree:
         before_seq: int | None = None,
         event_type: str | None = None,
         actor: str | None = None,
+        event_types: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
+        actors: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
     ) -> dict[str, Any]:
         """List newest-first audit envelopes without exposing event payloads.
 
@@ -1241,6 +1264,18 @@ class TaskTree:
         before = (
             require_int(before_seq, "before_seq", minimum=1) if before_seq is not None else None
         )
+        if event_type is not None and event_types is not None:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "event_type and event_types cannot be used together.",
+                details={"field": "event_types"},
+            )
+        if actor is not None and actors is not None:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "actor and actors cannot be used together.",
+                details={"field": "actors"},
+            )
         event_type_value = (
             None
             if event_type is None
@@ -1256,6 +1291,20 @@ class TaskTree:
             if actor is None
             else require_text(actor, "actor", max_length=MAX_ACTOR_LENGTH, single_line=True)
         )
+        selected_types = (event_type_value,) if event_type_value is not None else ()
+        if event_types is not None:
+            selected_types = _normalize_event_labels(
+                event_types,
+                field="event_types",
+                max_length=MAX_EVENT_TYPE_LENGTH,
+            )
+        selected_actors = (actor_value,) if actor_value is not None else ()
+        if actors is not None:
+            selected_actors = _normalize_event_labels(
+                actors,
+                field="actors",
+                max_length=MAX_ACTOR_LENGTH,
+            )
 
         with self.db.read_tx() as conn:
             project = self._project(conn)
@@ -1268,12 +1317,12 @@ class TaskTree:
             if before is not None:
                 query += " AND seq < ?"
                 parameters.append(before)
-            if event_type_value is not None:
-                query += " AND type = ?"
-                parameters.append(event_type_value)
-            if actor_value is not None:
-                query += " AND actor = ?"
-                parameters.append(actor_value)
+            if selected_types:
+                query += f" AND type IN ({', '.join('?' for _ in selected_types)})"
+                parameters.extend(selected_types)
+            if selected_actors:
+                query += f" AND actor IN ({', '.join('?' for _ in selected_actors)})"
+                parameters.extend(selected_actors)
             query += " ORDER BY seq DESC LIMIT ?"
             parameters.append(page_limit + 1)
             rows = conn.execute(query, parameters).fetchall()
@@ -1306,7 +1355,12 @@ class TaskTree:
                 "schema_version": self.db.schema_version(),
                 "events": events,
                 "limit": page_limit,
-                "filters": {"type": event_type_value, "actor": actor_value},
+                "filters": {
+                    "type": event_type_value,
+                    "actor": actor_value,
+                    "types": list(selected_types),
+                    "actors": list(selected_actors),
+                },
                 "next_before": events[-1]["seq"] if has_more else None,
             }
 

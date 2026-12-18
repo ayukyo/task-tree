@@ -234,3 +234,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.15.0 终端只读审计时间线（2026-12-18）
 
 `v0.15.0` 新增 CLI-only `task-tree history [path]`（复用只读领域 `event_list`），不新增 MCP 工具（仍 21 个）、不改 schema v3、写路径或宿主支持边界。自动化覆盖倒序/游标、类型与 actor 精确过滤、凭据字段与载荷脱敏、认领事件叶子引用、归档节点历史仍可见、缺库不初始化、错误信封与真实事件写入后回查；本地 WSL2 完整套件 **233 passed**、Windows CPython 排除 MCP 后 **223 passed**，Ruff、格式与 `uv lock --check` 通过。标签产物、远端 CI/Release 及本机 Claude Code/Codex 同步与真实只读验证见[v0.15.0 发布验证记录](evidence/v0.15.0-release-verification.md)；不据此扩大跨会话或写路径支持声明。
+
+### v0.16.0 历史审计多值筛选（2026-12-18）
+
+`v0.16.0` 修复 `v0.15.0` 已对外文档承诺但未实现的 `history --type/--actor` 重复筛选：同维多值 OR、类型/actor 两维 AND、先去重再过滤分页；旧单值参数及 `filters.type`/`filters.actor` 保持兼容，返回新增规范化 `filters.types`/`filters.actors`。不新增 MCP 工具（仍 21 个）、不改 schema v3、写路径或宿主支持边界。自动化覆盖见 [v0.16.0 发布验证记录](evidence/v0.16.0-release-verification.md)；标签产物、远端 CI/Release 及本机 Claude Code/Codex 同步与真实只读验证也记录在该证据中，不据此扩大跨会话或写路径支持声明。

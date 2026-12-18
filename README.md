@@ -44,7 +44,7 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ## 当前状态
 
-**v0.15.0：终端新增不泄露载荷的只读审计时间线。** `task-tree history [path]` 让维护者无需直接读库即可查看工作区何时被谁改动：按事件序号从新到旧输出序号、事件类型、声称的操作者标签、实体类型/ID 与时间，支持 `--limit`（默认 20，1–100）、`--before N`、精确的 `--type`/`--actor` 过滤与 `--json`。它只返回元数据，不返回事件载荷或认领凭据；认领事件只显示叶子实体 ID，仍须通过 `show` 查看当前认领摘要。只查询，不写事件、不认领；自 `v0.5.0` 起工具面增至 21 个，本版不变，schema 仍为 v3，写路径未改。完整验证见[v0.15.0 发布验证记录](docs/evidence/v0.15.0-release-verification.md)。
+**v0.16.0：只读审计时间线支持真正的多值筛选。** `task-tree history [path]` 的 `--type` 与 `--actor` 均可重复：`--type leaf.claimed --type output.created --actor alice --actor bob` 匹配两种事件且操作者属于两人的记录。同一选项的多个值按 **OR** 匹配，类型与 actor 两维按 **AND** 组合，并先去重、过滤再分页。旧单值和 JSON 的 `filters.type`/`filters.actor` 保持兼容，同时返回规范化的 `filters.types`/`filters.actors`。它仍只返回元数据，不返回事件载荷、认领凭据或正文；认领事件只显示叶子实体 ID，当前状态仍用 `show` 查看。不新增 MCP 工具（仍 21 个），schema v3 与写路径未改。完整验证见[v0.16.0 发布验证记录](docs/evidence/v0.16.0-release-verification.md)。
 
 **v0.14.0（历史版本）：终端工作队列支持一次查看多个状态。** `task-tree leaves --status open --status blocked` 可重复传值，`leaf_list` 新增可选 `statuses` 数组，按固定状态顺序去重并先过滤再分页；单个 `status` 与旧 JSON 保持兼容，二者并用或空/未知列表返回 `INVALID_ARGUMENT`。MCP 仍为 21 个工具，schema 仍为 v3，只读语义与写路径未改。完整验证见[v0.14.0 发布验证记录](docs/evidence/v0.14.0-release-verification.md)。
 
@@ -93,15 +93,15 @@ MCP 与 SKILL 是两个独立发布物：内核强制的规则（独占认领、
 
 ### 1. 安装并初始化工作区
 
-**从 Git 标签安装（当前 `v0.15.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.15.0"`，不能省略为 `uvx --from task-tree`。
+**从 Git 标签安装（当前 `v0.16.0`）：** 不克隆仓库，直接用 uv 安装到用户工具环境。`task-tree` 目前**尚未发布到 PyPI**，所以必须带 `--from "git+...@v0.16.0"`，不能省略为 `uvx --from task-tree`。
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.15.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.16.0" task-tree
 task-tree --version
 task-tree init ~/work/my-project --actor alice --json
 ```
 
-若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.15.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看单个节点可运行 `task-tree show <node-id> ~/work/my-project --json`；从文档元数据取到 ID 后可运行 `task-tree doc <document-id> ~/work/my-project`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status open --status blocked --limit 20 --json`；检索已有知识可运行 `task-tree search "发布" ~/work/my-project --type document --limit 10 --json`（重复 `--type` 可组合类型，先过滤再分页）；列出文档修订可先运行 `task-tree revisions <document-id> ~/work/my-project`（或 `--json`）；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
+若 `task-tree` 不在 PATH，执行 `uv tool update-shell` 重开终端，或查看 `uv tool dir --bin`；也可以不常驻安装，用 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.16.0" task-tree <子命令>` 临时运行。Windows 上使用相同命令，把工作区路径换为本地路径。查看可见树可运行 `task-tree overview ~/work/my-project --max-depth 2`（或 `--json`）；查看单个节点可运行 `task-tree show <node-id> ~/work/my-project --json`；从文档元数据取到 ID 后可运行 `task-tree doc <document-id> ~/work/my-project`（或 `--json`）；查看工作队列可运行 `task-tree leaves ~/work/my-project --status open --status blocked --limit 20 --json`；检索已有知识可运行 `task-tree search "发布" ~/work/my-project --type document --limit 10 --json`（重复 `--type` 可组合类型，先过滤再分页）；审计历史可运行 `task-tree history ~/work/my-project --type leaf.claimed --type output.created --actor alice --limit 20 --json`；列出文档修订可先运行 `task-tree revisions <document-id> ~/work/my-project`（或 `--json`）；排查已有工作区时可先运行 `task-tree doctor ~/work/my-project`（或 `--json`），它只读检查现有数据库，不会替你初始化或迁移。
 
 **从源码安装（开发与贡献）：**
 
@@ -223,6 +223,7 @@ uv tool run ruff format --check .
 | [v0.12.0 发布验证记录](docs/evidence/v0.12.0-release-verification.md) | 终端只读 `revisions` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读验证。 |
 | [v0.13.0 发布验证记录](docs/evidence/v0.13.0-release-verification.md) | 搜索类型分面的测试先行、本地与远端回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读验证。 |
 | [v0.14.0 发布验证记录](docs/evidence/v0.14.0-release-verification.md) | 终端工作队列多状态筛选的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读验证。 |
+| [v0.16.0 发布验证记录](docs/evidence/v0.16.0-release-verification.md) | 修复 `history` 多值筛选契约：测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读验证。 |
 | [v0.15.0 发布验证记录](docs/evidence/v0.15.0-release-verification.md) | 终端只读审计时间线 `history` 的测试先行、本地回归、标签构建与安装、远端 CI/Release，以及本机 Claude Code/Codex 同步与只读验证。 |
 | [SKILL 入口](skills/task-tree/SKILL.md) | 面向 Agent 的使用协议；工具速查与失败恢复在 `references/`。 |
 | [变更记录](CHANGELOG.md) | 版本变更与已知限制。 |

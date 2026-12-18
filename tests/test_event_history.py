@@ -91,7 +91,7 @@ def test_event_list_returns_newest_first_sanitized_envelopes_and_paginates(
         assert first["project"]["id"] == before["project"]["id"]
         assert first["schema_version"] == 3
         assert first["limit"] == 3
-        assert first["filters"] == {"type": None, "actor": None}
+        assert first["filters"] == {"type": None, "actor": None, "types": [], "actors": []}
         items = first["events"]
         assert len(items) == 3
         assert [item["seq"] for item in items] == [8, 7, 6]
@@ -149,13 +149,23 @@ def test_event_list_filters_by_type_and_actor_before_paging(workspace, db_path, 
         claimed = tree.event_list(event_type="leaf.claimed")
         assert [item["type"] for item in claimed["events"]] == ["leaf.claimed"]
         assert claimed["events"][0]["actor"] == "writer-a"
-        assert claimed["filters"] == {"type": "leaf.claimed", "actor": None}
+        assert claimed["filters"] == {
+            "type": "leaf.claimed",
+            "actor": None,
+            "types": ["leaf.claimed"],
+            "actors": [],
+        }
         assert claimed["next_before"] is None
 
         reviewer = tree.event_list(actor="reviewer-b")
         assert [item["type"] for item in reviewer["events"]] == ["branch.created"]
         assert {item["actor"] for item in reviewer["events"]} == {"reviewer-b"}
-        assert reviewer["filters"] == {"type": None, "actor": "reviewer-b"}
+        assert reviewer["filters"] == {
+            "type": None,
+            "actor": "reviewer-b",
+            "types": [],
+            "actors": ["reviewer-b"],
+        }
 
         owner = tree.event_list(actor="owner", limit=1)
         assert [item["type"] for item in owner["events"]] == ["project.initialized"]
@@ -174,6 +184,58 @@ def test_event_list_filters_by_type_and_actor_before_paging(workspace, db_path, 
         older = tree.event_list(actor="writer-a", limit=2, before_seq=6)
         assert [item["seq"] for item in older["events"]] == [5, 4]
         assert older["next_before"] == 4
+    finally:
+        tree.close()
+
+
+def test_event_list_filters_by_multiple_types_and_actors_before_paging(workspace, db_path, clock):
+    _seed_events(workspace, db_path, clock)
+    tree = TaskTree.open(db_path, actor="reader", clock=clock)
+    try:
+        mixed = tree.event_list(
+            event_types=["leaf.claimed", "branch.created", "leaf.claimed"],
+            limit=2,
+        )
+        assert [item["seq"] for item in mixed["events"]] == [8, 4]
+        assert [item["type"] for item in mixed["events"]] == ["branch.created", "leaf.claimed"]
+        assert mixed["next_before"] == 4
+        assert mixed["filters"] == {
+            "type": None,
+            "actor": None,
+            "types": ["leaf.claimed", "branch.created"],
+            "actors": [],
+        }
+        older = tree.event_list(
+            event_types=("leaf.claimed", "branch.created"),
+            limit=2,
+            before_seq=mixed["next_before"],
+        )
+        assert [item["seq"] for item in older["events"]] == [2]
+        assert older["next_before"] is None
+
+        actors = tree.event_list(actors={"writer-a", "reviewer-b"}, limit=100)
+        assert [item["seq"] for item in actors["events"]] == [8, 7, 6, 5, 4, 3, 2]
+        assert actors["filters"] == {
+            "type": None,
+            "actor": None,
+            "types": [],
+            "actors": ["reviewer-b", "writer-a"],
+        }
+
+        combined = tree.event_list(
+            event_types=("branch.created", "leaf.claimed", "output.created"),
+            actors=("reviewer-b", "writer-a", "reviewer-b"),
+            limit=100,
+        )
+        assert [item["seq"] for item in combined["events"]] == [8, 5, 4, 2]
+        assert combined["filters"] == {
+            "type": None,
+            "actor": None,
+            "types": ["branch.created", "leaf.claimed", "output.created"],
+            "actors": ["reviewer-b", "writer-a"],
+        }
+        assert tree.event_list(event_types=["unknown.event"])["events"] == []
+        assert tree.event_list(actors=["nobody"])["events"] == []
     finally:
         tree.close()
 
@@ -219,6 +281,22 @@ def test_event_list_keeps_history_when_entity_is_archived(workspace, db_path, cl
         ({"actor": "x" * 129}, "actor"),
         ({"actor": 7}, "actor"),
         ({"actor": "writer-a\nraw"}, "actor"),
+        ({"event_types": []}, "event_types"),
+        ({"event_types": ()}, "event_types"),
+        ({"event_types": "leaf.claimed"}, "event_types"),
+        ({"event_types": ["leaf.claimed", 7]}, "event_types"),
+        ({"event_types": [""]}, "event_types"),
+        ({"event_types": ["x" * 65]}, "event_types"),
+        ({"event_types": ["leaf.claimed\nraw"]}, "event_types"),
+        ({"actors": []}, "actors"),
+        ({"actors": set()}, "actors"),
+        ({"actors": "writer-a"}, "actors"),
+        ({"actors": ["writer-a", 7]}, "actors"),
+        ({"actors": [""]}, "actors"),
+        ({"actors": ["x" * 129]}, "actors"),
+        ({"actors": ["writer-a\nraw"]}, "actors"),
+        ({"event_type": "leaf.claimed", "event_types": ["branch.created"]}, "event_types"),
+        ({"actor": "writer-a", "actors": ["reviewer-b"]}, "actors"),
     ],
 )
 def test_event_list_rejects_invalid_arguments(workspace, db_path, clock, kwargs, field):
@@ -247,7 +325,7 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
     assert first["schema_version"] == 3
     assert [item["seq"] for item in first["events"]] == [8, 7, 6]
     assert first["next_before"] == 6
-    assert first["filters"] == {"type": None, "actor": None}
+    assert first["filters"] == {"type": None, "actor": None, "types": [], "actors": []}
     text = json.dumps(first)
     assert data["claim_id"] not in text
     assert "PRIVATE-" not in text
@@ -270,7 +348,12 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
     filtered = _json(capsys)
     assert [item["type"] for item in filtered["events"]] == ["leaf.claimed"]
     assert filtered["events"][0]["entity_id"] == data["leaf_id"]
-    assert filtered["filters"] == {"type": "leaf.claimed", "actor": "writer-a"}
+    assert filtered["filters"] == {
+        "type": "leaf.claimed",
+        "actor": "writer-a",
+        "types": ["leaf.claimed"],
+        "actors": ["writer-a"],
+    }
     assert filtered["next_before"] is None
 
     assert main(["history", str(workspace), "--limit", "2"]) == 0
@@ -295,6 +378,60 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
     assert "- #4 2026-01-01T00:00:00.000Z leaf.claimed by writer-a" in human
     assert "  leaf " + data["leaf_id"] in human
 
+    common = [
+        "history",
+        str(workspace),
+        "--type",
+        "branch.created",
+        "--type",
+        "leaf.claimed",
+        "--type",
+        "output.created",
+        "--actor",
+        "writer-a",
+        "--actor",
+        "reviewer-b",
+        "--limit",
+        "2",
+        "--json",
+    ]
+    assert main(common) == 0
+    combined = _json(capsys)
+    assert [item["seq"] for item in combined["events"]] == [8, 5]
+    assert combined["next_before"] == 5
+    assert combined["filters"] == {
+        "type": None,
+        "actor": None,
+        "types": ["branch.created", "leaf.claimed", "output.created"],
+        "actors": ["writer-a", "reviewer-b"],
+    }
+    assert {"claim_id", "fence", "payload_json", "payload"}.isdisjoint(_all_keys(combined))
+    assert data["claim_id"] not in json.dumps(combined)
+    assert main([*common[:2], "--before", "5", *common[2:]]) == 0
+    older = _json(capsys)
+    assert [item["seq"] for item in older["events"]] == [4, 2]
+    assert older["next_before"] is None
+
+    assert (
+        main(
+            [
+                "history",
+                str(workspace),
+                "--type",
+                "branch.created",
+                "--type",
+                "output.created",
+                "--actor",
+                "reviewer-b",
+            ]
+        )
+        == 0
+    )
+    repeated_human = capsys.readouterr().out
+    assert "Filters: types=branch.created,output.created, actor=reviewer-b" in repeated_human
+    assert "- #8 " in repeated_human
+    assert "- #2 " not in repeated_human
+
 
 def test_history_cli_errors_and_missing_workspace(workspace, db_path, clock, capsys, tmp_path):
     _seed_events(workspace, db_path, clock)
@@ -308,6 +445,10 @@ def test_history_cli_errors_and_missing_workspace(workspace, db_path, clock, cap
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "error [INVALID_ARGUMENT]" in captured.err
+    assert main(["history", str(workspace), "--actor", "writer-a", "--actor", "", "--json"]) == 1
+    blank_actor = _json(capsys)
+    assert blank_actor["error"]["code"] == "INVALID_ARGUMENT"
+    assert blank_actor["error"]["details"] == {"field": "actors"}
 
     missing = tmp_path / "missing-history-workspace"
     assert main(["history", str(missing), "--json"]) == 1

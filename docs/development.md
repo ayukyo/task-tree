@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.15.0`** 新增终端只读审计时间线。CLI `task-tree history [path]` 复用只读领域 `TaskTree.event_list`，按事件序号从新到旧列出类型、声称的操作者标签、实体引用与时间，支持 `--limit`（默认 20，1–100）、`--before N`、精确 `--type`/`--actor` 与 `--json`。输出白名单不返回载荷、认领凭据或任务正文；认领事件仅将实体规范化为叶子引用，可再用 `show` 查看当前状态。它只查询，不写事件或任务，不新增 MCP 工具（仍 21 个），schema v3 与写路径未改。详细验证见[v0.15.0 发布验证记录](evidence/v0.15.0-release-verification.md)。
+> 当前实现进度：**`v0.16.0`** 修复历史审计的多值筛选契约。CLI `task-tree history [path]` 的 `--type`/`--actor` 现在可以重复：同一选项多个值按 OR 匹配，类型与 actor 两维按 AND 组合，先去重再过滤分页。领域 `TaskTree.event_list` 新增可选 `event_types`/`actors`（与旧单值互斥）；旧单值参数及 `filters.type`/`filters.actor` 保持兼容，结果始终带规范化的 `filters.types`/`filters.actors`。输出白名单仍不返回载荷、认领凭据或正文；认领事件仅规范化为叶子引用，不写事件或任务，不新增 MCP 工具（仍 21 个），schema v3 与写路径未改。详细验证见[v0.16.0 发布验证记录](evidence/v0.16.0-release-verification.md)。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,7 +14,7 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.15.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **222** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索及类型分面、节点上下文、文档阅读、修订目录、SKILL 契约、文档治理契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **232** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与锁一致性检查通过。`v0.12.0` 发布时的 188/198 及共享主干摘要维护后的 189/199 保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与 `v0.6.0` 至 `v0.13.0` 的 Claude Code/Codex 用户级只读验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.16.0` 版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **240** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索及类型分面、节点上下文、文档阅读、修订目录、历史审计及多值筛选、SKILL 契约、文档治理契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **250** 个用例（含 MCP stdio 协议测试）；两侧 Ruff、格式与锁一致性检查通过。`v0.15.0` 发布时的 233/223、`v0.12.0` 发布时的 198/188 及共享主干摘要维护后的 199/189 保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与 `v0.6.0` 至 `v0.16.0` 的 Claude Code/Codex 用户级只读验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
@@ -303,7 +303,7 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、21 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.15.0`：新增只读领域查询 `TaskTree.event_list` 与 CLI-only `task-tree history [path]`，按序号从新到旧显示事件元数据，支持 `--limit`（默认20，1–100）、`--before N`、精确 `--type`/`--actor`、`--json`。输出白名单不含载荷、`claim_id`、fence 或任务正文；认领事件只规范化为叶子引用。actor 是声称标签而非认证或在线证明；不修改事件/任务、归档、schema v3、21 个 MCP 工具或写路径。CLI/领域/技能契约先失败后通过，发布与真实宿主只读验证见[v0.15.0 发布验证记录](evidence/v0.15.0-release-verification.md)。历史版本与边界保持原记录。
+- 当前版本 `0.16.0`：修复 `history` 的 `--type`/`--actor` 多值筛选。领域 `TaskTree.event_list` 新增可选 `event_types`/`actors`，CLI 两个标志可重复；同维多值 OR、类型与 actor 两维 AND，去重后先过滤再按 `seq DESC` 分页。旧单值参数与 `filters.type`/`filters.actor` 保留，`filters.types`/`filters.actors` 始终为规范化数组。输出白名单、脱敏、归档可见性、缺库不初始化和只读语义保持不变；不修改事件/任务、schema v3、21 个 MCP 工具或写路径。测试先行与发布/双宿主只读验证见[v0.16.0 发布验证记录](evidence/v0.16.0-release-verification.md)，`v0.15.0` 首次引入历史审计的记录保留在下一节与历史证据。
 - 历史版本 `0.10.0`：新增 CLI-only `task-tree show <node_id> [path]`，复用 `node_get` 读取单个分支或叶子的字段、有效状态、活动认领摘要、来源更新、子节点、文档元数据、产出与沉淀；不新增 MCP 工具（仍 21 个）、schema、领域字段或写路径。CLI 与技能文档契约测试先失败后通过，本地回归与构建冒烟覆盖新视图的只读、归档、游标/上限、凭据隐藏与 JSON/错误信封；发布提交、CI/Release、标签安装与 Claude Code/Codex 真实只读 `show` 结果以[v0.10.0 发布验证记录](evidence/v0.10.0-release-verification.md)为准，不代表自动触发、写路径、租约或并发验收。M3 的搜索/归档/幂等与快照仍由本地 WSL 自动化、Windows 非 MCP 回归及发布流水线覆盖；`v0.3.0` 发布后，Claude Code `2.1.351` 与 DSH `0.3.0-rc.1` 各补做一次真实 M3 单会话验收（各有边界），证据见[v0.3.0 M3 真实宿主补测证据](evidence/v0.3.0-m3-host-retest.md)。Cursor 的 M3 复测仍被周配额阻断；后续范围以[开发计划](development-plan.md)为准，不把规划中的 PyPI 实际发布、叶子依赖、宿主插件等能力当作已可用功能。
 
 
@@ -315,3 +315,8 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 11. v0.15.0 终端只读审计时间线
 
 `TaskTree.event_list(before_seq=None, limit=20, actor=None, event_type=None)` 只读查询已有 `events`，先过滤再按 `seq DESC` 分页；`next_before` 用于延续下一页。返回事件元数据与规范化后的认领事件叶子引用，不投影 `payload_json` 原文，因此不含 `claim_id`、fence 或载荷内容。`actor`/`event_type` 均精确匹配；`event_type` 是 1–64 字符的非空单行标签，`actor` 是 1–128 字符的非空单行标签，空/超长/多行或非字符串参数返回 `INVALID_ARGUMENT`，合法但当前不存在的类型返回空页；`--actor` 是事件标签筛选，不是登录认证。CLI `task-tree history [path]` 支持 `--limit`（默认20，1–100）、`--before N`、`--type`、`--actor`、`--json`；缺库返回 `NOT_FOUND` 且不初始化，已归档实体的历史事件仍可见；不写事件或任务、不认领，不是 MCP 工具，打开已有数据库仍执行正常迁移检查而非 `doctor` 式只读连接。`SKILL.md`/`references/tools.md` 已同步说明。本地回归为 WSL2 完整套件 **233 passed**、Windows 非 MCP **223 passed**，Ruff、格式与 `uv lock --check` 通过；发布与双宿主只读验证结果见[v0.15.0 发布验证记录](evidence/v0.15.0-release-verification.md)。
+
+
+## 12. v0.16.0 历史审计多值筛选
+
+`TaskTree.event_list` 保持原有白名单投影、认领事件叶子规范化和 `seq DESC` 稳定分页；新增可选 `event_types` 与 `actors`，分别与旧 `event_type`、`actor` 互斥。集合入口仅接受非空 list/tuple/set/frozenset：每项用与单值相同的 `require_text`（类型 1–64、actor 1–128、非空单行）校验；list/tuple 保序去重，set/frozenset 排序去重。SQL 以参数化 `IN` 表达同维多值 OR，类型维度与 actor 维度以 AND 连接，过滤在 LIMIT 之前；无过滤不生成 IN。返回 `filters.type`/`filters.actor` 为旧单值或 `null`，`filters.types`/`filters.actors` 为规范化数组。CLI `history --type`/`--actor` 用 `action="append"`；一个值仍走单值入口，多值走集合入口，人读 `type=`/`actor=` 单值沿用、多值显示 `types=a,b`/`actors=a,b`，JSON 四键齐全。空值、非字符串、空列表/非列表输入、单值与多值并用、非法游标/limit 均返回结构化 `INVALID_ARGUMENT`；合法但不存在标签返回空页。输出仍不含载荷、`claim_id`、fence 或正文，不认证 actor，不写事件或任务；`SKILL.md`/`references/tools.md` 同步该约定。本地回归、静态检查与发布/宿主验证结果见[v0.16.0 发布验证记录](evidence/v0.16.0-release-verification.md)。

@@ -10,6 +10,17 @@
 - **共享主干摘要发布后保鲜**：真实项目树的主干摘要在 `v0.12.0` 发布后仍把 `v0.3.0`、20 个工具和活动认领增强写成现状。维护者已通过 `doc_revise` 以 CAS 基准修订 3 更新到修订 4，保留全部旧修订；只读 `doc` 与 `revisions` 核对最新/旧修订号、SHA-256、正文与历史顺序，读取前后数据库摘要不变。AGENTS、CONTRIBUTING、开发说明与开发计划补充发布收尾约定，并新增文档契约测试锁定四处入口；不改运行时、MCP 工具面（21 个）、schema v3、包版本或 PyPI 状态，不重装宿主。详见[v0.12.0 共享主干摘要维护记录](docs/evidence/v0.12.0-trunk-summary-refresh.md)。
 - 维护后本地回归为 WSL2 完整 **199 passed**、Windows 排除 `tests/test_mcp.py` 后 **189 passed**；`v0.12.0` 发布时的 198/188 记录保留在历史证据中。
 
+## [0.16.0] - 2026-12-18
+
+### 修复
+
+- **兑现历史审计的多值筛选承诺**：`task-tree history` 的 `--type`、`--actor` 改为可重复。`v0.15.0` 的参考文档已声明可重复，但实际重复传参时只有一个值生效；本版使同一维度的多个值按 OR 匹配，类型与 actor 两维按 AND 组合，先去重并在分页前过滤，同时保留倒序、`before_seq` 游标与脱敏白名单。
+- **领域契约可组合而不破坏兼容**：`TaskTree.event_list` 新增可选 `event_types`/`actors`，与对应旧单值参数互斥；单值参数仍可用。返回的 `filters` 保留 `type`/`actor`（旧单值或 `null`），并始终提供规范化的 `types`/`actors` 数组（旧单值对应单项数组）。CLI 保留 `--type`/`--actor` 传入顺序并去重，领域集合输入按字典序规范化；非法集合、未知标签语法、多维冲突均在查询前返回结构化 `INVALID_ARGUMENT`。
+
+### 验证
+
+- 自动化覆盖单值兼容、重复参数与领域集合、OR/AND 组合、去重、无匹配值、空集合、非列表/非字符串、超长/多行/空标签、互斥参数、过滤后分页、脱敏边界及 CLI 重复参数传递；新增测试先真实失败（19 failed、19 passed）后通过。`0.16.0` 本地回归为 WSL2 完整套件 **250 passed**、Windows 排除 `tests/test_mcp.py` 后 **240 passed**；Ruff 检查/格式与 `uv lock --check` 通过。标签构建、远端 CI/Release、双宿主只读同步证据见 [v0.16.0 发布验证记录](docs/evidence/v0.16.0-release-verification.md)。
+
 ## [0.15.0] - 2026-12-18
 
 ### 新增

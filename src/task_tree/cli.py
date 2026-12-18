@@ -441,13 +441,19 @@ def build_parser() -> argparse.ArgumentParser:
     history.add_argument(
         "--type",
         dest="event_type",
+        action="append",
         default=None,
-        help="Exact event type to show (for example leaf.claimed or sediment.created).",
+        help=(
+            "Exact event type to show (for example leaf.claimed or sediment.created). "
+            "Repeat --type to match several types."
+        ),
     )
     history.add_argument(
         "--actor",
+        dest="actor",
+        action="append",
         default=None,
-        help="Exact self-asserted actor label to show.",
+        help=("Exact self-asserted actor label to show. Repeat --actor to match several actors."),
     )
     history.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
@@ -766,10 +772,16 @@ def _print_history(payload: dict[str, object]) -> None:
     print(f"task-tree history {__version__}")
     print(f"Project: {project['name']} (schema v{payload['schema_version']})")
     selected = []
-    if filters["type"] is not None:
-        selected.append(f"type={filters['type']}")
-    if filters["actor"] is not None:
-        selected.append(f"actor={filters['actor']}")
+    filter_types = filters["types"]
+    filter_actors = filters["actors"]
+    if len(filter_types) == 1:
+        selected.append(f"type={filter_types[0]}")
+    elif filter_types:
+        selected.append(f"types={','.join(filter_types)}")
+    if len(filter_actors) == 1:
+        selected.append(f"actor={filter_actors[0]}")
+    elif filter_actors:
+        selected.append(f"actors={','.join(filter_actors)}")
     if selected:
         print("Filters: " + ", ".join(selected))
     print(f"Events: {len(events)} shown (newest first, metadata only, payloads omitted)")
@@ -1024,6 +1036,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "history":
         configured = _workspace_from_argument(args.path)
+        event_type = event_types = actor = actors = None
+        if args.event_type:
+            if len(args.event_type) == 1:
+                event_type = args.event_type[0]
+            else:
+                event_types = args.event_type
+        if args.actor:
+            if len(args.actor) == 1:
+                actor = args.actor[0]
+            else:
+                actors = args.actor
         try:
             db_path = workspace_db_path(Path(configured))
             if not db_path.is_file():
@@ -1036,8 +1059,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = tree.event_list(
                     limit=args.limit,
                     before_seq=args.before_seq,
-                    event_type=args.event_type,
-                    actor=args.actor,
+                    event_type=event_type,
+                    actor=actor,
+                    event_types=event_types,
+                    actors=actors,
                 )
         except TaskTreeError as exc:
             if args.json:

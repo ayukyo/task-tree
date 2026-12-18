@@ -3,7 +3,8 @@
 
 Run this from a clean environment that installed the wheel (or with a command
 such as ``uvx --from ... task-tree``) so the packaging boundary is exercised,
-not only the editable source checkout.
+not only the editable source checkout. Launchers with their own arguments can
+use repeated ``--task-tree-arg`` options.
 """
 
 from __future__ import annotations
@@ -80,6 +81,17 @@ def _clean_environment() -> dict[str, str]:
     return environment
 
 
+def _resolve_local_from_paths(command: Sequence[str]) -> list[str]:
+    """Anchor an existing relative --from path before smoke work changes cwd."""
+    normalized = list(command)
+    for index, value in enumerate(normalized[:-1]):
+        if value == "--from":
+            candidate = Path(normalized[index + 1])
+            if candidate.is_file():
+                normalized[index + 1] = str(candidate.resolve())
+    return normalized
+
+
 def _success_payload(result: Any, tool_name: str) -> dict[str, Any]:
     if result.is_error:
         raise SmokeFailure(f"{tool_name} returned an MCP error: {result.content!r}")
@@ -91,14 +103,14 @@ def _success_payload(result: Any, tool_name: str) -> dict[str, Any]:
 
 async def _mcp_smoke(
     *,
-    task_tree: str,
+    task_tree: Sequence[str],
     workspace: Path,
     actor: str,
     timeout: float,
 ) -> dict[str, Any]:
     parameters = StdioServerParameters(
-        command=task_tree,
-        args=["mcp", "--workspace", str(workspace), "--actor", actor],
+        command=task_tree[0],
+        args=[*task_tree[1:], "mcp", "--workspace", str(workspace), "--actor", actor],
         cwd=str(workspace),
         env=_clean_environment(),
     )
@@ -144,7 +156,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--task-tree",
         default="task-tree",
-        help="task-tree executable (or a launcher such as a uvx wrapper)",
+        help="task-tree executable (or launcher command prefix; see --task-tree-arg)",
+    )
+    parser.add_argument(
+        "--task-tree-arg",
+        action="append",
+        default=[],
+        metavar="ARG",
+        help="append one fixed argument before the task-tree subcommand; may be repeated",
     )
     parser.add_argument(
         "--expected-version",
@@ -153,9 +172,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--actor", default="release-smoke")
     parser.add_argument("--timeout", type=float, default=20.0)
     args = parser.parse_args(argv)
+    task_tree = _resolve_local_from_paths([args.task_tree, *args.task_tree_arg])
 
     try:
-        version_output = _run([args.task_tree, "--version"])
+        version_output = _run([*task_tree, "--version"])
         parts = version_output.split()
         if len(parts) != 2 or parts[0] != "task-tree":
             raise SmokeFailure(f"unexpected --version output: {version_output!r}")
@@ -173,7 +193,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             workspace = Path(temp_dir) / "workspace"
             _run(
                 [
-                    args.task_tree,
+                    *task_tree,
                     "init",
                     str(workspace),
                     "--actor",
@@ -184,7 +204,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             mcp_result = asyncio.run(
                 asyncio.wait_for(
                     _mcp_smoke(
-                        task_tree=args.task_tree,
+                        task_tree=task_tree,
                         workspace=workspace,
                         actor=args.actor,
                         timeout=args.timeout,

@@ -38,11 +38,11 @@ def test_all_workflow_actions_are_pinned_to_full_commit_shas() -> None:
             assert re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", uses), (path.name, job_name, uses)
 
 
-def test_ci_keeps_the_four_host_python_cells() -> None:
+def test_ci_keeps_the_six_host_python_cells() -> None:
     workflow = _load("ci.yml")
     job = workflow["jobs"]["test"]
     matrix = job["strategy"]["matrix"]
-    assert matrix["os"] == ["ubuntu-latest", "windows-latest"]
+    assert matrix["os"] == ["ubuntu-latest", "windows-latest", "macos-latest"]
     assert matrix["python-version"] == ["3.10", "3.14"]
     run_text = "\n".join(str(step.get("run", "")) for step in job["steps"])
     assert "python -m pytest -q" in run_text
@@ -59,20 +59,49 @@ def test_release_build_is_tag_driven_and_smokes_clean_installs() -> None:
     assert workflow["permissions"] == {"contents": "read"}
 
     build = workflow["jobs"]["build"]
-    assert build["runs-on"] == "ubuntu-latest"
+    assert build["runs-on"] == "${{ matrix.os }}"
     assert "id-token" not in build.get("permissions", {})
+    matrix = build["strategy"]["matrix"]["include"]
+    assert [cell["os"] for cell in matrix] == [
+        "ubuntu-latest",
+        "windows-latest",
+        "macos-latest",
+    ]
+    assert [cell["artifact_name"] for cell in matrix] == [
+        "task-tree-linux",
+        "task-tree-windows",
+        "task-tree-macos",
+    ]
+    assert [cell["venv_python"] for cell in matrix] == [
+        "bin/python",
+        "Scripts/python.exe",
+        "bin/python",
+    ]
+    assert [cell["venv_task_tree"] for cell in matrix] == [
+        "bin/task-tree",
+        "Scripts/task-tree.exe",
+        "bin/task-tree",
+    ]
     steps = build["steps"]
     run_text = "\n".join(str(step.get("run", "")) for step in steps)
+    assert all(step["shell"] == "bash" for step in steps if "run" in step)
+    assert "/tmp/task-tree" not in run_text
     assert "uv sync --frozen --extra dev --python 3.10" in run_text
     assert "uv run --no-sync pytest -q" in run_text
     assert "uv build --out-dir dist" in run_text
-    assert "uv venv --python 3.10 /tmp/task-tree-wheel" in run_text
+    assert "VENV=.release-venv" in run_text
+    assert 'uv venv --python 3.10 "$VENV"' in run_text
+    assert "$GITHUB_WORKSPACE" not in run_text
     assert "dist/*.whl" in run_text
     assert "scripts/smoke_installed.py" in run_text
-    assert "exec uvx --from" in run_text
+    assert "--task-tree uvx" in run_text
+    assert "--task-tree-arg=--from" in run_text
+    assert '--task-tree-arg="dist/$WHEEL"' in run_text
     assert "uvx-cache" in run_text
+    assert "rm -rf .release-venv" in run_text
     uploads = [step for _job, uses, step in _action_uses(workflow) if "upload-artifact@" in uses]
     assert len(uploads) == 1
+    assert uploads[0]["with"]["name"] == "${{ matrix.artifact_name }}"
     assert uploads[0]["with"]["if-no-files-found"] == "error"
     assert uploads[0]["with"]["path"] == "dist/"
 
@@ -97,7 +126,7 @@ def test_pypi_publish_requires_tag_flag_environment_and_trusted_publishing() -> 
     }
     assert "actions/download-artifact" in actions
     assert actions["actions/download-artifact"]["with"] == {
-        "name": "python-package-distributions",
+        "name": "task-tree-linux",
         "path": "dist/",
     }
 

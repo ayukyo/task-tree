@@ -288,7 +288,7 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 
 ## 8. 持续集成
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 `ubuntu-latest` 与 `windows-latest` 上使用 Python 3.10 与 3.14 运行（checkout 与 Python 安装 Actions 固定到完整 commit SHA）：
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 `ubuntu-latest`、`windows-latest` 与 `macos-latest` 上使用 Python 3.10 与 3.14 运行（checkout 与 Python 安装 Actions 固定到完整 commit SHA）：
 
 - `python -m pip install -e ".[dev]"`
 - `python -m pytest -q`
@@ -297,8 +297,8 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) 由 `v*` 标签推送（或手动触发构建）激活：
 
-- `build` job：在 Ubuntu + Python 3.10 上 `uv sync --frozen --extra dev`，运行完整 `pytest -q` 与 Ruff 检查/格式检查；`uv build --out-dir dist` 生成 wheel 与 sdist；在 `/tmp/task-tree-wheel` 全新 venv 安装 wheel 并运行 `scripts/smoke_installed.py`（标签上断言包版本）；再以 `uvx --from "$PWD/dist/<wheel>"` 在独立缓存环境运行相同的 CLI + MCP stdio 冒烟；最后上传 `python-package-distributions` 构建产物。第三方 Actions 均 pin 到完整 SHA，`enable-cache: false`，默认 `contents: read`。
-- `publish` job：仅当 `github.ref` 是 `refs/tags/v*` 且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时运行，`needs: build`，关联受保护的 `pypi` environment，单独授予 `id-token: write`，用 `pypa/gh-action-pypi-publish` 对已测试构建产物做 Trusted Publishing 与 attestation；不引用任何密码或长期 token。**当前该变量与 PyPI Trusted Publisher 尚未配置、实际发布未执行，因此不得把此 job 写成已上传；`uvx --from task-tree`（不带 `--from git+...`）当前仍不可用。**
+- `build` job：`ubuntu-latest`、`windows-latest`、`macos-latest` 三系统矩阵，各在 Python 3.10 上 `uv sync --frozen --extra dev`，运行完整 `pytest -q` 与 Ruff 检查/格式检查；`uv build --out-dir dist` 生成 wheel 与 sdist；在仓库相对路径 `.release-venv` 的全新环境安装 wheel 并运行 `scripts/smoke_installed.py`（标签上断言包版本）；再用该脚本的 `--task-tree uvx --task-tree-arg=...` 以 `uvx --from dist/<wheel>` 在 `$RUNNER_TEMP/task-tree-uvx-cache` 独立缓存环境运行相同的 CLI + MCP stdio 冒烟。脚本在切换到临时工作区前，会把存在的相对 `--from` 本地路径转为绝对路径，因此 CLI 与 MCP 两个阶段都指向同一 wheel。上传前移除临时环境，仅上传 `dist/` 为 OS 命名 artifact：`task-tree-linux`、`task-tree-windows`、`task-tree-macos`。第三方 Actions 均 pin 到完整 SHA，`enable-cache: false`，默认 `contents: read`。所有 shell 步骤显式使用 `bash`，只使用仓库相对路径与 `$RUNNER_TEMP`，不假设 `/tmp`、Unix venv 路径或 Windows 盘符路径。
+- `publish` job：仅当 `github.ref` 是 `refs/tags/v*` 且仓库变量 `PYPI_PUBLISH_ENABLED == 'true'` 时运行，`needs: build`，下载且只下载 `task-tree-linux` 作为规范构建产物，关联受保护的 `pypi` environment，单独授予 `id-token: write`，用 `pypa/gh-action-pypi-publish` 做 Trusted Publishing 与 attestation；不引用任何密码或长期 token。Windows/macOS 的构建产物用于证明各自平台可测试、构建与安装，不重复上传同一版本的发行文件。**当前该变量与 PyPI Trusted Publisher 尚未配置、实际发布未执行，因此不得把此 job 写成已上传；`uvx --from task-tree`（不带 `--from git+...`）当前仍不可用。**
 
 本地未运行过的平台/版本不要宣称已通过；以 GitHub Actions 结果与 [兼容性记录](compat.md) 为准。
 

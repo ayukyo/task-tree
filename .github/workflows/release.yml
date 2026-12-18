@@ -10,8 +10,24 @@ permissions:
 
 jobs:
   build:
-    name: Test, build and smoke-test distributions
-    runs-on: ubuntu-latest
+    name: Test, build and smoke distributions (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_name: task-tree-linux
+            venv_python: bin/python
+            venv_task_tree: bin/task-tree
+          - os: windows-latest
+            artifact_name: task-tree-windows
+            venv_python: Scripts/python.exe
+            venv_task_tree: Scripts/task-tree.exe
+          - os: macos-latest
+            artifact_name: task-tree-macos
+            venv_python: bin/python
+            venv_task_tree: bin/task-tree
     steps:
       - name: Check out repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -21,47 +37,57 @@ jobs:
           version: "0.13.0"
           enable-cache: false
       - name: Test source on Python 3.10
+        shell: bash
         run: |
           uv sync --frozen --extra dev --python 3.10
           uv run --no-sync pytest -q
           uv run --no-sync ruff check .
           uv run --no-sync ruff format --check .
       - name: Build wheel and source distribution
+        shell: bash
         run: uv build --out-dir dist
       - name: Install wheel into a clean virtual environment
+        shell: bash
         run: |
-          uv venv --python 3.10 /tmp/task-tree-wheel
-          uv pip install --python /tmp/task-tree-wheel/bin/python dist/*.whl
-          /tmp/task-tree-wheel/bin/task-tree --version
+          VENV=.release-venv
+          uv venv --python 3.10 "$VENV"
+          uv pip install --python "$VENV/${{ matrix.venv_python }}" dist/*.whl
+          "$VENV/${{ matrix.venv_task_tree }}" --version
       - name: Smoke-test installed wheel through CLI and MCP stdio
+        shell: bash
         env:
           EXPECTED_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
         run: |
+          PY=".release-venv/${{ matrix.venv_python }}"
+          TASK_TREE=".release-venv/${{ matrix.venv_task_tree }}"
           if [ -n "$EXPECTED_VERSION" ]; then
-            /tmp/task-tree-wheel/bin/python scripts/smoke_installed.py \
-              --task-tree /tmp/task-tree-wheel/bin/task-tree \
+            "$PY" scripts/smoke_installed.py \
+              --task-tree "$TASK_TREE" \
               --expected-version "$EXPECTED_VERSION"
           else
-            /tmp/task-tree-wheel/bin/python scripts/smoke_installed.py \
-              --task-tree /tmp/task-tree-wheel/bin/task-tree
+            "$PY" scripts/smoke_installed.py --task-tree "$TASK_TREE"
           fi
       - name: Smoke-test ephemeral uvx install
+        shell: bash
         run: |
           set -euo pipefail
-          export UV_CACHE_DIR=/tmp/task-tree-uvx-cache
+          export UV_CACHE_DIR="$RUNNER_TEMP/task-tree-uvx-cache"
           WHEEL=$(basename "$(ls dist/task_tree-*.whl)")
-          cat > /tmp/task-tree-uvx <<EOF
-          #!/bin/sh
-          exec uvx --from "$PWD/dist/$WHEEL" task-tree "\$@"
-          EOF
-          chmod +x /tmp/task-tree-uvx
-          /tmp/task-tree-uvx --version
-          /tmp/task-tree-wheel/bin/python scripts/smoke_installed.py \
-            --task-tree /tmp/task-tree-uvx
+          PY=".release-venv/${{ matrix.venv_python }}"
+          "$PY" scripts/smoke_installed.py \
+            --task-tree uvx \
+            --task-tree-arg=--from \
+            --task-tree-arg="dist/$WHEEL" \
+            --task-tree-arg=--python \
+            --task-tree-arg=3.10 \
+            --task-tree-arg=task-tree
+      - name: Remove local virtual environment before upload
+        shell: bash
+        run: rm -rf .release-venv
       - name: Upload distributions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: python-package-distributions
+          name: ${{ matrix.artifact_name }}
           path: dist/
           if-no-files-found: error
 
@@ -80,7 +106,7 @@ jobs:
       - name: Download tested distributions
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: python-package-distributions
+          name: task-tree-linux
           path: dist/
       - name: Publish distributions to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086

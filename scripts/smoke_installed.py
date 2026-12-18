@@ -81,9 +81,12 @@ def _clean_environment() -> dict[str, str]:
     return environment
 
 
-def _resolve_local_from_paths(command: Sequence[str]) -> list[str]:
-    """Anchor an existing relative --from path before smoke work changes cwd."""
+def _resolve_local_launcher_paths(command: Sequence[str]) -> list[str]:
+    """Anchor existing relative launcher/--from paths before smoke changes cwd."""
     normalized = list(command)
+    executable = Path(normalized[0])
+    if executable.is_file():
+        normalized[0] = str(executable.resolve())
     for index, value in enumerate(normalized[:-1]):
         if value == "--from":
             candidate = Path(normalized[index + 1])
@@ -172,7 +175,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--actor", default="release-smoke")
     parser.add_argument("--timeout", type=float, default=20.0)
     args = parser.parse_args(argv)
-    task_tree = _resolve_local_from_paths([args.task_tree, *args.task_tree_arg])
+    task_tree = _resolve_local_launcher_paths([args.task_tree, *args.task_tree_arg])
 
     try:
         version_output = _run([*task_tree, "--version"])

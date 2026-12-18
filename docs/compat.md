@@ -242,3 +242,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.16.1 文档真实性校准（2026-12-18）
 
 `v0.16.1` 只校准当前文档、版本元数据与契约测试，无运行时行为变化。当前状态对齐到 `v0.16.0` 实现；事件历史说明明确 SQL 读取 `payload_json` 仅为提取认领事件的非秘密叶子 ID，响应白名单不返回该列、载荷或凭据。文档契约测试先真实失败；修复后的回归、标签构建安装、备份后同步本机 Claude Code/Codex 用户级完整技能及两个宿主只读回查结果，以[v0.16.1 文档校准记录](evidence/v0.16.1-doc-truth-verification.md)为准。不新增 MCP 工具（仍 21 个）、不改 schema v3、写路径或宿主支持边界，也不据此扩大跨会话或写路径声明。
+
+### v0.16.2 标准包许可证元数据（2026-12-19）
+
+`v0.16.2` 只升级打包元数据，不改运行时行为、MCP 工具（仍 21 个）、schema v3、写路径或宿主支持边界。`pyproject.toml` 采用 PEP 639：`license = "Apache-2.0"`、显式 `license-files = ["LICENSE"]`、Hatchling 下限 `>=1.26`，移除旧式许可证表和重复 classifier；新契约测试先红后绿，并检查 wheel 的 SPDX 元数据与 sdist 的许可证文件。自动化覆盖 WSL2 完整套件与 Windows 非 MCP 套件；标签构建、隔离安装、本机 Claude Code/Codex 用户级同步与真实只读回查以[v0.16.2 发布验证记录](evidence/v0.16.2-release-verification.md)为准。不据此扩大跨会话、宿主触发或写路径声明。

@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.16.1" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.16.2" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.16.1`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.16.1" task-tree`。
+版本命令应输出 `task-tree 0.16.2`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.16.2" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -155,7 +155,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.16.1（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。`v0.16.1` 是文档与技能示例的真实性校准补丁，不改变运行时行为。
+**v0.16.2（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。`v0.16.2` 将 Apache-2.0 许可证发布为标准 SPDX 包元数据，不改变运行时行为。
 
 近期已完成历史 `history` 的多值筛选、`search` 的类型分面、`leaves` 的多状态筛选，以及 Linux/macOS/Windows 六作业 CI 和三平台标签发布矩阵。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

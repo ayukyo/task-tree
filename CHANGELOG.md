@@ -13,6 +13,13 @@
 - 维护后本地回归为 WSL2 完整 **199 passed**、Windows 排除 `tests/test_mcp.py` 后 **189 passed**；`v0.12.0` 发布时的 198/188 记录保留在历史证据中。
 - **跨系统工作树护栏与测试口径对齐**：修正 `docs/development.md` 继续把 `v0.13.0` 的 210/200 写成“当前”的漂移，当前记录对齐到 `v0.16.1` 发布后的 WSL2 **253 passed**、Windows 非 MCP **243 passed**。AGENTS、CONTRIBUTING 与开发说明新增 Windows/WSL 共用同一工作树的 `.venv` 护栏：根环境只属于一个系统，WSL 使用仓库外隔离环境，不要调用共享 `.venv/bin/python` 或在 WSL 运行会改写根 `.venv` 的 `uv sync`/`uv run`。既有文档契约测试先真实失败（210 != 253）后通过；不改运行时、包版本、标签或宿主。详见[v0.16.1 之后贡献者环境护栏验证记录](docs/evidence/v0.16.1-contributor-env-guard.md)。
 
+## [0.16.2] - 2026-12-19
+
+### 打包与元数据
+
+- **按 PEP 639 发布许可证元数据**：`pyproject.toml` 从旧式 `license = { text = "Apache-2.0" }` 迁移为标准 SPDX 表达式 `license = "Apache-2.0"`，显式声明 `license-files = ["LICENSE"]`，将构建后端最低版本提升到 `hatchling>=1.26`，并删除与新标准重复的旧许可证 classifier。构建出的 wheel 元数据同时带有 `License-Expression: Apache-2.0` 与 `License-File: LICENSE`，sdist 继续携带 `LICENSE`。
+- **防回归契约测试**：新增 `tests/test_package_metadata.py`，仅用标准库检查 SPDX 声明、许可证文件声明和 Hatchling 版本下限，并校验仓库 `LICENSE` 是 Apache License 2.0。测试先真实失败，实现后通过；运行时行为、领域接口、MCP 工具面（21 个）、schema v3、写路径与已发布标签均未改动。完整验证见[v0.16.2 发布验证记录](docs/evidence/v0.16.2-release-verification.md)。
+
 ## [0.16.1] - 2026-12-18
 
 ### 文档与修复

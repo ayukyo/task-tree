@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.16.1" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.16.2" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.16.1`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.16.1" task-tree`.
+The version command should print `task-tree 0.16.2`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.16.2" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -155,7 +155,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.16.1 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. The v0.16.1 patch aligns the documentation and skill examples with the implementation and does not change runtime behavior.
+**v0.16.2 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. The v0.16.2 patch publishes the Apache-2.0 license as standard SPDX package metadata and does not change runtime behavior.
 
 Recent work includes multi-value `history` filters, typed `search` results, multi-state `leaves` filtering, and a six-job Linux/macOS/Windows CI plus a three-platform tagged release matrix. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

@@ -50,6 +50,8 @@ uv venv --python 3.12
 uv pip install --python .venv/bin/python -e ".[dev]"
 ```
 
+> **跨 Windows/WSL 的工作树护栏：** 根目录 `.venv` 在同一个工作树里只能属于一个操作系统。Windows 上创建的 `.venv` 包含 `Scripts\python.exe`；同一份 NTFS 工作树经 WSL 的 `/mnt/<drive>/...` 访问时，WSL 会把 `.venv` 当作 Linux 环境路径，二者入口和二进制依赖不兼容。如果两个系统都要直接开发，Windows 独占仓库内 `.venv`，WSL 使用仓库外独立 Linux 环境（例如 `/tmp/task-tree-venv`；已有隔离环境者可继续使用），不要用仓库里的 `.venv/bin/python`。特别地，**不要在 WSL 中运行 `uv sync` 或 `uv run` 去操作仓库根目录的共享 `.venv`**：`uv` 可能因缺包或平台不符自动替换环境，把 Windows 开发环境重建成 Linux 环境。`docs/evidence/v0.9.1-release-verification.md` 记录了本机发生并恢复的此类事故；它不是产品数据损坏，但会让后续 Windows 测试或 Ruff 无法启动。隔离环境中的安装与检查只显式指定该环境（例如 `uv pip install --python /tmp/task-tree-venv/bin/python -e ".[dev]"`），不要把根目录 `.venv` 当作 Linux venv。
+
 ### 方式 B：标准 venv + pip
 
 Windows PowerShell：
@@ -70,13 +72,15 @@ python3 -m venv .venv
 
 ## 3. 运行测试与静态检查
 
-正常 Windows、WSL/Linux 与 macOS：
+Windows 原生工作树（PowerShell）：
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
-uv tool run ruff check .
-uv tool run ruff format --check .
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
 ```
+
+WSL/Linux 原生工作树或 macOS（仓库不属于 Windows 同一工作树，Bash）：
 
 ```bash
 .venv/bin/python -m pytest -q
@@ -84,7 +88,7 @@ uv tool run ruff check .
 uv tool run ruff format --check .
 ```
 
-> 如果已经把 `dev` 依赖装进当前环境，也可以直接运行 `.venv\Scripts\python.exe -m ruff check .`（或 Linux 下 `.venv/bin/python -m ruff`）。
+如果已经把 `dev` 依赖装进当前环境，也可以直接运行其中的 `python -m ruff`。若在 WSL 中访问的是 Windows 工作树，请按上一节的护栏使用仓库外的隔离 Linux 环境（例如 `/tmp/task-tree-venv/bin/python -m pytest -q` 与 `/tmp/task-tree-venv/bin/ruff check .`）；不要运行仓库根的 `uv sync`、`uv run`，也不要调用共享的 `.venv/bin/python`。
 
 测试默认在系统临时目录创建隔离工作区（每个用例独立），不写入仓库工作区。MCP 协议测试会启动本地 asyncio 事件循环与 stdio 子进程，不访问外部网络。
 
@@ -96,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-18 搜索类型分面实现后，当前测试共 **210 个用例**（`pytest` 收集口径；WSL2 完整套件 210 passed，Windows 排除 `tests/test_mcp.py` 后 200 passed）。`tests/test_cli_search.py` 扩展覆盖领域、MCP 与 CLI 类型过滤、规范化和分页前过滤契约；`tests/test_skill.py` 的类型分面文档断言先失败后通过。原有 `tests/test_cli_revisions.py`（4 个用例）与 `tests/test_cli_doc.py`（3 个用例）等全部保留：
+截至 2026-12-18 `v0.16.1` 发布后的本地回归，当前测试共 **253 个用例**（`pytest` 收集口径；WSL2 完整套件 253 passed，Windows 排除 `tests/test_mcp.py` 后 243 passed）。`v0.16.1` 及随后贡献者环境护栏维护只修正文档真实性、历史审计读取边界和契约测试，没有改变运行时行为；`v0.13.0` 搜索类型分面当时记录的 WSL2 210 passed、Windows 200 passed 以及其余历史版本数字保留在 CHANGELOG 与对应发布证据中。当前测试文件覆盖如下：
 
 | 文件 | 关注点 |
 | --- | --- |

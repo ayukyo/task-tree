@@ -9,6 +9,7 @@
 - **再次刷新共享主干摘要**：`v0.13.0` 发布后核对真实项目主干，发现其仍停留在 `v0.12.0` 状态（r4）；获授权维护者通过 `doc_revise(base_revision=4)` 以 CAS 更新为 r5（1914 字符，正文 SHA-256 `375e2072…fdd735`），保留 r1–r4。用已安装的只读 `doc`/`revisions` 回查最新 r5、历史 r4 与修订目录 `5,4,3,2,1`，读取前后数据库摘要一致。该维护不改包版本、运行时代码、工具面、schema、标签或宿主入口，详见[v0.13.0 发布验证记录](docs/evidence/v0.13.0-release-verification.md)。
 - **共享主干摘要发布后保鲜**：真实项目树的主干摘要在 `v0.12.0` 发布后仍把 `v0.3.0`、20 个工具和活动认领增强写成现状。维护者已通过 `doc_revise` 以 CAS 基准修订 3 更新到修订 4，保留全部旧修订；只读 `doc` 与 `revisions` 核对最新/旧修订号、SHA-256、正文与历史顺序，读取前后数据库摘要不变。AGENTS、CONTRIBUTING、开发说明与开发计划补充发布收尾约定，并新增文档契约测试锁定四处入口；不改运行时、MCP 工具面（21 个）、schema v3、包版本或 PyPI 状态，不重装宿主。详见[v0.12.0 共享主干摘要维护记录](docs/evidence/v0.12.0-trunk-summary-refresh.md)。
 - 维护后本地回归为 WSL2 完整 **199 passed**、Windows 排除 `tests/test_mcp.py` 后 **189 passed**；`v0.12.0` 发布时的 198/188 记录保留在历史证据中。
+- **跨系统工作树护栏与测试口径对齐**：修正 `docs/development.md` 继续把 `v0.13.0` 的 210/200 写成“当前”的漂移，当前记录对齐到 `v0.16.1` 发布后的 WSL2 **253 passed**、Windows 非 MCP **243 passed**。AGENTS、CONTRIBUTING 与开发说明新增 Windows/WSL 共用同一工作树的 `.venv` 护栏：根环境只属于一个系统，WSL 使用仓库外隔离环境，不要调用共享 `.venv/bin/python` 或在 WSL 运行会改写根 `.venv` 的 `uv sync`/`uv run`。既有文档契约测试先真实失败（210 != 253）后通过；不改运行时、包版本、标签或宿主。详见[v0.16.1 之后贡献者环境护栏验证记录](docs/evidence/v0.16.1-contributor-env-guard.md)。
 
 ## [0.16.1] - 2026-12-18
 

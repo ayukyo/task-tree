@@ -164,3 +164,39 @@ def test_release_close_checks_and_refreshes_shared_trunk_summary() -> None:
     agents = governing_docs["AGENTS.md"]
     assert "doc_revise" in agents and "base_revision" in agents
     assert "保留旧修订" in agents and "不回改已发布标签" in agents
+
+    development = governing_docs["docs/development.md"]
+    environment = _section(development, "1. 环境要求")
+    testing = _section(development, "3. 运行测试与静态检查")
+    verified = re.search(
+        r"Windows \+ CPython 3\.15\.0 的 \*\*(\d+)\*\* 个非 MCP 用例.*?"
+        r"WSL2 Linux \+ CPython 3\.10\.12 的完整 \*\*(\d+)\*\* 个用例",
+        environment,
+        flags=re.DOTALL,
+    )
+    current = re.search(
+        r"当前测试共 \*\*(\d+) 个用例\*\*（`pytest` 收集口径；"
+        r"WSL2 完整套件 (\d+) passed，Windows 排除 `tests/test_mcp\.py` 后 (\d+) passed）",
+        testing,
+    )
+    assert verified is not None, "docs/development.md 缺少当前实际验证的 WSL/Windows 用例数"
+    assert current is not None, "docs/development.md 缺少与当前验证一致的测试总数说明"
+    assert int(current.group(1)) == int(verified.group(2)) == int(current.group(2)), (
+        "docs/development.md 的 pytest 收集总数、WSL 通过与 WSL 实际验证数应一致"
+    )
+    assert int(verified.group(1)) == int(current.group(3)), (
+        "docs/development.md 的 Windows 非 MCP 实际验证数应一致"
+    )
+
+    for path in ("AGENTS.md", "CONTRIBUTING.md", "docs/development.md"):
+        text = governing_docs[path]
+        assert "仓库外" in text and "`.venv`" in text, (
+            f"{path} 应说明跨 Windows/WSL 共用工作树时在仓库外隔离 Linux 环境"
+        )
+    for path, text in (
+        ("CONTRIBUTING.md", governing_docs["CONTRIBUTING.md"]),
+        ("docs/development.md", testing),
+    ):
+        assert "不要" in text and "`uv sync`" in text and "`uv run`" in text, (
+            f"{path} 应明确不要在 WSL 共享工作树运行会改写 `.venv` 的 uv 命令"
+        )

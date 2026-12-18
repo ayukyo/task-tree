@@ -50,4 +50,6 @@ uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
+> **同一工作树跨 Windows 与 WSL：** 根目录 `.venv` 只属于创建它的操作系统，不要两边共用。WSL 访问 Windows 工作树时，请在仓库外建立独立 Linux 环境（如 `/tmp/task-tree-venv`），不要调用仓库里的 `.venv/bin/python`，也不要在 WSL 中运行 `uv sync` 或 `uv run`——它们可能把共享 `.venv` 自动重建为 Linux 环境并破坏 Windows 开发环境。具体命令、事故记录与当前测试计数口径见[开发与测试说明](docs/development.md#1-环境要求)。
+
 真实宿主验证范围以[兼容性记录](docs/compat.md)为准：`v0.1.0` 的 Cursor CLI 与 Codex CLI 多会话验收、`v0.2.0` 的两个独立 Codex CLI 会话自举、`v0.3.0` 发布后 Claude Code 与 DSH 各自一次 M3 单会话补测分别记录、互不替代；Cursor 的 M3 新能力仍未验证，Claude Code 与 DSH 也未完成多会话支持性验收。验证过的边界不会外推到其它版本、平台或宿主。

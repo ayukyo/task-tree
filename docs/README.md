@@ -1,10 +1,12 @@
 # 文档索引
 
+> 语言 / Language：**简体中文** | [English README](../README.md)
+
 本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.16.1` 是文档真实性补丁（无运行时行为变化）**：当前版本/安装标签、历史审计签名与脱敏边界已和实现对齐；事件历史 SQL 会读取 `payload_json` 提取认领事件的非秘密叶子 ID，响应白名单永不返回该列、载荷或凭据。**`v0.16.0`（历史版本）** 修复终端只读审计时间线 `history` 的多值筛选：`--type`/`--actor` 可重复，同维多值 OR、两维 AND，去重后过滤再分页；旧单值与 `filters.type`/`filters.actor` 兼容，新增规范化 `filters.types`/`filters.actors`。它复用只读领域查询 `event_list`，不写事件、不认领。MCP 工具面为 21 个，schema 仍为 v3，写路径未改。历史发布说明、兼容性与证据见下表和对应版本记录；PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 
-1. [README](../README.md) —— 项目是什么、核心模型、当前状态。
+1. [中文 README](../README.zh-CN.md) / [English README](../README.md) —— 项目是什么、核心模型、快速开始与第一次协作。
 2. [需求文档](requirements.md) —— 为什么做、做什么、不做什么、如何算完成。
 3. [架构设计草案](architecture.md) —— 由哪些部分组成、数据怎样存放、并发如何保证、接口草案。
 4. [开发计划](development-plan.md) —— 先做什么后做什么、每阶段的退出标准与验证方式。

@@ -60,10 +60,16 @@ def _registered_mcp_tool_names() -> list[str]:
 def test_current_status_docs_name_same_package_version() -> None:
     agents = _read("AGENTS.md")
     readme = _read("README.md")
+    readme_zh = _read("README.zh-CN.md")
 
     named_versions = {
         "AGENTS.md": re.search(r"当前稳定版为 `v(\d+\.\d+\.\d+)`", _section(agents, "当前阶段")),
-        "README.md": re.search(r"\*\*v(\d+\.\d+\.\d+)：", _section(readme, "当前状态")),
+        "README.md": re.search(
+            r"\*\*v(\d+\.\d+\.\d+) \(current stable\)", _section(readme, "Current status")
+        ),
+        "README.zh-CN.md": re.search(
+            r"\*\*v(\d+\.\d+\.\d+)（当前稳定版）", _section(readme_zh, "当前状态")
+        ),
         "docs/README.md": re.search(r"\*\*`v(\d+\.\d+\.\d+)`", _read("docs/README.md")[:1000]),
         "docs/development.md": re.search(
             r"当前实现进度：\*\*`v(\d+\.\d+\.\d+)`", _read("docs/development.md")[:1200]
@@ -134,13 +140,15 @@ def test_agents_and_entry_docs_report_registered_mcp_tool_count() -> None:
     assert {"tree_overview", "leaf_list"} <= set(tool_names)
 
     agents = _section(_read("AGENTS.md"), "当前阶段")
-    readme = _section(_read("README.md"), "当前状态")
+    readme = _section(_read("README.md"), "Current status")
+    readme_zh = _section(_read("README.zh-CN.md"), "当前状态")
     doc_index = _read("docs/README.md")[:1000]
     architecture = _status_row(_read("docs/architecture.md"))
 
     documented_counts = {
         "AGENTS.md": re.search(r"MCP 工具面为 (\d+) 个", agents),
-        "README.md": re.search(r"工具面增至 (\d+) 个", readme),
+        "README.md": re.search(r"\*\*(\d+) MCP tools\*\*", readme),
+        "README.zh-CN.md": re.search(r"\*\*(\d+) 个 MCP 工具\*\*", readme_zh),
         "docs/README.md": re.search(r"MCP 工具面为 (\d+) 个", doc_index),
         "docs/architecture.md": re.search(r"共 (\d+) 个工具", architecture),
     }
@@ -149,6 +157,72 @@ def test_agents_and_entry_docs_report_registered_mcp_tool_count() -> None:
         assert int(match.group(1)) == len(tool_names), (
             f"{path} 记录 {match.group(1)} 个 MCP 工具，实际注册 {len(tool_names)} 个"
         )
+
+
+def test_bilingual_readmes_offer_matching_friendly_onboarding() -> None:
+    readme = _read("README.md")
+    readme_zh = _read("README.zh-CN.md")
+
+    assert "[简体中文](README.zh-CN.md)" in readme[:400]
+    assert "[English](README.md)" in readme_zh[:400]
+
+    english_headings = (
+        "## What is task-tree?",
+        "## Core concepts",
+        "## Quick start",
+        "### 3. Connect an AI agent",
+        "## Your first task-tree workflow",
+        "## Everyday commands",
+        "## Current status",
+        "## Safety and current limits",
+        "## Documentation",
+        "## Contributing",
+        "## License",
+    )
+    chinese_headings = (
+        "## 这是什么？",
+        "## 核心概念",
+        "## 快速开始",
+        "### 3. 接入 AI Agent",
+        "## 第一次任务树协作",
+        "## 常用命令",
+        "## 当前状态",
+        "## 安全与当前限制",
+        "## 文档导航",
+        "## 参与贡献",
+        "## 许可证",
+    )
+    for heading in english_headings:
+        assert heading in readme, f"英文 README 缺少入门章节：{heading}"
+    for heading in chinese_headings:
+        assert heading in readme_zh, f"中文 README 缺少入门章节：{heading}"
+
+    shared_onboarding = (
+        f"git+https://github.com/ayukyo/task-tree.git@v{__version__}",
+        "uv tool install",
+        "task-tree init",
+        "task-tree overview",
+        "task-tree mcp",
+        "skills/task-tree",
+        '"mcp"',
+        "--workspace",
+        "tree_overview",
+        "leaf_claim",
+        "leaf_renew",
+        "output_add",
+        "sediment_add",
+        "leaf_finish",
+        "Apache License 2.0",
+    )
+    for token in shared_onboarding:
+        assert token in readme, f"英文 README 的入门路径缺少关键内容：{token}"
+        assert token in readme_zh, f"中文 README 的入门路径缺少关键内容：{token}"
+
+    # 先告诉读者怎么用，再给发布状态；首页也应保持简短，详细历史留在变更记录。
+    assert readme.index("## Quick start") < readme.index("## Current status")
+    assert readme_zh.index("## 快速开始") < readme_zh.index("## 当前状态")
+    assert len(readme.encode("utf-8")) < 28000
+    assert len(readme_zh.encode("utf-8")) < 28000
 
 
 def test_release_close_checks_and_refreshes_shared_trunk_summary() -> None:

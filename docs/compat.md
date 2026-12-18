@@ -238,3 +238,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.16.0 历史审计多值筛选（2026-12-18）
 
 `v0.16.0` 修复 `v0.15.0` 已对外文档承诺但未实现的 `history --type/--actor` 重复筛选：同维多值 OR、类型/actor 两维 AND、先去重再过滤分页；旧单值参数及 `filters.type`/`filters.actor` 保持兼容，返回新增规范化 `filters.types`/`filters.actors`。不新增 MCP 工具（仍 21 个）、不改 schema v3、写路径或宿主支持边界。自动化覆盖见 [v0.16.0 发布验证记录](evidence/v0.16.0-release-verification.md)；标签产物、远端 CI/Release 及本机 Claude Code/Codex 同步与真实只读验证也记录在该证据中，不据此扩大跨会话或写路径支持声明。
+
+### v0.16.1 文档真实性校准（2026-12-18）
+
+`v0.16.1` 只校准当前文档、版本元数据与契约测试，无运行时行为变化。当前状态对齐到 `v0.16.0` 实现；事件历史说明明确 SQL 读取 `payload_json` 仅为提取认领事件的非秘密叶子 ID，响应白名单不返回该列、载荷或凭据。文档契约测试先真实失败；修复后的回归、标签构建安装、备份后同步本机 Claude Code/Codex 用户级完整技能及两个宿主只读回查结果，以[v0.16.1 文档校准记录](evidence/v0.16.1-doc-truth-verification.md)为准。不新增 MCP 工具（仍 21 个）、不改 schema v3、写路径或宿主支持边界，也不据此扩大跨会话或写路径声明。

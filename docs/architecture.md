@@ -2,8 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，工具面 20 个、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 增加只读 `active_claim`；`v0.4.1` 校准工具安全注解；`v0.5.0` 新增只读 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增 CLI 终端工作队列 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增 CLI 终端只读树总览 `overview`；`v0.9.0` 新增 CLI 终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并补契约测试；`v0.10.0` 新增 CLI 终端只读节点上下文 `show`（第 6.14 节）；`v0.11.0` 新增 CLI 终端只读文档正文 `doc`（第 6.15 节）；`v0.12.0` 新增 CLI 终端只读修订目录 `revisions`（第 6.16 节）；`v0.13.0` 为领域/MCP/CLI 搜索增加可选类型分面（第 6.7、6.13 节），MCP 工具面保持，共 21 个工具（schema 未变）；`v0.14.0` 为 `leaf_list`/`leaves` 增加多状态筛选（`statuses`/可重复 `--status`），不改表、写路径或工具数；`v0.15.0` 新增 CLI 终端只读审计时间线 `history`（第 6.17 节）；`v0.16.0` 让历史审计的多值 `--type`/`--actor` 真正按 OR/AND 过滤并保留旧单值兼容（第 6.18 节），工具面保持 21 个 |
-0.14.0 为 leaf_list/leaves 增加多状态筛选（statuses/可重复 --status），不改表、写路径或工具数 |
+| 文档状态 | 实现说明 v0.9；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，工具面 20 个、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 增加只读 `active_claim`；`v0.4.1` 校准工具安全注解；`v0.5.0` 新增只读 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增 CLI 终端工作队列 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增 CLI 终端只读树总览 `overview`；`v0.9.0` 新增 CLI 终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并补契约测试；`v0.10.0` 新增 CLI 终端只读节点上下文 `show`（第 6.14 节）；`v0.11.0` 新增 CLI 终端只读文档正文 `doc`（第 6.15 节）；`v0.12.0` 新增 CLI 终端只读修订目录 `revisions`（第 6.16 节）；`v0.13.0` 为领域/MCP/CLI 搜索增加可选类型分面（第 6.7、6.13 节），MCP 工具面保持，共 21 个工具（schema 未变）；`v0.14.0` 为 `leaf_list`/`leaves` 增加多状态筛选（`statuses`/可重复 `--status`），不改表、写路径或工具数；`v0.15.0` 新增 CLI 终端只读审计时间线 `history`（第 6.17 节）；`v0.16.0` 让历史审计的多值 `--type`/`--actor` 真正按 OR/AND 过滤并保留旧单值兼容（第 6.18 节），工具面保持 21 个；`v0.16.1` 仅校准本文件读取语义与当前签名/版本锚点，不改运行时（第 6.19 节） |
 | 更新日期 | 2026-12-18 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -533,9 +532,24 @@ task-tree/
 
 ## 6.17 v0.15.0 终端只读审计时间线
 
-`TaskTree.event_list(before_seq=None, limit=20, actor=None, event_type=None)` 只读查询 `events`，按 `seq DESC` 返回元数据；从 SQL 只选择白名单列，不读取或投影 `payload_json` 原文。`limit` 为 1–100，`before_seq` 至少为1且只返回更早事件；`event_type` 是长度 1–64 的非空单行语法标签，`actor` 是长度 1–128 的非空单行声称标签，均按精确值过滤，不做已知事件枚举认证；合法但当前不存在的类型自然返回空页。WHERE 条件先过滤再 LIMIT，因此总量与 `next_before` 只反映所选过滤；`next_before` 为当前页末事件序号，下一页传回即可延续稳定倒序。认领类事件（acquired/renewed/released/expired/taken_over）在读取后把 `entity_type/entity_id` 规范化为 `leaf/leaf_id`，只从载荷提取这个非秘密 ID；其余类型保持原实体引用。`payload_json` 永不进入结果，故 `claim_id`、fence 与任意用户载荷不会经此视图泄漏。CLI `task-tree history [path]` 复用此方法，输出默认人读列表或 `--json` 单对象；不初始化缺库，不写事件、认领或任务，保留已归档实体的历史事件，不注册为第22个MCP工具，也不修改schema、状态机或写路径。
+`v0.15.0` 引入的 `event_list` 查询按 `seq DESC` 返回元数据。SQL 的白名单确实包含 `payload_json`，但该列只用于在 Python 中识别认领类事件并提取非秘密的 `leaf_id`；它绝不进入响应结果，因此 `claim_id`、fence 与任意用户载荷不会经此视图泄漏。`limit` 为 1–100，`before_seq` 至少为 1 且只返回更早事件；历史单值入口的 `event_type` 是长度 1–64 的非空单行语法标签，`actor` 是长度 1–128 的非空单行声称标签，均按精确值过滤，不做已知事件枚举认证；合法但当前不存在的类型自然返回空页。WHERE 条件先过滤再 LIMIT，因此总量与 `next_before` 只反映所选过滤；`next_before` 为当前页末事件序号，下一页传回即可延续稳定倒序。认领类事件（acquired/renewed/released/expired/taken_over）在读取后把 `entity_type/entity_id` 规范化为 `leaf/leaf_id`，只从载荷提取这个非秘密 ID；其余类型保持原实体引用。当前完整签名与多值语义见第 6.18 节。CLI `task-tree history [path]` 复用此方法，输出默认人读列表或 `--json` 单对象；不初始化缺库，不写事件、认领或任务，保留已归档实体的历史事件，不注册为第 22 个 MCP 工具，也不修改 schema、状态机或写路径。
 
 
 ## 6.18 v0.16.0 历史审计多值筛选
 
 `TaskTree.event_list` 在同一白名单、脱敏与 `seq DESC` 查询上新增可选集合参数 `event_types` 与 `actors`：`event_types` 每项须为 1–64 字符非空单行标签，`actors` 每项须为 1–128 字符非空单行标签。`_normalize_event_labels` 仅接受非空 `list`/`tuple`/`set`/`frozenset`，逐项校验后按输入顺序去重；集合输入按字典序规范化。`event_types` 与 `event_type`、`actors` 与 `actor` 分别是互斥入口，混用返回 `field=event_types`/`actors` 的 `INVALID_ARGUMENT`。SQL 对非空规范集合生成参数化 `IN`，同维多值 OR，类型与 actor 条件以 AND 连接后先于 LIMIT 过滤；空标签集合不产生过滤条件。返回的 `filters` 是兼容扩展：`type`/`actor` 继续保留旧单值或 `null`，`types`/`actors` 始终是规范化后的数组（单值入口对应单项数组，无过滤为 `[]`）。CLI `--type`/`--actor` 使用 `argparse` 的 `action="append"`，一项值走原单值参数、多项走集合参数，人读标题在单值时沿用 `type=`/`actor=`、多值显示逗号连接，`--json` 透出四键过滤器。该能力仅扩展只读领域/CLI 查询，无 MCP schema/注册变化、无表或迁移、无写入与认领副作用。
+
+当前签名（`event_types`/`actors` 仅关键字，默认 `None`）：
+
+```python
+TaskTree.event_list(
+    before_seq=None, limit=20, actor=None, event_type=None,
+    event_types=None, actors=None,
+)
+```
+
+SQL 的 `SELECT` 始终包含 `payload_json` 供认领事件提取叶子引用；返回映射逐字段构造白名单，永不复制该列或任意载荷字段。参数化 `IN`、先过滤再分页与响应脱敏彼此独立：前者决定哪些事件被选中，后者决定哪些字段能离开 `TaskTree`。`v0.16.0` 的自动化已覆盖重复参数、集合校验、互斥、OR/AND、空结果与脱敏，证据见 [v0.16.0 发布验证记录](evidence/v0.16.0-release-verification.md)。
+
+## 6.19 v0.16.1 文档真实性校准
+
+本版不修改服务实现，只让架构说明与当前签名、真实 SQL 读取行为和响应边界一致，并移除版本状态中残留的重复片段。与实现对照的结论是：载荷列参与读取不等于载荷进入响应；脱敏验证应断言返回字段集合不含 `payload_json`、`claim_id`、`fence` 或任意载荷，而不是错误声称 SQL 未选择该列。先行的文档契约测试与后续回归见[v0.16.1 文档校准记录](evidence/v0.16.1-doc-truth-verification.md)。

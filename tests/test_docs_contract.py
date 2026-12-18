@@ -82,6 +82,52 @@ def test_current_status_docs_name_same_package_version() -> None:
         )
 
 
+def test_current_stage_does_not_repeat_existing_sentences() -> None:
+    current = _section(_read("AGENTS.md"), "当前阶段")
+    sentences = {
+        sentence.strip() for sentence in re.split(r"[。\n]", current) if len(sentence.strip()) >= 20
+    }
+    repeated = sorted(sentence for sentence in sentences if current.count(sentence) > 1)
+    assert not repeated, f"AGENTS.md 的当前阶段存在重复句：{repeated}"
+
+
+def test_current_install_guide_and_focus_use_package_version() -> None:
+    development = _read("docs/development.md")
+    install = _section(development, "2. 获取代码与安装开发环境")
+    tagged = set(re.findall(r"@v(\d+\.\d+\.\d+)", install))
+    assert tagged == {__version__}, (
+        f"docs/development.md 当前安装指南的 Git 标签应只有 v{__version__}，实际为 {sorted(tagged)}"
+    )
+
+    plan = _section(_read("docs/development-plan.md"), "8. 当前推进重点")
+    focus = re.search(r"与当前 `v(\d+\.\d+\.\d+)`", plan)
+    assert focus is not None, "docs/development-plan.md 的当前推进重点没有标注当前版本"
+    assert focus.group(1) == __version__, (
+        f"docs/development-plan.md 的当前推进重点写的是 v{focus.group(1)}，包版本是 v{__version__}"
+    )
+
+
+def test_event_history_docs_match_actual_payload_read_boundary_and_signature() -> None:
+    for path in ("docs/architecture.md", "docs/development.md"):
+        text = _read(path)
+        assert "不读取或投影 `payload_json`" not in text, (
+            f"{path} 错把“结果不返回载荷”写成了 SQL 不读取 `payload_json`"
+        )
+        assert "`payload_json`" in text and "`leaf_id`" in text, (
+            f"{path} 应说明认领事件为规范化 `leaf_id` 会读取 `payload_json`"
+        )
+        assert "不返回" in text or "永不进入结果" in text, (
+            f"{path} 应明确原始事件载荷不会进入返回结果"
+        )
+
+        signature = re.search(r"TaskTree\.event_list\((.*?)\)", text, flags=re.DOTALL)
+        assert signature is not None, f"{path} 缺少当前 `TaskTree.event_list` 签名"
+        for field in ("event_type", "actor", "event_types", "actors"):
+            assert field in signature.group(1), (
+                f"{path} 的 `TaskTree.event_list` 签名缺少当前参数 `{field}`"
+            )
+
+
 def test_agents_and_entry_docs_report_registered_mcp_tool_count() -> None:
     tool_names = _registered_mcp_tool_names()
     assert len(tool_names) == len(set(tool_names)), "工具注册名不应重复"

@@ -283,6 +283,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.26.0` 在既有只读 `doc_revisions` 与 `task-tree revisions` 上增加 `order`/`--order`（仅字符串 `desc` 默认或 `asc`）及严格修订号下界 `after`/`--after`，与 `before` 形成合法空窗或双向切片。响应回显 `order` 并新增 `next_after`；倒序 `next_before` 保持，末页游标 `null` 不表示清除调用方检查点。归档可见性、正文读取边界、作者/时间/摘要输出、错误码结构、21 个 MCP 工具、schema v3、只读语义和写路径不变。本地回归与实际发布、安装、宿主验证边界以[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)为准。
 
+### v0.27.1 MCP 修订目录发布一致性修复（2026-12-20）
+
+`v0.27.1` 只修复 `scripts/smoke_installed.py` 的工具白名单遗漏 `doc_revisions`，并新增从真实 MCP 注册源码提取工具名与发布冒烟清单对账的契约测试。它不改变领域、CLI、MCP 运行时、工具注解或宿主支持范围；`v0.27.0` 标签保持不可变，其 Release 冒烟失败和补丁验证以[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)为准。
+
 ### v0.27.0 MCP 修订目录（2026-12-20）
 
-`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（工具面由 21 个变为 22 个），与 CLI `revisions` 共享领域查询，支持必填 `document_id`、可选 1–100 的 `limit`（默认 20）、严格排他 `before`/`after`、`order`（仅字符串 `desc` 默认或 `asc`）与 `include_archived`（默认 `false`）。返回修订元数据含标题和内容 SHA-256，不读取或返回正文/正文片段；方向化游标、归档边界、空窗、结构化错误与只读快照沿用领域。领域签名、CLI、表、schema v3、数据库迁移、写路径与已记录的宿主支持范围不变；不据此新增对其他宿主或跨供应商验证的声明。本地回归与实际发布、安装、宿主验证边界以[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)为准。
+`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（工具面由 21 个变为 22 个），与 CLI `revisions` 共享领域查询，支持必填 `document_id`、可选 1–100 的 `limit`（默认 20）、严格排他 `before`/`after`、`order`（仅字符串 `desc` 默认或 `asc`）与 `include_archived`（默认 `false`）。返回修订元数据含标题和内容 SHA-256，不读取或返回正文/正文片段；方向化游标、归档边界、空窗、结构化错误与只读快照沿用领域。领域签名、CLI、表、schema v3、数据库迁移、写路径与已记录的宿主支持范围不变；不据此新增对其他宿主或跨供应商验证的声明。本地回归、安装与宿主验证边界以及后续冒烟清单修复，以[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)为准。

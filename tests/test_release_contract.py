@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,56 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
+
+
+def _registered_mcp_tool_names() -> list[str]:
+    module = ast.parse((ROOT / "src" / "task_tree" / "mcp_server.py").read_text(encoding="utf-8"))
+    register = next(
+        node
+        for node in ast.walk(module)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "_register_tools"
+    )
+    names: list[str] = []
+    for node in register.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for decorator in node.decorator_list:
+            if not (
+                isinstance(decorator, ast.Call)
+                and isinstance(decorator.func, ast.Attribute)
+                and decorator.func.attr == "tool"
+            ):
+                continue
+            name = next(
+                (
+                    keyword.value.value
+                    for keyword in decorator.keywords
+                    if keyword.arg == "name"
+                    and isinstance(keyword.value, ast.Constant)
+                    and isinstance(keyword.value.value, str)
+                ),
+                None,
+            )
+            if name is not None:
+                names.append(name)
+    return names
+
+
+def test_release_smoke_expected_tools_match_registered_tool_surface() -> None:
+    smoke_path = ROOT / "scripts" / "smoke_installed.py"
+    module = ast.parse(smoke_path.read_text(encoding="utf-8"))
+    assigned = next(
+        node.value
+        for node in module.body
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "EXPECTED_TOOLS"
+            for target in node.targets
+        )
+    )
+    smoke_tools = ast.literal_eval(assigned)
+    assert smoke_tools == _registered_mcp_tool_names()
 
 
 def _load(name: str) -> dict[str, Any]:

@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（第 6.31 节），共 22 个工具；schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（第 6.31 节），`v0.27.1` 修复安装冒烟清单的工具遗漏（不改变运行时工具面），共 22 个工具；schema v3 与写路径不变 |
 | 更新日期 | 2026-12-20 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -614,4 +614,4 @@ SQL 的 `SELECT` 始终包含 `payload_json` 供认领事件提取叶子引用�
 
 `TaskTree.doc_revisions` 已支持定向分页，但此前只有 CLI `revisions` 能调用；MCP 客户端必须经终端子进程或改用带正文的 `doc_get`。`v0.27.0` 在 `TaskTreeMCPServer._register_tools()` 注册第 22 个只读工具 `doc_revisions`，直接委托同一领域方法，不复制 SQL、不新增领域参数、表、事件或写路径。输入为必填 `document_id` 与可选 `limit`（1–100，默认 20）、`before`、`after`、`order`（`desc` 默认或 `asc`）、`include_archived`（默认 `false`）；Pydantic 边界与领域校验保持单一真源，非法参数、未知文档、归档拒绝仍走既有结构化错误信封。
 
-成功结果直接复用领域字典：`document`、`latest_revision`、`revisions`、`limit`、`next_before`、`next_after`、`order`、`include_archived`。每项只有修订 ID、修订号、标题、内容 SHA-256、备注、创建者与创建时间；正文从未通过该工具返回，工具说明也提醒需要正文时用 `doc_get`。归档分支及归档文档默认拒绝，显式 `include_archived=true` 才返回同一元数据。正序页用 `next_after`、倒序页用 `next_before`；末页 `null` 不是清除消费者已保存的最高修订号。它是只读生成式工具，不放宽归档或正文边界；`mcp_server.py` 仍只是薄适配层。证据见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)。
+成功结果直接复用领域字典：`document`、`latest_revision`、`revisions`、`limit`、`next_before`、`next_after`、`order`、`include_archived`。每项只有修订 ID、修订号、标题、内容 SHA-256、备注、创建者与创建时间；正文从未通过该工具返回，工具说明也提醒需要正文时用 `doc_get`。归档分支及归档文档默认拒绝，显式 `include_archived=true` 才返回同一元数据。正序页用 `next_after`、倒序页用 `next_before`；末页 `null` 不是清除消费者已保存的最高修订号。它是只读生成式工具，不放宽归档或正文边界；`mcp_server.py` 仍只是薄适配层。原 `v0.27.0` 标签的安装冒烟漏列该工具；`v0.27.1` 只修复发布清单并增加注册工具面对账契约，不改本节的运行时/MCP 约定。证据见[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)。

@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.27.0`** 为 MCP 增加只读修订目录。第 22 个 MCP 工具 `doc_revisions` 薄适配既有领域查询，支持 `document_id`、`limit`（默认 20，1–100）、严格排他 `before`/`after`、`order`（`desc` 默认或 `asc`）与 `include_archived`（默认 `false`）；返回含标题和内容 SHA-256 的修订元数据，不读取或返回正文、正文片段。方向化续页游标、归档拒绝、合法空窗与只读事务沿用领域；领域、CLI、表、schema v3、数据库和写路径不变。本版验证见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)；更早版本见各自记录。
+> 当前实现进度：**`v0.27.1`** 修复 `v0.27.0` 安装冒烟的清单遗漏。`v0.27.0` 为 MCP 增加只读修订目录。第 22 个 MCP 工具 `doc_revisions` 薄适配既有领域查询，支持 `document_id`、`limit`（默认 20，1–100）、严格排他 `before`/`after`、`order`（`desc` 默认或 `asc`）与 `include_archived`（默认 `false`）；返回含标题和内容 SHA-256 的修订元数据，不读取或返回正文、正文片段。方向化续页游标、归档拒绝、合法空窗与只读事务沿用领域；领域、CLI、表、schema v3、数据库和写路径不变。`v0.27.1` 只补安装冒烟预期工具清单并增加注册工具面对账测试，运行时不变。补丁发布验证见[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)；更早版本见各自记录。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,18 +14,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.27.0` MCP 修订目录版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **300** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **311** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff、格式检查通过。更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.27.1` 发布一致性补丁版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **301** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **312** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff、格式检查通过。更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.27.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.27.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)）：
+当前可从 `v0.27.1` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.27.1"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.27.1" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.27.1" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-20 `v0.27.0` 的本地回归，当前测试共 **311 个用例**（`pytest` 收集口径；WSL2 完整套件 311 passed，Windows 排除 `tests/test_mcp.py` 后 300 passed）。本版在既有 MCP 场景中增加工具注册、只读注解、元数据白名单、正文不泄漏、正序/倒序边界、归档与业务表快照契约，并扩展真实 stdio 子进程覆盖写入修订后的 MCP 正序续读；`v0.26.0` 的 310/300 及更早数字保留在对应证据中。当前测试文件覆盖如下：
+截至 2026-12-20 `v0.27.1` 的本地回归，当前测试共 **312 个用例**（`pytest` 收集口径；WSL2 完整套件 312 passed，Windows 排除 `tests/test_mcp.py` 后 301 passed）。`v0.27.1` 新增发布冒烟工具面与真实 MCP 注册的对账契约；`v0.27.0` 的 311/300 与既有 MCP 修订目录场景（工具注册、只读注解、元数据白名单、正文不泄漏、正序/倒序边界、归档与业务表快照契约及真实 stdio 正序续读）继续保留，`v0.26.0` 的 310/300 及更早数字保留在对应证据中。当前测试文件覆盖如下：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -179,7 +179,7 @@ Linux / macOS：
 - `import SNAPSHOT [path] [--actor 标签] [--json]` 只恢复到全新/空工作区；`SNAPSHOT` 可为文件或 `-`（标准输入）。校验通过后先在目标目录构建临时数据库并恢复全部表，再原子发布为 `.task-tree/tree.db`；已有工作区（哪怕数据库不是合法 SQLite）返回 `PROJECT_EXISTS`，不覆盖、不合并，失败不留下临时文件或半初始化的 `.task-tree/`。`--actor` 省略时与 `init` 相同（环境变量、登录用户、`owner`），仅记为导入操作者，不替换快照中的历史归属。JSON 输出含 `project`、`schema_version`、`format_version`、`digest` 与 `counts`。
 - 快照信封为 `task-tree-snapshot` v1，摘要为去掉 `integrity` 字段后规范化 JSON 的 SHA-256，用于发现损坏/非预期改动而非身份认证或加密。当前没有远端合并、在线同步或实时热备份；备份语义与格式细节见[架构设计](architecture.md#68-快照导出导入与恢复m3-开发版已实装仅-cli--python)。
 - `doctor [path] [--json]` 只读检查**已有**工作区，`path` 省略时依次用 `TASK_TREE_WORKSPACE` 或当前目录；不创建目录/数据库、不初始化、不迁移、不修复、不写任务或认领。输出 `checks`（`workspace/database/schema/integrity/foreign_keys/project`）、`summary`、节点计数、`status` 与 `ok`；旧 schema 是 warning，高于支持版本或无 schema 是 error。健康或仅有 warning 退出 0，存在 error 退出 1，参数错误退出 2。活动 WAL 下只读连接可能更新 SQLite 共享内存边车，但任务库内容不变；它不是 MCP 工具，具体语义见[架构设计](architecture.md#610-只读工作区诊断v060仅-cli)。
-- `overview [path] [--max-depth N] [--limit N] [--cursor CURSOR] [--include-archived] [--dormant-after-days DAYS] [--json]` 是 `tree_overview` 的终端只读树总览，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录；默认主干深度 0、`--max-depth` 默认 2（1–10）、`--limit` 默认 100（1–500）、`--dormant-after-days` 默认 30（1–3650）。人读输出显示版本、项目/schema、已显示/可见节点数、过滤条件、叶子状态计数，并按真实 `parent_id` 缩进显示节点类型、状态或子节点数、归档/休眠、活动认领人/到期时间、截断原因与下一页游标；父节点不在当前页时子节点作为独立根显示，不虚构关系。`--json` 返回 `command="overview"`、`version`、`workspace`，并透传 `project`、`schema_version`、`nodes`、`total_visible_nodes`、`max_depth`、`limit`、`include_archived`、`dormant_after_days`、`leaf_status_counts`、`truncated`、`truncated_reasons`、`next_cursor`；错误返回 `{"ok":false,"error":{...}}` 与退出码 1。它只查询，不认领、不续租、不写任务或事件，输出不含 `claim_id`/fence；缺库返回 `NOT_FOUND` 而不初始化，已有库仍执行正常迁移检查（不是 `doctor` 式只读连接）。它是 CLI-only 视图，MCP 工具面仍为 21 个，具体语义见[架构设计](architecture.md#612-终端只读树总览v080仅-cli)。
+- `overview [path] [--max-depth N] [--limit N] [--cursor CURSOR] [--include-archived] [--dormant-after-days DAYS] [--json]` 是 `tree_overview` 的终端只读树总览，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录；默认主干深度 0、`--max-depth` 默认 2（1–10）、`--limit` 默认 100（1–500）、`--dormant-after-days` 默认 30（1–3650）。人读输出显示版本、项目/schema、已显示/可见节点数、过滤条件、叶子状态计数，并按真实 `parent_id` 缩进显示节点类型、状态或子节点数、归档/休眠、活动认领人/到期时间、截断原因与下一页游标；父节点不在当前页时子节点作为独立根显示，不虚构关系。`--json` 返回 `command="overview"`、`version`、`workspace`，并透传 `project`、`schema_version`、`nodes`、`total_visible_nodes`、`max_depth`、`limit`、`include_archived`、`dormant_after_days`、`leaf_status_counts`、`truncated`、`truncated_reasons`、`next_cursor`；错误返回 `{"ok":false,"error":{...}}` 与退出码 1。它只查询，不认领、不续租、不写任务或事件，输出不含 `claim_id`/fence；缺库返回 `NOT_FOUND` 而不初始化，已有库仍执行正常迁移检查（不是 `doctor` 式只读连接）。它是 CLI-only 视图，当时 MCP 工具面为 21 个（`v0.27.0` 起为 22 个），具体语义见[架构设计](architecture.md#612-终端只读树总览v080仅-cli)。
 - `leaves [path] [--status STATUS] [--claimed-by ACTOR] [--branch NODE_ID] [--include-archived] [--limit N] [--json]` 是 `leaf_list` 的终端工作队列视图，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录；筛选条件按 AND 组合，默认隐藏归档子树，`--limit` 默认 50、范围 1–200，结果按创建顺序并返回稳定 `next cursor`。人读输出为有限行摘要（版本、项目与 schema、筛选条件、已显示/匹配总数、叶子 ID/有效状态/归档标记/当前认领与到期时间/标题/阻塞原因），截断时提示下一页；`--json` 返回 `command="leaves"`、`version`、`workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`truncated`、`next_cursor`，参数或领域错误返回 `{"ok":false,"error":{...}}` 与退出码 1。它只查询，不认领、不续租、不写产出或事件，也不提供认领/完成参数；打开已有库时正常做迁移检查，目录或数据库缺失返回 `NOT_FOUND` 而不初始化，输出不包含 `claim_id`/`fence`。它是 CLI-only 视图，不是新的 MCP 工具，具体语义见[架构设计](architecture.md#611-终端工作队列视图v070仅-cli)。
 - `search "<query>" [path] [--type TYPE]... [--limit N] [--cursor CURSOR] [--include-archived] [--json]` 是领域 `TaskTree.search` 的终端只读检索视图，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录。查询必须非空且最多 200 字符，按 Unicode 大小写不敏感匹配节点、文档、产出与沉淀，不区分大小写重复实现匹配规则；默认隐藏归档子树与归档内容，`--include-archived` 显式包含。可重复 `--type` 仅接受 `node`、`document`、`output`、`sediment`，交给领域去重并按固定顺序规范化；空值、未知值或错误类型返回统一 JSON 错误信封（`INVALID_ARGUMENT`）。类型过滤在分页切片前执行，`total_matches`、`truncated` 与 `next_cursor` 只针对所选类型；省略类型仍为四类全选。`--limit` 默认 20、范围 1–50，按更新先后排序并返回稳定游标；`--json` 返回 `command="search"`、`version`、`workspace` 与领域 `query`、`types`、`items`、`total_matches`、`limit`、`include_archived`、`truncated`、`next_cursor`，错误返回 `{"ok":false,"error":{...}}` 与退出码 1。人读输出默认保持旧格式，有类型或归档过滤时显示 `Filters`；显示版本、查询、命中数/上限与每条命中的类型、节点/修订或来源、有限摘要；截断时显示下一页游标。它只查询，不认领、不续租、不写任务或事件，输出不含认领凭据，也不替代 `doc_get` 阅读全文；缺库返回 `NOT_FOUND` 而不初始化，已有库仍执行正常迁移检查（不是 `doctor` 式只读连接）。它是 CLI-only 视图，不是新的 MCP 工具，具体语义见[架构设计](architecture.md#613-终端只读知识检索v090仅-cli)。
 - `show <node_id> [path] [--children-limit N] [--docs-limit N] [--outputs-limit N] [--sediments-limit N] [--children-cursor CURSOR] [--docs-cursor CURSOR] [--outputs-cursor CURSOR] [--sediments-cursor CURSOR] [--include-archived] [--json]` 是领域 `TaskTree.node_get` 的终端只读节点上下文视图，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录。它显示单个分支或叶子的字段、有效状态、活动认领人/到期时间（不含 `claim_id`/fence）、来源更新、子节点、文档元数据、产出与沉淀，不返回文档正文。四节上限默认 50/50/20/20、范围均为 1–100，各有独立不透明游标；默认隐藏归档节点及其关联记录，`--include-archived` 显式允许读取归档节点并包含归档子项。`--json` 返回 `command="show"`、`version`、`workspace` 与领域 `node`、`active_claim`、`source_update`、`children`、`documents`、`outputs`、`sediments`，错误返回 `{"ok":false,"error":{...}}` 与退出码 1。人读输出逐节显示已显示数量和下一页提示；它只查询，不认领、不续租、不写任务或事件，不替代 `doc_get`；缺库返回 `NOT_FOUND` 而不初始化，已有库仍执行正常迁移检查（不是 `doctor` 式只读连接）。它是 CLI-only 视图，不是新的 MCP 工具，具体语义见[架构设计](architecture.md#614-终端只读节点上下文v0100仅-cli)。
@@ -309,7 +309,7 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、22 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.27.0`：MCP 修订目录，详见第 22 节；本地与发布证据见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)。
+- 当前版本 `0.27.1`：修复 `v0.27.0` 安装冒烟工具清单遗漏，详见第 23 节；本地与发布证据见[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)。`0.27.0` 仍为 MCP 修订目录功能的发布标签，历史验证见[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)。
 - 历史版本 `0.26.0`：文档修订正序回放与定向续读，详见第 21 节；证据见[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)。
 - 历史版本 `0.25.0`：终端领域错误可操作提示，详见第 20 节；证据见[v0.25.0 发布验证记录](evidence/v0.25.0-release-verification.md)。
 - 历史版本 `0.24.0`：终端分页人读续读指引，详见第 19 节；证据见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)。
@@ -402,4 +402,8 @@ SQL 在已有 `WHERE project_id = ?` 后按 AND 追加 `created_at >= ?`（有�
 
 返回的 `document`、`latest_revision`、`revisions`、`limit`、`next_before`、`next_after`、`order` 与 `include_archived` 来自同一领域结果。每项修订字段限定为 `id`、`revision_no`、`title`、`content_sha256`、`note`、`created_by`、`created_at`；不读取或返回正文、正文片段。标题和内容哈希仍是元数据，不能把“不返回正文”误写成“不返回标题/哈希”。倒序默认用 `next_before`；正序用 `next_after`；末页 `null` 应保留已读最高修订号。归档默认拒绝，显式允许才返回同一元数据。`tests/test_mcp.py` 的进程内场景覆盖注册/参数/注解、双方向、固定切片、空窗、无匹配、归档、非法参数、元数据白名单、无正文泄漏与业务表只读快照；真实 stdio 场景在写入 v1/v2 后经 MCP 正序分页并确认正文不出现。`tests/test_skill.py` 同步工具计数与参数说明。
 
-完整本地回归、构建冒烟、发布、安装与宿主验证事实见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)。
+`v0.27.0` 功能提交的本地回归记录后被补丁继承并扩展；失败标签与 `v0.27.1` 的本地、发布、安装、宿主及真实树回填事实统一见[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)。
+
+## 23. v0.27.1 安装冒烟工具面对账
+
+0.27.0 功能回归与三平台 CI 测试通过，但标签 Release 的安装 wheel 冒烟在 Linux、macOS、Windows 均失败：scripts/smoke_installed.py 的预期工具清单没有 doc_revisions。安装 wheel 的真实握手已报告 22 个工具，缺陷在发布验收清单，不在 MCP 注册或领域查询。0.27.1 仅将新工具加入安装冒烟预期清单，并新增 	ests/test_release_contract.py::test_release_smoke_expected_tools_match_registered_tool_surface，从实际 MCP 注册方法提取工具名与冒烟脚本常量对账。测试先在遗漏未修复时真实失败、修复后通过；历史 0.27.0 标签保持不可变，不回写 CI 结论。0.27.0 功能的领域/MCP契约仍由既有测试与 v0.27.1 的回归覆盖；补丁发布事实和边界见[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)。

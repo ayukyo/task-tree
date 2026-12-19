@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.27.1" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.27.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree`。
+版本命令应输出 `task-tree 0.27.1`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.27.1" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -155,7 +155,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.27.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **22 个 MCP 工具**，schema 为 v3。新增只读 MCP 工具 `doc_revisions`，按文档 ID 读取修订元数据，支持 `limit`、严格排他边界 `before`/`after`、方向 `order`（`desc` 默认或 `asc`）与 `include_archived`。返回的修订元数据包括修订号、标题、内容 SHA-256、备注与创建信息，不读取或返回正文、正文片段。它保留 CLI 的方向化游标与归档边界。本次只扩展读取面：领域与 CLI 行为、schema 和写路径均不变。
+**v0.27.1（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **22 个 MCP 工具**，schema 为 v3。`v0.27.0` 新增的只读 MCP 工具 `doc_revisions`，按文档 ID 读取修订元数据，支持 `limit`、严格排他边界 `before`/`after`、方向 `order`（`desc` 默认或 `asc`）与 `include_archived`。返回的修订元数据包括修订号、标题、内容 SHA-256、备注与创建信息，不读取或返回正文、正文片段。它保留 CLI 的方向化游标与归档边界。`v0.27.1` 补丁把漏列的新工具加入安装 wheel 的发布冒烟清单，并增加对照真实注册工具面的契约测试；原 `v0.27.0` 标签保持不变，其 Release 工作流失败。补丁不改变领域、CLI、MCP 运行时行为、schema 或写路径。
 
 近期已完成审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

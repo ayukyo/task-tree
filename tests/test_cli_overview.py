@@ -523,3 +523,48 @@ def test_overview_branch_depth_zero_and_cursor_scope_errors(workspace, db_path, 
     error = _json(capsys)
     assert error["error"]["code"] == "INVALID_ARGUMENT"
     assert error["error"]["details"] == {"field": "cursor"}
+
+    for changed_options in (
+        ["--max-depth", "1"],
+        ["--include-archived"],
+        ["--dormant-after-days", "31"],
+    ):
+        assert (
+            main(
+                [
+                    "overview",
+                    str(workspace),
+                    "--branch",
+                    branch_id,
+                    "--cursor",
+                    focused["next_cursor"],
+                    *changed_options,
+                    "--json",
+                ]
+            )
+            == 1
+        )
+        error = _json(capsys)
+        assert error["error"]["code"] == "INVALID_ARGUMENT"
+        assert error["error"]["details"] == {"field": "cursor"}
+        assert "different query context" in error["error"]["message"]
+
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--branch",
+                branch_id.upper(),
+                "--limit",
+                "2",
+                "--cursor",
+                focused["next_cursor"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    continued = _json(capsys)
+    assert len(continued["nodes"]) == 2
+    assert continued["nodes"][0]["id"] != focused["nodes"][0]["id"]

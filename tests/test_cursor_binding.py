@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 
 import pytest
@@ -21,6 +22,84 @@ def _expect_cursor_error(callable_, *, phrase: str) -> TaskTreeError:
     assert phrase in error.message
     assert "first page" in error.hint
     return error
+
+
+def _legacy_overview_cursor(offset: int, branch_id: str) -> str:
+    payload = {"offset": offset, "branch_id": branch_id}
+    encoded = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return base64.urlsafe_b64encode(encoded).decode("ascii").rstrip("=")
+
+
+def test_overview_cursor_binds_focus_and_render_options(tree, root_id):
+    branch = tree.branch_add(root_id, title="Overview focus")
+    other = tree.branch_add(root_id, title="Another overview focus")
+    for index in range(3):
+        tree.leaf_add(branch["id"], title=f"Focused leaf {index}")
+    nested = tree.branch_add(branch["id"], title="Nested overview branch")
+    tree.leaf_add(nested["id"], title="Nested leaf")
+    tree.leaf_add(other["id"], title="Elsewhere")
+    archived = tree.branch_add(root_id, title="Archived overview branch")
+    tree.leaf_add(archived["id"], title="Archived overview leaf")
+    tree.branch_archive(archived["id"])
+
+    first = tree.tree_overview(
+        branch_id=branch["id"],
+        max_depth=2,
+        include_archived=True,
+        dormant_after_days=30,
+        limit=1,
+    )
+    cursor = first["next_cursor"]
+    assert cursor is not None
+
+    equivalent = tree.tree_overview(
+        branch_id=branch["id"].upper(),
+        max_depth=2,
+        include_archived=True,
+        dormant_after_days=30,
+        limit=2,
+        cursor=cursor,
+    )
+    assert len(equivalent["nodes"]) == 2
+    assert [node["id"] for node in equivalent["nodes"]] != [
+        first["nodes"][0]["id"],
+        first["nodes"][0]["id"],
+    ]
+
+    for replacement in (
+        {"branch_id": None},
+        {"branch_id": other["id"]},
+        {"max_depth": 1},
+        {"include_archived": False},
+        {"dormant_after_days": 31},
+    ):
+        arguments = {
+            "branch_id": branch["id"],
+            "max_depth": 2,
+            "include_archived": True,
+            "dormant_after_days": 30,
+            "limit": 1,
+            "cursor": cursor,
+            **replacement,
+        }
+        _expect_cursor_error(
+            lambda args=arguments: tree.tree_overview(**args), phrase="different query"
+        )
+
+    leaf_page = tree.leaf_list(branch_id=branch["id"], limit=1)
+    assert leaf_page["next_cursor"] is not None
+    _expect_cursor_error(
+        lambda: tree.tree_overview(limit=1, cursor=leaf_page["next_cursor"]),
+        phrase="different list view",
+    )
+    _expect_cursor_error(
+        lambda: tree.leaf_list(limit=1, cursor=cursor), phrase="different list view"
+    )
+    for legacy in (_encode_cursor(1), _legacy_overview_cursor(1, branch["id"])):
+        _expect_cursor_error(
+            lambda old=legacy: tree.tree_overview(branch_id=branch["id"], cursor=old),
+            phrase="not a valid pagination cursor",
+        )
 
 
 def test_leaf_list_cursor_binds_normalized_filters_and_list_view(tree, root_id):

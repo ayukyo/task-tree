@@ -1912,12 +1912,29 @@ def test_tree_overview_focus_header_and_cursor_binding_through_mcp(tmp_path: Pat
         )
         error = _error(rejected, "INVALID_ARGUMENT")
         assert error["error"]["details"] == {"field": "cursor"}
+        for changed_options in (
+            {"max_depth": 1},
+            {"include_archived": True},
+            {"dormant_after_days": 31},
+        ):
+            rejected = await call(
+                "tree_overview",
+                branch_id=first["id"],
+                cursor=focused["next_cursor"],
+                **changed_options,
+            )
+            error = _error(rejected, "INVALID_ARGUMENT")
+            assert error["error"]["details"] == {"field": "cursor"}
+            assert "different query context" in error["error"]["message"]
         resumed = _success(
             await call(
-                "tree_overview", branch_id=first["id"], limit=1, cursor=focused["next_cursor"]
+                "tree_overview",
+                branch_id=first["id"].upper(),
+                limit=2,
+                cursor=focused["next_cursor"],
             )
         )["data"]
-        assert len(resumed["nodes"]) == 1
+        assert len(resumed["nodes"]) == 2
         assert resumed["nodes"][0]["id"] != focused["nodes"][0]["id"]
 
     _run(scenario())

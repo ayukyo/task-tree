@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.31.0] - 2026-12-20
+
+### 新增
+
+- **让树总览的续页游标绑定完整渲染上下文。** `tree_overview` 的 `next_cursor` 现在同时绑定规范化后的分支焦点或全项目模式、`max_depth`、`include_archived` 和 `dormant_after_days`。同一分支 ID 的大小写写法与调整后的 `limit` 仍可续页；改变焦点的存在或指向、深度、归档可见性、休眠阈值，或传入 v0.30 的概览游标与更早的通用游标，会返回 `INVALID_ARGUMENT`、`details.field=cursor`，要求从新视图第一页重读。此前仅校验焦点，改变其他选项后旧偏移会被静默用于新的节点序列或派生字段。
+- 领域、CLI 与 MCP 复用既有的不透明范围游标编码与解码，不给响应增加字段，不改变节点顺序、深度零行为、过滤或脱敏规则。仍为 23 个 MCP 工具、schema v3，不新增表、迁移或写入口；`doc_revisions` 与 `event_list` 继续使用显式边界和方向。
+
+### 测试与文档
+
+- 先以失败测试锁定总览跨深度、归档与休眠选项复用游标的问题，再完成实现；MCP/CLI 回归覆盖变更选项拒绝、等价焦点与 `limit` 正例。Windows 非 MCP 319 passed，WSL2 完整 334 passed，Ruff 与格式检查通过。完整命令、边界、发布与宿主记录见[v0.31.0 发布验证记录](docs/evidence/v0.31.0-release-verification.md)。
+
 ## [0.30.0] - 2026-12-20
 
 ### 新增

@@ -287,6 +287,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.30.0` 为 `leaf_list`、`search` 和 `node_get` 各分节的不透明续页游标绑定规范化查询范围，保留 `limit` 可调、等价参数规范化与同视图稳定续页；改筛选、查询、节点或分节须从头读取。领域、CLI 与真实 MCP 协议回归通过；不增工具、写入口、表或迁移，仍 23 工具、schema v3。完整命令、失败尝试、分发、安装、宿主兼容性与真实树回填边界见[v0.30.0 发布验证记录](evidence/v0.30.0-release-verification.md)。
 
+### v0.31.0 树总览续页上下文绑定（2026-12-20）
+
+`v0.31.0` 将 `tree_overview` 的续页游标绑定到规范化分支焦点或全项目模式以及 `max_depth`、`include_archived`、`dormant_after_days`。同一上下文可调整 `limit` 与等价 UUID 拼写；改深度、归档可见性、休眠阈值或跨入口/旧格式游标被拒绝。领域先红后绿，CLI 与 MCP 随后补齐回归；不增工具、写入口、表或迁移，仍 23 工具、schema v3。完整命令、分发、安装、宿主与真实树回填见[v0.31.0 发布验证记录](evidence/v0.31.0-release-verification.md)。
+
 ### v0.29.1 分支焦点总览契约补丁（2026-12-20）
 
 `v0.29.0` 标签保留。安装版真实调用 `overview --branch ... --max-depth 0` 返回 `INVALID_ARGUMENT`，源码/帮助/通用游标也证明深度零和焦点绑定未实现；不能把计划语义写成原版已验收。`v0.29.1` 更新领域校验、概览专用游标和 CLI/MCP 说明，领域、CLI、真实 MCP 回归通过；本地完整、补丁分发、安装、宿主及真实树边界见[v0.29.1 发布验证记录](evidence/v0.29.1-release-verification.md)。

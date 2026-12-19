@@ -7,7 +7,7 @@
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.30.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.31.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
@@ -19,7 +19,7 @@
 - 先看 `error.code`，再看 `hint`/`details` 决定下一步；不要匹配英文报错句子。
 - `meta.actor` 是服务端实际写入的归属标签；`meta.temporary_actor=true` 表示本次进程没有持久身份。
 - `meta.schema_version` 在尚未成功打开数据库时可能为 `null`；能打开数据库后的领域错误会带真实版本。
-- `tree_overview` 的 `data` 顶层含 `project`、`schema_version`、`branch_id`、`nodes`、`leaf_status_counts`、`total_visible_nodes`、`truncated`、`truncated_reasons`、`next_cursor`、`limit`、`max_depth`、`include_archived`、`dormant_after_days`。`branch_id` 回显分支焦点，项目根总览为 `null`。焦点模式下相对深度、计数与分页仅覆盖该分支子树，活动认领仍向焦点传播；根节点缩进为零。`truncated_reasons` 可能含 `max_depth` 或 `max_nodes`。每个节点条目另有 `archived`、`dormant`、`last_activity_at`、`active_claim`；`active_claim` 只显示 `actor` 与 `expires_at`，没有有效认领时为 `null`。`dormant` 只根据所选子树的活动判断，是展示提示，不是状态，也不会阻止认领。概览游标绑定规范化分支焦点或全项目模式；换焦点、主干/焦点互换或使用旧版游标返回 `INVALID_ARGUMENT`、`details.field=cursor`，须从头分页。
+- `tree_overview` 的 `data` 顶层含 `project`、`schema_version`、`branch_id`、`nodes`、`leaf_status_counts`、`total_visible_nodes`、`truncated`、`truncated_reasons`、`next_cursor`、`limit`、`max_depth`、`include_archived`、`dormant_after_days`。`branch_id` 回显分支焦点，项目根总览为 `null`。焦点模式下相对深度、计数与分页仅覆盖该分支子树，活动认领仍向焦点传播；根节点缩进为零。`truncated_reasons` 可能含 `max_depth` 或 `max_nodes`。每个节点条目另有 `archived`、`dormant`、`last_activity_at`、`active_claim`；`active_claim` 只显示 `actor` 与 `expires_at`，没有有效认领时为 `null`。`dormant` 只根据所选子树的活动判断，是展示提示，不是状态，也不会阻止认领。概览游标绑定规范化分支焦点或全项目模式，以及 `max_depth`、`include_archived`、`dormant_after_days` 的完整渲染上下文；在同一上下文可调整 `limit`，等价分支 UUID 拼写不改变范围。改变焦点、深度、归档或休眠选项，主干/焦点互换，或使用旧版游标返回 `INVALID_ARGUMENT`、`details.field=cursor`，须从头分页。
 - `leaf_list` 的 `data` 顶层含 `project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`truncated`、`next_cursor`。每项含 `id`、`parent_id`、`title`、`effective_status`、`blocked_reason`、`revision`、`archived`、`active_claim`、`updated_at`。`total_matches` 是过滤后的总数（分页前），不是全树叶子总数；`active_claim` 只显示 `actor` 与 `expires_at`，不返回 `claim_id`、fence 或释放时间。 `filters.statuses` 始终是去重并规范化的状态数组；旧单 `status` 请求映射为其单项数组，筛选 `statuses` 与 `claimed_by`/`branch_id` 为 AND。它不带完成标准与休眠提示，也不替代 `node_get`。`next_cursor` 绑定规范化后的状态、认领人、分支范围与归档选项；可调整 `limit`，等价的状态单值/多值写法属于同一范围；改变范围或复用旧游标返回 `INVALID_ARGUMENT`，`details.field=cursor`，须从头分页。
 - `node_get` 的 `children`、`documents`、`outputs`、`sediments` 各自是 `{items, truncated, next_cursor}`。`node.documents` 仅有元数据，读正文必须用 `doc_get`。`active_claim` 只显示 `actor` 与 `expires_at`，不会向其他会话泄露 `claim_id`。对从托管文档创建的叶子，`source_update` 给出原文档已锚定版本与最新版本；`stale=true` 表示来源有更新，需重新阅读后判断是否调整任务。各分节 `next_cursor` 绑定节点、分节与归档选项；换节点、跨分节或使用旧版游标返回 `INVALID_ARGUMENT`、`details.field` 为对应 `*_cursor`，须从头分页。同一节点的各节可分别调整 `limit`。
 - 列表的 `next_cursor` 是不透明的下一页游标；`truncated=true` 表示只读到了部分结果。不要把空页或截断页当成全量。续页时保留原查询范围并只传对应入口的游标；游标绑定的是规范化范围，不是 `limit`。不要解码、修改或跨筛选、节点、分节复用游标。`doc_revisions` 与 `event_list` 不使用这种不透明游标，而使用显式修订号/序号边界与方向。
@@ -28,7 +28,7 @@
 
 | 工具 | 参数（* 必填） | 说明 |
 | --- | --- | --- |
-| `tree_overview` | `branch_id`（可选分支焦点）、`max_depth` 默认 2（焦点可选 0–10，省略时 1–10），`limit` 默认 100（1–500），`cursor`、`include_archived`（false）、`dormant_after_days` 默认 30（1–3650） | 读项目信息、可见节点骨架、叶子状态计数与节点活动认领人；省略 `branch_id` 从主干开始，指定后只读取该分支子树且深度相对焦点计；焦点深度 0 只返回分支头且计数为零。不存在/非分支/归档焦点分别有明确领域错误；归档需显式包含。分页须重复焦点和其他选项，概览游标绑定规范化焦点或全项目模式，跨范围与旧格式拒绝。`dormant` 只作提示。 |
+| `tree_overview` | `branch_id`（可选分支焦点）、`max_depth` 默认 2（焦点可选 0–10，省略时 1–10，根总览 1–10），`limit` 默认 100（1–500），`cursor`、`include_archived`（false）、`dormant_after_days` 默认 30（1–3650） | 读项目信息、可见节点骨架、叶子状态计数与节点活动认领人；省略 `branch_id` 从主干开始，指定后只读取该分支子树且深度相对焦点计；焦点深度 0 只返回分支头且计数为零。不存在/非分支/归档焦点分别有明确领域错误；归档需显式包含。分页须重复焦点和深度、归档、休眠选项；概览游标绑定完整渲染上下文，可改 `limit`，跨范围、跨视图与旧格式拒绝，须从头分页。`dormant` 只作提示。 |
 | `leaf_list` | `status` 或 `statuses`（互斥；状态值 `open`/`in_progress`/`blocked`/`done`/`dropped`，`statuses` 是非空数组并去重按固定顺序规范化）、`claimed_by`（精确 actor，仅未过期活动认领）、`branch_id`（分支及其后代分支）、`limit` 默认 50（1–200）、`cursor`、`include_archived`（false） | 轻量叶子工作队列：按一个或多个有效状态、当前认领人或分支范围过滤，条件是 AND，先过滤再分页；按创建顺序稳定分页，返回阻塞原因与认领摘要。`status` 与 `statuses` 并用、空/未知列表返回 `INVALID_ARGUMENT`。`in_progress` 是当前有效租约的派生状态。默认隐藏自身或祖先归档的叶子；`branch_id` 必须是分支，归档时默认返回 `ARCHIVED`，传 `include_archived=true` 可读该子树。`next_cursor` 绑定规范化状态、认领人、分支与归档选项；可改 `limit`，改变范围或传旧游标返回 `INVALID_ARGUMENT`（`details.field=cursor`），需从头分页。 |
 | `node_get` | `node_id`*；`children_limit`（50）、`children_cursor`、`docs_limit`（50）、`docs_cursor`、`outputs_limit`（20）、`outputs_cursor`、`sediments_limit`（20）、`sediments_cursor`、`include_archived`（false） | 读单节点元数据、有效状态、活动认领摘要与分页列表。默认不返回已归档节点。每个分节的 `next_cursor` 只适用于同一节点、该分节与归档选项；换节点、跨分节、改变归档选项或使用旧游标返回 `INVALID_ARGUMENT`（对应 `details.field`），须从头分页；可调整该节 `limit`。 |
 | `doc_get` | `document_id`*、`revision_no`（省略取最新）、`include_archived`（false） | 读指定修订或最新修订的标题、正文、哈希与元数据。历史修订不可修改。 |
@@ -38,7 +38,7 @@
 
 ## 终端只读概览、节点、工作队列、检索与文档（CLI，不是 MCP 工具）
 
-终端没有 MCP 宿主时，运行 `task-tree overview [path]` 从主干查看可见树；`--branch <分支ID>` 聚焦单个分支，深度相对焦点且只统计该子树。它复用 `tree_overview` 的归档过滤、休眠提示、活动认领摘要（仅 `actor`/`expires_at`，不含凭据）、稳定分页与截断原因，只是查看，不初始化、不认领、不写任务或事件。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND`。可选参数：`--branch`、`--max-depth`（默认 2，1–10）、`--limit`（默认 100，1–500）、`--cursor`、`--include-archived`、`--dormant-after-days`（默认 30，1–3650）、`--json`。默认输出按实际父子关系缩进的人读树与状态/认领/休眠/分页摘要，焦点结果标出 `branch_id`；`--json` 返回单对象，含 `command`、`version`、`workspace` 与 `tree_overview` 的领域结果字段。截断页只包含部分节点，按 `next_cursor` 翻页；只有下一页游标存在时，人读输出还会提示保留原筛选与选项，并把该游标传给 `--cursor`，仅因 `--max-depth` 截断时不会误报下一页。概览游标绑定规范化焦点与归档选项；改变焦点、主干/焦点互换或传旧格式游标返回 `INVALID_ARGUMENT`（`details.field=cursor`），须从头分页。同普通命令一样，打开已有数据库时执行迁移检查，并非 `doctor` 式只读连接。
+终端没有 MCP 宿主时，运行 `task-tree overview [path]` 从主干查看可见树；`--branch <分支ID>` 聚焦单个分支，深度相对焦点且只统计该子树。它复用 `tree_overview` 的归档过滤、休眠提示、活动认领摘要（仅 `actor`/`expires_at`，不含凭据）、稳定分页与截断原因，只是查看，不初始化、不认领、不写任务或事件。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND`。可选参数：`--branch`、`--max-depth`（默认 2；焦点可选 0–10，根总览 1–10）、`--limit`（默认 100，1–500）、`--cursor`、`--include-archived`、`--dormant-after-days`（默认 30，1–3650）、`--json`。默认输出按实际父子关系缩进的人读树与状态/认领/休眠/分页摘要，焦点结果标出 `branch_id`；`--json` 返回单对象，含 `command`、`version`、`workspace` 与 `tree_overview` 的领域结果字段。截断页只包含部分节点，按 `next_cursor` 翻页；只有下一页游标存在时，人读输出还会提示保留原筛选与选项，并把该游标传给 `--cursor`，仅因 `--max-depth` 截断时不会误报下一页。概览游标绑定规范化焦点或全项目模式及 `max_depth`、归档与休眠选项；同一上下文可改 `--limit`，改变焦点、深度、归档或休眠选项、主干/焦点互换、跨入口或传旧格式游标返回 `INVALID_ARGUMENT`（`details.field=cursor`），须从头分页。同普通命令一样，打开已有数据库时执行迁移检查，并非 `doctor` 式只读连接。
 
 终端没有 MCP 宿主时，运行 `task-tree leaves [path]` 查看当前叶子队列。它复用 `leaf_list` 的有效状态、当前认领人、分支子树与归档过滤（条件按 AND 组合），只查询，不认领、不续租、不写任务或事件；输出不含 `claim_id`/fence。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化。
 

@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.30.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.31.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.30.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.30.0" task-tree`。
+版本命令应输出 `task-tree 0.31.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.31.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -155,7 +155,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.30.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **23 个 MCP 工具**，schema 为 v3。`leaf_list`、`search` 与 `node_get` 各分节的不透明续页游标绑定产生它的规范化查询、分支或节点范围及归档选项；可调整 `limit` 继续同一查询，但改变范围、换节点或分节、复用无法确认范围的旧游标会返回 `INVALID_ARGUMENT`，需从头分页。`tree_overview` 仍绑定分支焦点，修订与事件页则使用显式修订号/序号边界。只读 MCP 工具 `event_list` 仅返回脱敏审计元数据，认领事件绝不暴露原始认领 ID 或 fence。各版本的完整范围与边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
+**v0.31.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **23 个 MCP 工具**，schema 为 v3。`tree_overview`、`leaf_list`、`search` 与 `node_get` 各分节的不透明续页游标绑定产生它的查询上下文。概览游标绑定规范化分支焦点及 `max_depth`、`include_archived`、`dormant_after_days`；其他列表游标绑定各自的规范化筛选或目标。可调整 `limit` 继续同一上下文，但改变选项、换视图或复用其他入口的游标会返回 `INVALID_ARGUMENT`，需从头分页。修订与事件页使用显式修订号/序号边界。只读 MCP 工具 `event_list` 仅返回脱敏审计元数据，认领事件绝不暴露原始认领 ID 或 fence。各版本的完整范围与边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

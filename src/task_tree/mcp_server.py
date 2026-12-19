@@ -327,7 +327,14 @@ class TaskTreeMCPServer(MCPServer):
             ] = 2,
             limit: Annotated[int, Field(description="Maximum nodes in this page (1-500).")] = 100,
             cursor: Annotated[
-                str | None, Field(description="Opaque next_cursor from a previous overview.")
+                str | None,
+                Field(
+                    description=(
+                        "Opaque next_cursor from the same overview focus and options. "
+                        "Repeat branch_id, max_depth, include_archived and dormant_after_days; "
+                        "limit may change."
+                    )
+                ),
             ] = None,
             include_archived: Annotated[
                 bool, Field(description="Include archived branches and their subtrees.")

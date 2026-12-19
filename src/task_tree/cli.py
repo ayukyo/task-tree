@@ -278,12 +278,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
     )
     overview.add_argument(
+        "--branch",
+        dest="branch_id",
+        default=None,
+        help=(
+            "Show only this branch subtree, including descendant branches; depth and counts "
+            "start at this branch. Archived branches require --include-archived."
+        ),
+    )
+    overview.add_argument(
         "--max-depth",
         type=int,
         default=DEFAULT_OVERVIEW_DEPTH,
         help=(
             f"Branch depth to expand, 1-{MAX_OVERVIEW_DEPTH} "
-            f"(default: {DEFAULT_OVERVIEW_DEPTH}; the trunk is depth 0)."
+            f"(default: {DEFAULT_OVERVIEW_DEPTH}; the trunk or selected branch is depth 0)."
         ),
     )
     overview.add_argument(
@@ -297,7 +306,10 @@ def build_parser() -> argparse.ArgumentParser:
     overview.add_argument(
         "--cursor",
         default=None,
-        help="Opaque next_cursor from a previous response, for the next page.",
+        help=(
+            "Opaque next_cursor from a previous response, for the next page; repeat the "
+            "same --branch and other options."
+        ),
     )
     overview.add_argument(
         "--include-archived",
@@ -649,6 +661,8 @@ def _print_overview(payload: dict[str, object]) -> None:
         f"(max depth {payload['max_depth']}, limit {payload['limit']})"
     )
     filters = []
+    if payload["branch_id"] is not None:
+        filters.append(f"branch_id={payload['branch_id']}")
     if payload["include_archived"]:
         filters.append("include_archived=true")
     if payload["dormant_after_days"] != DEFAULT_DORMANT_AFTER_DAYS:
@@ -1072,6 +1086,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             with TaskTree.open(db_path, actor=_default_actor()) as tree:
                 result = tree.tree_overview(
+                    branch_id=args.branch_id,
                     max_depth=args.max_depth,
                     limit=args.limit,
                     cursor=args.cursor,

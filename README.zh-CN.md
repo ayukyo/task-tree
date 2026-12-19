@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.28.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.29.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.28.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.28.0" task-tree`。
+版本命令应输出 `task-tree 0.29.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.29.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -138,7 +138,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 | 命令 | 用途 |
 | --- | --- |
-| `task-tree overview [path]` | 以人读形式查看可见的主干、分支和叶子，可限制深度与数量。 |
+| `task-tree overview [path]` | 以人读形式查看可见的主干、分支和叶子，可限制深度与数量。`--branch <分支ID>` 聚焦一个分支并只统计该子树。 |
 | `task-tree leaves [path] --status open --status blocked` | 查看工作队列。可重复 `--status` 同时匹配多个状态。 |
 | `task-tree show <node-id> [path]` | 查看单个节点的有效状态、子节点、文档元数据、产出和沉淀。 |
 | `task-tree doc <document-id> [path] [--revision N]` | 读取文档正文，默认读取最新修订。 |
@@ -155,7 +155,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.28.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **23 个 MCP 工具**，schema 为 v3。只读 MCP 工具 `event_list` 提供与 `task-tree history` 相同的脱敏审计时间线：按序返回事件元数据，支持严格排他边界 `before_seq`/`after_seq`、方向 `order`（`desc` 默认或 `asc`）、时间窗、实体过滤，以及事件类型和 actor 的多值过滤。它不返回事件载荷；认领事件只暴露叶子 ID，绝不暴露原始认领 ID 或 fence。actor 是事件记录的、由写入方声称的标签；`event_actor`/`event_actors` 只过滤历史，不选择 MCP 调用者身份。`v0.27.0` 的 `doc_revisions` 工具仍可用。各版本的完整范围与边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
+**v0.29.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **23 个 MCP 工具**，schema 为 v3。既有 `tree_overview` 工具、Python 领域方法及 `task-tree overview` 现可指定可选的分支焦点：相对深度、节点计数与分页只覆盖该分支子树，活动认领状态仍向焦点传播；不指定时保持项目根总览。归档分支默认拒绝，需显式包含；翻页时需重复焦点与选项。只读 MCP 工具 `event_list` 继续仅返回脱敏审计元数据，认领事件绝不暴露原始认领 ID 或 fence。各版本的完整范围与边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

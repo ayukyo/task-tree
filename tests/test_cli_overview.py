@@ -98,6 +98,7 @@ def test_overview_json_scope_pagination_dormancy_and_read_only(workspace, db_pat
     assert payload["project"]["name"] == "CLI Overview"
     assert payload["schema_version"] == 3
     assert payload["include_archived"] is False
+    assert payload["branch_id"] is None
     assert payload["max_depth"] == 2
     assert payload["limit"] == 100
     assert payload["dormant_after_days"] == 30
@@ -300,3 +301,182 @@ def test_overview_missing_workspace_errors(workspace, capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "error [NOT_FOUND]" in captured.err
+
+
+def test_overview_branch_scope_json_depth_counts_pagination_and_human(workspace, db_path, capsys):
+    nodes = _seed_overview_workspace(workspace, db_path)
+    with TaskTree.open(db_path, actor="owner", clock=SystemClock()) as tree:
+        grandchild = tree.leaf_add(nodes["nested"]["id"], title="Deep scoped leaf")
+
+    assert main(["overview", str(workspace), "--branch", nodes["branch_a"]["id"], "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["branch_id"] == nodes["branch_a"]["id"]
+    assert [node["id"] for node in payload["nodes"]] == [
+        nodes["branch_a"]["id"],
+        nodes["nested"]["id"],
+        nodes["open_leaf"]["id"],
+        nodes["claimed_leaf"]["id"],
+        grandchild["id"],
+    ]
+    assert [node["depth"] for node in payload["nodes"]] == [0, 1, 1, 1, 2]
+    assert payload["total_visible_nodes"] == 5
+    assert payload["leaf_status_counts"] == {
+        "open": 2,
+        "in_progress": 1,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert payload["truncated"] is False
+    assert payload["next_cursor"] is None
+    by_id = {node["id"]: node for node in payload["nodes"]}
+    assert by_id[nodes["branch_a"]["id"]]["parent_id"] == nodes["root"]["id"]
+    assert by_id[nodes["nested"]["id"]]["child_count"] == 1
+    assert nodes["root"]["id"] not in by_id
+    assert nodes["branch_b"]["id"] not in by_id
+    assert nodes["open_leaf"]["id"] in by_id
+    assert by_id[nodes["claimed_leaf"]["id"]]["active_claim"]["actor"] == "owner"
+
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--branch",
+                nodes["branch_a"]["id"],
+                "--max-depth",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    shallow = _json(capsys)
+    assert [node["id"] for node in shallow["nodes"]] == [
+        nodes["branch_a"]["id"],
+        nodes["nested"]["id"],
+        nodes["open_leaf"]["id"],
+        nodes["claimed_leaf"]["id"],
+    ]
+    assert [node["depth"] for node in shallow["nodes"]] == [0, 1, 1, 1]
+    assert shallow["total_visible_nodes"] == 4
+    assert shallow["leaf_status_counts"]["open"] == 1
+    assert shallow["leaf_status_counts"]["in_progress"] == 1
+    assert shallow["truncated_reasons"] == ["max_depth"]
+    assert grandchild["id"] not in {node["id"] for node in shallow["nodes"]}
+
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--branch",
+                nodes["branch_a"]["id"],
+                "--limit",
+                "2",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first = _json(capsys)
+    assert [node["id"] for node in first["nodes"]] == [
+        nodes["branch_a"]["id"],
+        nodes["nested"]["id"],
+    ]
+    assert first["total_visible_nodes"] == 5
+    assert first["next_cursor"] is not None
+    assert first["truncated_reasons"] == ["max_nodes"]
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--branch",
+                nodes["branch_a"]["id"],
+                "--limit",
+                "2",
+                "--cursor",
+                first["next_cursor"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second = _json(capsys)
+    assert [node["id"] for node in second["nodes"]] == [
+        nodes["open_leaf"]["id"],
+        nodes["claimed_leaf"]["id"],
+    ]
+    assert second["total_visible_nodes"] == 5
+    assert second["next_cursor"] is not None
+    assert second["truncated_reasons"] == ["max_nodes"]
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--branch",
+                nodes["branch_a"]["id"],
+                "--limit",
+                "2",
+                "--cursor",
+                second["next_cursor"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    third = _json(capsys)
+    assert [node["id"] for node in third["nodes"]] == [grandchild["id"]]
+    assert third["total_visible_nodes"] == 5
+    assert third["next_cursor"] is None
+    assert third["truncated"] is False
+
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--branch",
+                nodes["branch_a"]["id"],
+                "--max-depth",
+                "1",
+            ]
+        )
+        == 0
+    )
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    lines = captured.out.splitlines()
+    assert lines[0] == f"task-tree overview {__version__}"
+    assert lines[2] == "Tree: 4 shown, 4 visible (max depth 1, limit 100)"
+    assert lines[3] == f"Filters: branch_id={nodes['branch_a']['id']}"
+    assert f"- [branch; children=3] Branch A ({nodes['branch_a']['id']})" in lines
+    assert f"  - [branch; children=1] Nested A ({nodes['nested']['id']})" in lines
+    assert "Branch B" not in captured.out
+    assert "Deep scoped leaf" not in captured.out
+    assert "Truncated: max_depth" in captured.out
+
+
+@pytest.mark.parametrize(
+    ("target", "code", "field"),
+    [
+        ("leaf", "INVALID_NODE_KIND", "branch_id"),
+        ("archived", "ARCHIVED", None),
+        ("missing", "NOT_FOUND", None),
+    ],
+)
+def test_overview_branch_scope_json_errors(workspace, db_path, capsys, target, code, field):
+    nodes = _seed_overview_workspace(workspace, db_path)
+    branch_id = {
+        "leaf": nodes["open_leaf"]["id"],
+        "archived": nodes["archived_branch"]["id"],
+        "missing": "00000000-0000-0000-0000-000000000000",
+    }[target]
+    assert main(["overview", str(workspace), "--branch", branch_id, "--json"]) == 1
+    payload = _json(capsys)
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == code
+    if field is not None:
+        assert payload["error"]["details"]["field"] == field

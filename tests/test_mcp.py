@@ -79,6 +79,7 @@ EXPECTED_PARAMETERS = {
         "cursor",
         "include_archived",
         "dormant_after_days",
+        "branch_id",
     },
     "leaf_list": {
         "status",
@@ -1721,3 +1722,102 @@ def test_real_stdio_subprocess_handshake_and_calls(tmp_path: Path) -> None:
             assert titles == ["Created over stdio", "Temporary stdio work"]
 
     _run(temporary_actor_scenario(), timeout=60.0)
+
+
+def test_tree_overview_can_focus_a_branch_subtree_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        branch = _success(await call("branch_add", parent_id=root_id, title="Scoped branch"))[
+            "data"
+        ]
+        first_leaf = _success(
+            await call("leaf_add", parent_id=branch["id"], title="First scoped leaf")
+        )["data"]
+        nested = _success(await call("branch_add", parent_id=branch["id"], title="Nested branch"))[
+            "data"
+        ]
+        deep_leaf = _success(
+            await call("leaf_add", parent_id=nested["id"], title="Deep scoped leaf")
+        )["data"]
+        outside = _success(await call("leaf_add", parent_id=root_id, title="Outside leaf"))["data"]
+        _success(await call("leaf_claim", leaf_id=deep_leaf["id"]))
+
+        whole = _success(await call("tree_overview", max_depth=3))["data"]
+        assert whole["branch_id"] is None
+        assert whole["total_visible_nodes"] == 6
+        assert whole["leaf_status_counts"]["open"] == 2
+        assert whole["leaf_status_counts"]["in_progress"] == 1
+
+        scoped = _success(await call("tree_overview", branch_id=branch["id"], max_depth=1))["data"]
+        assert scoped["branch_id"] == branch["id"]
+        assert [node["id"] for node in scoped["nodes"]] == [
+            branch["id"],
+            first_leaf["id"],
+            nested["id"],
+        ]
+        assert [node["depth"] for node in scoped["nodes"]] == [0, 1, 1]
+        assert scoped["nodes"][0]["parent_id"] == root_id
+        assert scoped["nodes"][2]["child_count"] == 1
+        assert scoped["total_visible_nodes"] == 3
+        assert scoped["leaf_status_counts"] == {
+            "open": 1,
+            "in_progress": 0,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert scoped["truncated_reasons"] == ["max_depth"]
+        assert deep_leaf["id"] not in {node["id"] for node in scoped["nodes"]}
+        assert outside["id"] not in {node["id"] for node in scoped["nodes"]}
+
+        full = _success(await call("tree_overview", branch_id=branch["id"], max_depth=3))["data"]
+        assert [node["id"] for node in full["nodes"]] == [
+            branch["id"],
+            first_leaf["id"],
+            nested["id"],
+            deep_leaf["id"],
+        ]
+        assert [node["depth"] for node in full["nodes"]] == [0, 1, 1, 2]
+        assert full["total_visible_nodes"] == 4
+        assert full["leaf_status_counts"]["in_progress"] == 1
+        assert full["leaf_status_counts"]["open"] == 1
+        assert full["truncated"] is False
+        full_by_id = {node["id"]: node for node in full["nodes"]}
+        assert full_by_id[deep_leaf["id"]]["active_claim"]["actor"] == "alice"
+        assert full_by_id[branch["id"]]["last_activity_at"] is not None
+
+        first_page = _success(
+            await call("tree_overview", branch_id=branch["id"], max_depth=3, limit=2)
+        )["data"]
+        assert [node["id"] for node in first_page["nodes"]] == [
+            branch["id"],
+            first_leaf["id"],
+        ]
+        assert first_page["total_visible_nodes"] == 4
+        assert first_page["next_cursor"] is not None
+        remaining = _success(
+            await call(
+                "tree_overview",
+                branch_id=branch["id"],
+                max_depth=3,
+                limit=2,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert [node["id"] for node in remaining["nodes"]] == [nested["id"], deep_leaf["id"]]
+        assert remaining["total_visible_nodes"] == 4
+        assert remaining["next_cursor"] is None
+        assert remaining["truncated"] is False
+
+        wrong_kind = await call("tree_overview", branch_id=first_leaf["id"])
+        error = _error(wrong_kind, "INVALID_NODE_KIND")
+        assert error["error"]["details"]["field"] == "branch_id"
+        _error(await call("tree_overview", branch_id="not-a-uuid"), "INVALID_ARGUMENT")
+
+    _run(scenario())

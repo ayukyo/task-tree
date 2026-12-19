@@ -581,6 +581,7 @@ class TaskTree:
     def tree_overview(
         self,
         *,
+        branch_id: str | None = None,
         max_depth: int = DEFAULT_OVERVIEW_DEPTH,
         limit: int = DEFAULT_OVERVIEW_LIMIT,
         cursor: str | None = None,
@@ -596,6 +597,7 @@ class TaskTree:
             minimum=1,
             maximum=MAX_DORMANT_AFTER_DAYS,
         )
+        branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         offset = _decode_cursor(cursor, "cursor")
 
         with self.db.read_tx() as conn:
@@ -617,9 +619,59 @@ class TaskTree:
                 if row["parent_id"] is not None:
                     children.setdefault(row["parent_id"], []).append(row)
 
+            archived_cache: dict[str, bool] = {}
+
+            def row_is_archived(node_id: str) -> bool:
+                if node_id in archived_cache:
+                    return archived_cache[node_id]
+                trail: list[str] = []
+                current: str | None = node_id
+                archived = False
+                while current is not None:
+                    if current in archived_cache:
+                        archived = archived_cache[current]
+                        break
+                    trail.append(current)
+                    current_row = by_id[current]
+                    if current_row["archived_at"] is not None:
+                        archived = True
+                        break
+                    current = current_row["parent_id"]
+                for visited in trail:
+                    archived_cache[visited] = archived
+                return archived
+
+            scope = root
+            if branch_key is not None:
+                selected = by_id.get(branch_key)
+                if selected is None:
+                    raise TaskTreeError(
+                        ErrorCode.NOT_FOUND,
+                        "Node was not found.",
+                        details={"entity": "node", "id": branch_key},
+                    )
+                if selected["kind"] != "branch":
+                    raise TaskTreeError(
+                        ErrorCode.INVALID_NODE_KIND,
+                        "branch_id must refer to a branch node.",
+                        details={
+                            "field": "branch_id",
+                            "node_id": branch_key,
+                            "kind": selected["kind"],
+                            "expected": "branch",
+                        },
+                    )
+                if not include_archived and row_is_archived(branch_key):
+                    raise TaskTreeError(
+                        ErrorCode.ARCHIVED,
+                        "The branch is archived. Re-read with include_archived=true to view its subtree.",
+                        details={"node_id": branch_key},
+                    )
+                scope = selected
+
             counts = {status: 0 for status in LEAF_STATUSES}
             scoped: list[tuple[Any, int]] = []
-            queue: deque[tuple[Any, int]] = deque([(root, 0)])
+            queue: deque[tuple[Any, int]] = deque([(scope, 0)])
             depth_truncated = False
             while queue:
                 row, depth = queue.popleft()
@@ -697,7 +749,7 @@ class TaskTree:
                 observe(record["source_node_id"], record["created_at"])
 
             order: list[Any] = []
-            stack = [root]
+            stack = [scope]
             while stack:
                 item = stack.pop()
                 order.append(item)
@@ -711,28 +763,6 @@ class TaskTree:
                         subtree_activity[parent] = subtree_activity[item["id"]]
                     if subtree_active[item["id"]]:
                         subtree_active[parent] = True
-
-            archived_cache: dict[str, bool] = {}
-
-            def row_is_archived(node_id: str) -> bool:
-                if node_id in archived_cache:
-                    return archived_cache[node_id]
-                trail: list[str] = []
-                current: str | None = node_id
-                archived = False
-                while current is not None:
-                    if current in archived_cache:
-                        archived = archived_cache[current]
-                        break
-                    trail.append(current)
-                    current_row = by_id[current]
-                    if current_row["archived_at"] is not None:
-                        archived = True
-                        break
-                    current = current_row["parent_id"]
-                for visited in trail:
-                    archived_cache[visited] = archived
-                return archived
 
             dormant_threshold = timedelta(days=dormant_days)
 
@@ -780,6 +810,7 @@ class TaskTree:
             return {
                 "project": project,
                 "schema_version": self.db.schema_version(),
+                "branch_id": branch_key,
                 "nodes": items,
                 "leaf_status_counts": counts,
                 "total_visible_nodes": len(scoped),

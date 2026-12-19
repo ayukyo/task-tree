@@ -283,6 +283,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.26.0` 在既有只读 `doc_revisions` 与 `task-tree revisions` 上增加 `order`/`--order`（仅字符串 `desc` 默认或 `asc`）及严格修订号下界 `after`/`--after`，与 `before` 形成合法空窗或双向切片。响应回显 `order` 并新增 `next_after`；倒序 `next_before` 保持，末页游标 `null` 不表示清除调用方检查点。归档可见性、正文读取边界、作者/时间/摘要输出、错误码结构、21 个 MCP 工具、schema v3、只读语义和写路径不变。本地回归与实际发布、安装、宿主验证边界以[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)为准。
 
+### v0.29.0 分支焦点与有界子树（2026-12-20）
+
+`v0.29.0` 为既有 `tree_overview` 的领域、MCP 与 CLI 增加可选分支焦点与有界子树：只遍历所选分支及后代、相对深度、局部计数/截断/分页，显式拒绝非分支或隐式归档焦点。仍 23 个 MCP 工具、schema v3，无新表、迁移或写路径。验证、分发、安装与宿主边界以[v0.29.0 发布验证记录](evidence/v0.29.0-release-verification.md)为准。
+
 ### v0.28.0 MCP 脱敏审计时间线（2026-12-20）
 
 `v0.28.0` 新增第 23 个只读 MCP 工具 `event_list`，薄适配既有的 `TaskTree.event_list`，让 MCP 客户端无需另起终端即可核对任务与知识变更来源。可选 `limit`（默认 20，1–100）、严格排他 `before_seq`/`after_seq`、`order`（`desc` 默认或 `asc`）、`since`/`until`、`entity_type`/`entity_id`、单值或多值事件类型 `event_type`/`event_types` 以及历史标签 `event_actor`/`event_actors`。历史 actor 过滤映射领域参数，不改变通用调用身份；它是写入方自述标签，不是认证或独立评审。响应只含事件元数据，认领类事件规范化为叶子引用，不返回原始认领 ID、fence、载荷、任务说明或文档正文。方向化续页、末页游标、排他边界、非法组合、归档实体历史及只读快照沿用领域；不新增 SQL 过滤能力、MCP 调用身份语义、表、schema v3、迁移、CLI、领域或写路径。真实回归、分发与宿主边界以[v0.28.0 发布验证记录](evidence/v0.28.0-release-verification.md)为准。

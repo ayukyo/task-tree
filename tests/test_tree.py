@@ -416,3 +416,129 @@ def test_ids_are_uuid4_and_unknown_leaf_is_not_found(tree, root_id):
     assert leaf["id"][14] == "4"
     expect_error(ErrorCode.NOT_FOUND, tree.node_get, "00000000-0000-0000-0000-000000000000")
     expect_error(ErrorCode.NOT_FOUND, tree.doc_get, "00000000-0000-0000-0000-000000000000")
+
+
+def test_overview_branch_scope_relative_depth_counts_activity_and_pagination(tree, root_id, clock):
+    branch = tree.branch_add(root_id, title="Focused branch")
+    first_leaf = tree.leaf_add(branch["id"], title="First scoped leaf")
+    nested = tree.branch_add(branch["id"], title="Nested branch")
+    deep_leaf = tree.leaf_add(nested["id"], title="Deep scoped leaf")
+    outside = tree.leaf_add(root_id, title="Outside leaf")
+
+    whole = tree.tree_overview(max_depth=4)
+    assert whole["branch_id"] is None
+    assert [node["id"] for node in whole["nodes"]] == [
+        root_id,
+        branch["id"],
+        outside["id"],
+        first_leaf["id"],
+        nested["id"],
+        deep_leaf["id"],
+    ]
+    assert whole["total_visible_nodes"] == 6
+    assert whole["leaf_status_counts"]["open"] == 3
+
+    scoped = tree.tree_overview(branch_id=branch["id"], max_depth=3)
+    assert scoped["branch_id"] == branch["id"]
+    assert [node["id"] for node in scoped["nodes"]] == [
+        branch["id"],
+        first_leaf["id"],
+        nested["id"],
+        deep_leaf["id"],
+    ]
+    assert [node["depth"] for node in scoped["nodes"]] == [0, 1, 1, 2]
+    scoped_by_id = {node["id"]: node for node in scoped["nodes"]}
+    assert scoped_by_id[branch["id"]]["parent_id"] == root_id
+    assert scoped_by_id[branch["id"]]["child_count"] == 2
+    assert scoped_by_id[nested["id"]]["child_count"] == 1
+    assert scoped["total_visible_nodes"] == 4
+    assert scoped["leaf_status_counts"] == {
+        "open": 2,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert scoped["truncated"] is False
+    assert scoped["next_cursor"] is None
+
+    shallow = tree.tree_overview(branch_id=branch["id"], max_depth=1)
+    assert [node["id"] for node in shallow["nodes"]] == [
+        branch["id"],
+        first_leaf["id"],
+        nested["id"],
+    ]
+    assert shallow["total_visible_nodes"] == 3
+    assert shallow["leaf_status_counts"]["open"] == 1
+    assert shallow["truncated_reasons"] == ["max_depth"]
+
+    claim = tree.leaf_claim(deep_leaf["id"])
+    active = tree.tree_overview(branch_id=branch["id"], max_depth=3)
+    active_by_id = {node["id"]: node for node in active["nodes"]}
+    assert active_by_id[deep_leaf["id"]]["active_claim"] == {
+        "actor": claim["actor"],
+        "expires_at": claim["expires_at"],
+    }
+    # Activity rises through the focused branch without exposing the outside leaf.
+    assert active_by_id[deep_leaf["id"]]["last_activity_at"] is not None
+    assert (
+        active_by_id[nested["id"]]["last_activity_at"]
+        == active_by_id[deep_leaf["id"]]["last_activity_at"]
+    )
+    assert (
+        active_by_id[branch["id"]]["last_activity_at"]
+        == active_by_id[deep_leaf["id"]]["last_activity_at"]
+    )
+    assert active_by_id[branch["id"]]["dormant"] is False
+    assert active["leaf_status_counts"]["in_progress"] == 1
+    assert active["leaf_status_counts"]["open"] == 1
+    assert outside["id"] not in active_by_id
+
+    first_page = tree.tree_overview(branch_id=branch["id"], max_depth=3, limit=2)
+    assert [node["id"] for node in first_page["nodes"]] == [branch["id"], first_leaf["id"]]
+    assert first_page["total_visible_nodes"] == 4
+    assert first_page["truncated_reasons"] == ["max_nodes"]
+    second_page = tree.tree_overview(
+        branch_id=branch["id"],
+        max_depth=3,
+        limit=2,
+        cursor=first_page["next_cursor"],
+    )
+    assert [node["id"] for node in second_page["nodes"]] == [nested["id"], deep_leaf["id"]]
+    assert [node["depth"] for node in second_page["nodes"]] == [1, 2]
+    assert second_page["total_visible_nodes"] == 4
+    assert second_page["next_cursor"] is None
+    assert second_page["truncated"] is False
+
+
+@pytest.mark.parametrize("bad", ["", "not-a-uuid", 123, True])
+def test_overview_rejects_invalid_branch_id(tree, root_id, bad):
+    tree.branch_add(root_id, title="Existing branch")
+    err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.tree_overview, branch_id=bad)
+    assert err.details["field"] == "branch_id"
+
+
+def test_overview_branch_scope_rejects_wrong_kind_missing_and_archived(tree, root_id):
+    branch = tree.branch_add(root_id, title="Will be archived")
+    leaf = tree.leaf_add(branch["id"], title="Child leaf")
+
+    missing = "00000000-0000-0000-0000-000000000000"
+    err = expect_error(ErrorCode.NOT_FOUND, tree.tree_overview, branch_id=missing)
+    assert err.details == {"entity": "node", "id": missing}
+
+    err = expect_error(ErrorCode.INVALID_NODE_KIND, tree.tree_overview, branch_id=leaf["id"])
+    assert err.details == {
+        "field": "branch_id",
+        "node_id": leaf["id"],
+        "kind": "leaf",
+        "expected": "branch",
+    }
+
+    tree.branch_archive(branch["id"])
+    err = expect_error(ErrorCode.ARCHIVED, tree.tree_overview, branch_id=branch["id"])
+    assert err.details == {"node_id": branch["id"]}
+    archived = tree.tree_overview(branch_id=branch["id"], include_archived=True)
+    assert [node["id"] for node in archived["nodes"]] == [branch["id"], leaf["id"]]
+    assert all(node["archived"] is True for node in archived["nodes"])
+    assert tree.tree_overview()["nodes"][0]["id"] == root_id
+    assert leaf["id"] not in {node["id"] for node in tree.tree_overview()["nodes"]}

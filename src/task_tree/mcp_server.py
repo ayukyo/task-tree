@@ -298,16 +298,32 @@ class TaskTreeMCPServer(MCPServer):
             description=(
                 "Read an overview of the task tree: project identity, schema version, a "
                 "bounded depth-limited view of visible nodes, leaf status counts, and "
-                "pagination metadata. Archived subtrees are hidden by default. Long-inactive "
-                "branches are flagged dormant from activity across their whole subtree; "
-                "dormancy is only a display hint and never blocks work. Start here."
+                "pagination metadata. Optionally set branch_id to focus one branch subtree: "
+                "depth starts at zero for that branch, and totals and leaf counts cover only "
+                "that subtree. Archived subtrees are hidden by default. Long-inactive branches "
+                "are flagged dormant from activity across their whole subtree; dormancy is only "
+                "a display hint and never blocks work. Start here."
             ),
             annotations=_read_annotations("Task tree overview"),
             structured_output=False,
         )
         def tree_overview(
+            branch_id: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Optional branch UUID to focus its subtree, including descendant branches. "
+                        "Unknown, leaf, or archived branches without include_archived are rejected."
+                    )
+                ),
+            ] = None,
             max_depth: Annotated[
-                int, Field(description="Maximum depth below the trunk (1-10).")
+                int,
+                Field(
+                    description=(
+                        "Maximum depth below the selected branch, or the trunk when unfiltered (1-10)."
+                    )
+                ),
             ] = 2,
             limit: Annotated[int, Field(description="Maximum nodes in this page (1-500).")] = 100,
             cursor: Annotated[
@@ -325,6 +341,7 @@ class TaskTreeMCPServer(MCPServer):
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.tree_overview(
+                    branch_id=branch_id,
                     max_depth=max_depth,
                     limit=limit,
                     cursor=cursor,

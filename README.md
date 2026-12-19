@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.28.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.29.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.28.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.28.0" task-tree`.
+The version command should print `task-tree 0.29.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.29.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -138,7 +138,7 @@ The CLI is useful for checking the tree without opening an agent session. Add `-
 
 | Command | What it does |
 | --- | --- |
-| `task-tree overview [path]` | Print the visible trunk, branches, and leaves, with depth and count limits. |
+| `task-tree overview [path]` | Print the visible trunk, branches, and leaves, with depth and count limits. `--branch <branch-id>` focuses on one branch and counts only that subtree. |
 | `task-tree leaves [path] --status open --status blocked` | Show the work queue. Repeat `--status` to match several states. |
 | `task-tree show <node-id> [path]` | Show one node's status, children, document metadata, outputs, and sediments. |
 | `task-tree doc <document-id> [path] [--revision N]` | Read a document revision, newest by default. |
@@ -155,7 +155,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.28.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **23 MCP tools**; schema is v3. The read-only `event_list` MCP tool exposes the same sanitized audit timeline as `task-tree history`: ordered event metadata with exclusive `before_seq`/`after_seq` bounds, `order` (`desc` default or `asc`), time windows, entity filters, and multi-value event-type and actor filters. It returns no event payloads. Claim events expose only their leaf id, never raw claim ids or fences. Actor labels are recorded, self-asserted values; `event_actor` and `event_actors` filter history and do not select the MCP caller identity. The `v0.27.0` `doc_revisions` tool remains available. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
+**v0.29.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **23 MCP tools**; schema is v3. The existing `tree_overview` tool, its Python domain method, and `task-tree overview` now accept an optional branch focus. Relative depth, node counts and pages cover only that branch subtree; active claim state still propagates to the focus. Omitting the focus keeps the root overview. Archived branches require explicit inclusion, and pagination must repeat the focus and options. The read-only `event_list` MCP tool continues to expose sanitized audit metadata only; claim events never reveal raw claim ids or fences. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

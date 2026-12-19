@@ -208,6 +208,7 @@ def test_revisions_cli_human_output_errors_and_missing_workspace(
     paged = capsys.readouterr().out
     assert "Revisions: 2 shown (newest first, metadata only)" in paged
     assert "Next page: --before 2" in paged
+    assert "Next page: --before 2 (reuse the other options)" in paged
     assert "- r1: Team guide\n" not in paged
 
     assert main(["revisions", data["archived_document_id"], "--json"]) == 1

@@ -300,6 +300,10 @@ def test_search_human_output_types_pagination_and_environment(
     assert "Results: 2 shown, 5 matched (limit 2)" in first_page
     cursor_line = next(line for line in first_page.splitlines() if line.startswith("More results"))
     cursor = cursor_line.split("next cursor: ", 1)[1]
+    assert (
+        "To continue: repeat the same query, filters and options, "
+        "passing the cursor above as --cursor." in first_page
+    )
     assert main(["search", "shared needle", "--limit", "2", "--cursor", cursor]) == 0
     second_page = capsys.readouterr().out
     assert "Results: 2 shown, 5 matched (limit 2)" in second_page

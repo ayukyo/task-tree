@@ -283,6 +283,10 @@ def test_leaves_human_output_and_workspace_environment(workspace, db_path, monke
     assert "[in_progress; claimed by owner until " in claimed_out
     assert f"  expires_at={running_claim['expires_at']}" not in claimed_out
     assert "More results available; next cursor:" in claimed_out
+    assert (
+        "To continue: repeat the same filters and options, "
+        "passing the cursor above as --cursor." in claimed_out
+    )
     assert blocked_leaf["id"] not in claimed_out
 
     assert main(["leaves", "--include-archived", "--json"]) == 0

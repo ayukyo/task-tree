@@ -574,6 +574,10 @@ def _print_leaves(payload: dict[str, object]) -> None:
             print(f"  blocked: {leaf['blocked_reason']}")
     if payload["truncated"]:
         print(f"More results available; next cursor: {payload['next_cursor']}")
+        print(
+            "To continue: repeat the same filters and options, "
+            "passing the cursor above as --cursor."
+        )
 
 
 def _print_overview(payload: dict[str, object]) -> None:
@@ -628,6 +632,10 @@ def _print_overview(payload: dict[str, object]) -> None:
         print(f"Truncated: {', '.join(payload['truncated_reasons'])}")
     if payload["next_cursor"] is not None:
         print(f"More results available; next cursor: {payload['next_cursor']}")
+        print(
+            "To continue: repeat the same filters and options, "
+            "passing the cursor above as --cursor."
+        )
 
 
 def _print_search(payload: dict[str, object]) -> None:
@@ -679,6 +687,10 @@ def _print_search(payload: dict[str, object]) -> None:
         print(f"  {item['snippet']}")
     if payload["truncated"]:
         print(f"More results available; next cursor: {payload['next_cursor']}")
+        print(
+            "To continue: repeat the same query, filters and options, "
+            "passing the cursor above as --cursor."
+        )
 
 
 def _print_indented_block(text: str, indent: str = "  ") -> None:
@@ -686,9 +698,15 @@ def _print_indented_block(text: str, indent: str = "  ") -> None:
         print(f"{indent}{line}")
 
 
-def _print_show_section_tail(section: dict[str, object]) -> None:
+def _print_show_section_tail(
+    section: dict[str, object], section_name: str, cursor_flag: str
+) -> None:
     if section["truncated"]:
         print(f"  More available; next cursor: {section['next_cursor']}")
+        print(
+            f"  To continue the {section_name} section: repeat the other options "
+            f"and pass the cursor above as --{cursor_flag}."
+        )
 
 
 def _print_show(payload: dict[str, object]) -> None:
@@ -743,7 +761,7 @@ def _print_show(payload: dict[str, object]) -> None:
         if child["archived_at"] is not None:
             child_qualifiers.append("archived")
         print(f"- [{'; '.join(child_qualifiers)}] {child['title']} ({child['id']})")
-    _print_show_section_tail(payload["children"])
+    _print_show_section_tail(payload["children"], "children", "children-cursor")
 
     documents = payload["documents"]["items"]
     print(f"Documents: {len(documents)} shown")
@@ -754,7 +772,7 @@ def _print_show(payload: dict[str, object]) -> None:
         )
         print(f"  sha256: {document['content_sha256']}")
         print(f"  created by {document['created_by']} at {document['created_at']}")
-    _print_show_section_tail(payload["documents"])
+    _print_show_section_tail(payload["documents"], "documents", "docs-cursor")
 
     outputs = payload["outputs"]["items"]
     print(f"Outputs: {len(outputs)} shown")
@@ -765,7 +783,7 @@ def _print_show(payload: dict[str, object]) -> None:
             _print_indented_block(output["summary"])
         if output["ref"]:
             print(f"  ref: {output['ref']}")
-    _print_show_section_tail(payload["outputs"])
+    _print_show_section_tail(payload["outputs"], "outputs", "outputs-cursor")
 
     sediments = payload["sediments"]["items"]
     print(f"Sediments: {len(sediments)} shown")
@@ -778,7 +796,7 @@ def _print_show(payload: dict[str, object]) -> None:
             print(f"  source output: {sediment['source_output_id']}")
         if sediment["source_doc_revision_id"] is not None:
             print(f"  source doc revision: {sediment['source_doc_revision_id']}")
-    _print_show_section_tail(payload["sediments"])
+    _print_show_section_tail(payload["sediments"], "sediments", "sediments-cursor")
 
 
 def _print_doc(payload: dict[str, object]) -> None:
@@ -824,7 +842,7 @@ def _print_revisions(payload: dict[str, object]) -> None:
             print("  Note:")
             _print_indented_block(revision["note"], indent="    ")
     if payload["next_before"] is not None:
-        print(f"Next page: --before {payload['next_before']}")
+        print(f"Next page: --before {payload['next_before']} (reuse the other options)")
 
 
 def _print_history(payload: dict[str, object]) -> None:

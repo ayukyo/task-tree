@@ -243,12 +243,17 @@ def test_overview_human_output_hierarchy_filters_and_environment(
     assert "正在执行的叶子" not in shallow
     assert "Truncated: max_depth" in shallow
     assert "More results available" not in shallow
+    assert "To continue:" not in shallow
 
     assert main(["overview", "--limit", "2"]) == 0
     first_page = capsys.readouterr().out
     assert "Tree: 2 shown, 6 visible (max depth 2, limit 2)" in first_page
     assert "Truncated: max_nodes" in first_page
     assert "More results available; next cursor:" in first_page
+    assert (
+        "To continue: repeat the same filters and options, "
+        "passing the cursor above as --cursor." in first_page
+    )
     assert root_id in first_page
     assert dormant_branch["id"] in first_page
     assert active_branch["id"] not in first_page

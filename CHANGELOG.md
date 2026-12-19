@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.24.0] - 2026-12-20
+
+### 修复
+
+- **终端分页提示给出可执行的续读方式。** `leaves`、`overview` 和 `search` 在人读结果截断时明确提示复用原筛选条件与选项，并把上一页显示的游标作为 `--cursor` 传入。`show` 按子节点、文档、产出、沉淀四节分别给出 `--children-cursor`、`--docs-cursor`、`--outputs-cursor`、`--sediments-cursor`；`revisions` 的 `--before` 下一页提示补充复用其他选项的约束。原有游标行、机器可读 JSON、分页切片、领域 API、MCP 工具面（仍 21 个）、schema v3 和写路径不变。
+- **契约测试与同步文档。** 测试先行，覆盖五个终端入口的精确提示，并断言没有下一页时（包括 `overview --max-depth` 仅按深度截断）不追加续读提示。验证见[v0.24.0 发布验证记录](docs/evidence/v0.24.0-release-verification.md)。
+
 ## [0.23.0] - 2026-12-20
 
 ### 修复

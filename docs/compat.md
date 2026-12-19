@@ -270,3 +270,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.23.0 审计过滤回执（2026-12-20）
 
 `v0.23.0` 让 `event_list` 的 `filters` 始终回显整数或 `null` 的 `before_seq`，与既有 `after_seq` 对称；CLI `history` 的人读 `Filters` 在设置上界时也显示 `before_seq`。倒序续页可核对收紧后的上界，正序续读可核对保留的固定上界；过滤、方向、游标、脱敏、只读事务和错误语义不变，不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。本地回归、发布与本机验证结果以[v0.23.0 发布验证记录](evidence/v0.23.0-release-verification.md)为准。
+
+### v0.24.0 终端分页续读指引（2026-12-20）
+
+`v0.24.0` 只在终端人读分页确有下一页时追加续读指引：`leaves`、`overview`、`search` 提示复用原筛选/查询与其他选项并以 `--cursor` 继续，`show` 四节分别给出各专用游标参数，`revisions` 的 `--before` 行提醒复用其他选项。旧人读行与 JSON 保持；领域/MCP 接口、参数校验、错误语义、脱敏、只读事务、写路径、schema v3、21 个 MCP 工具及宿主支持范围均未变。本地回归、发布与本机验证结果以[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)为准。

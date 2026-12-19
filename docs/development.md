@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.23.0`** 补齐只读审计历史的过滤回执。`TaskTree.event_list` 的 `filters.before_seq` 与 `filters.after_seq` 分别回显生效的整数上、下界或 `null`；CLI `task-tree history` 设置 `--before` 时，人读 `Filters` 同时显示两个边界。倒序翻页可核对收紧后的上界，正序续读可核对保留的固定上界。过滤、方向、游标、脱敏、只读事务与参数校验不变，无新事件、MCP 工具（仍 21 个）、表、schema v3 或写路径。本版验证见[v0.23.0 发布验证记录](evidence/v0.23.0-release-verification.md)；`v0.22.0` 的方向回放、`v0.21.0` 的增量下界及更早版本见各自记录。
+> 当前实现进度：**`v0.24.0`** 为终端只读分页补齐续读指引。`leaves`、`overview`、`search` 的人读截断结果说明复用原筛选条件、查询和其他选项，并以 `--cursor` 传入上一页游标；`show` 的四个分区分别指明 `--children-cursor`、`--docs-cursor`、`--outputs-cursor`、`--sediments-cursor`；`revisions` 的 `--before` 下一页提示补充复用其他选项。旧游标/下一页行保留，只在实际存在下一页时提示（`overview --max-depth` 仅按深度截断时没有下一页）。JSON、领域/MCP 接口、脱敏、只读事务、参数校验和写路径不变，无新事件、MCP 工具（仍 21 个）、表、schema v3 或迁移。本版验证见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)；更早版本见各自记录。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,18 +14,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.23.0` 审计过滤回执版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **292** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **302** 个用例（含 MCP stdio 协议测试）；Ruff、格式与锁一致性检查通过。`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273、`v0.18.0` 的 253/263 及更早数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.24.0` 终端分页续读指引版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **293** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **303** 个用例（含 MCP stdio 协议测试）；Ruff、格式检查通过。`v0.23.0` 的 302/292、`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273、`v0.18.0` 的 253/263 及更早数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.23.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.23.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.23.0 发布验证记录](evidence/v0.23.0-release-verification.md)）：
+当前可从 `v0.24.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.24.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.23.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.24.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.23.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.24.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-20 `v0.23.0` 的本地回归，当前测试共 **302 个用例**（`pytest` 收集口径；WSL2 完整套件 302 passed，Windows 排除 `tests/test_mcp.py` 后 292 passed）。本版增加审计过滤回执的双向切片、边界保留/收紧、单边/无界与人读契约；`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273 及更早数字保留在对应证据中。当前测试文件覆盖如下：
+截至 2026-12-20 `v0.24.0` 的本地回归，当前测试共 **303 个用例**（`pytest` 收集口径；WSL2 完整套件 303 passed，Windows 排除 `tests/test_mcp.py` 后 293 passed）。本版增加终端分页续读提示的契约覆盖：五个人读入口的准确文案、仅真实下一页才提示、`overview --max-depth` 深度截断不误报及 JSON 不改；`v0.23.0` 的 302/292、`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273 及更早数字保留在对应证据中。当前测试文件覆盖如下：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -308,7 +308,7 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、21 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.23.0`：`event_list`/`history` 审计过滤回执，详见第 18 节；本地与发布证据见[v0.23.0 发布验证记录](evidence/v0.23.0-release-verification.md)。
+- 当前版本 `0.24.0`：终端分页人读续读指引，详见第 19 节；本地与发布证据见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)。
 - 历史版本 `0.22.0`：`event_list`/`history` 审计正序回放，详见第 17 节；证据见[v0.22.0 发布验证记录](evidence/v0.22.0-release-verification.md)。
 - 历史版本 `0.21.0`：`event_list`/`history` 增量审计续读，详见第 16 节；证据见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)。
 - 历史版本 `0.20.0`：`event_list`/`history` 只读时间窗，详见第 15 节；证据见[v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md)。
@@ -377,3 +377,9 @@ SQL 在已有 `WHERE project_id = ?` 后按 AND 追加 `created_at >= ?`（有�
 `TaskTree.event_list` 已用 `after_seq`/`before_seq` 过滤，但 `filters` 原先只返回 `after_seq`，CLI 人读 `Filters` 也遗漏设置后的上界。现在响应始终包含 `filters.before_seq`：指定上界时为整数，未指定时为 `null`；`before_seq` 仍严格排他，不从首条或末条事件反推。人读输出在 `Filters` 行紧接 `after_seq` 显示 `before_seq=值`。倒序翻页可以把 `next_before` 作为下一轮上界并保留原下界，正序续读可保留固定上界、把 `next_after` 作为下一轮下界；每页回执都能核对实际使用的切片。方向、游标、过滤、校验、白名单、脱敏和只读语义均未改，MCP 仍 21 个工具、schema v3、无新表/迁移/事件。
 
 `tests/test_event_history.py` 的既有精确回执断言先因缺少 `before_seq` 失败；实现后完整历史模块 **75 passed**。新增契约覆盖倒序与正序切片的上下界回显、续页后一侧保留而另一侧推进、单边/无界回执、CLI 双向人读显示和凭据不泄露。完整本地回归、静态检查、发布与宿主事实见[v0.23.0 发布验证记录](evidence/v0.23.0-release-verification.md)。
+
+## 19. v0.24.0 终端分页续读指引
+
+终端只读查询已经返回不透明游标或修订号边界，但人读输出的下一页信息有时只给出游标值或 `--before`，没有说明如何再次调用。`leaves`、`overview` 与 `search` 现在在原游标/下一页行后追加指引：复用同一组筛选条件、查询和其他选项，使用 `--cursor` 传入上一页显示的游标。`show` 的四个分页区由 `_print_show_section_tail` 分别给出 `--children-cursor`、`--docs-cursor`、`--outputs-cursor` 与 `--sediments-cursor`；`revisions` 的 `--before N` 行改为 `Next page: --before N (reuse the other options)`。
+
+仅实际存在下一页时提示：`overview` 同时可能因 `--max-depth` 截断却无下一页，此时不显示续读指引。旧游标行及机器可读 JSON 保持原样，CLI 只是增加 stdout 指引；不新增自动翻页、不把游标保存到服务端、不改参数校验、脱敏、领域 API、MCP 工具面（21 个）、schema v3 或写路径。先在 `tests/test_cli_leaves.py`、`tests/test_cli_overview.py`、`tests/test_cli_search.py`、`tests/test_cli_show.py` 与 `tests/test_cli_revisions.py` 固定人读契约，新增断言后目标回归真实失败 5 项（39 passed）；实现后目标回归 44 passed。完整本地回归与发布事实见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)。

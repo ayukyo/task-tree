@@ -239,6 +239,77 @@ def test_show_section_pagination_has_no_gaps_or_duplicates(workspace, db_path, c
         tree.close()
 
 
+def test_show_human_pagination_names_each_section_cursor_and_reuse(workspace, db_path, capsys):
+    tree, data = _seed_show_workspace(workspace, db_path)
+    try:
+        tree.leaf_add(data["branch"]["id"], title="Second child")
+        tree.doc_create(data["branch"]["id"], title="Second guide", content="more details")
+        extra_output = tree.output_add(
+            data["leaf"]["id"],
+            claim_id=data["claim"]["claim_id"],
+            fence=data["claim"]["fence"],
+            kind="note",
+            title="Second output",
+            summary="Another concise summary",
+        )
+        tree.sediment_add(
+            data["branch"]["id"],
+            source_node_id=data["leaf"]["id"],
+            source_output_id=extra_output["id"],
+            summary="Second reusable lesson",
+        )
+
+        assert (
+            main(
+                [
+                    "show",
+                    data["branch"]["id"],
+                    str(workspace),
+                    "--children-limit",
+                    "1",
+                    "--docs-limit",
+                    "1",
+                    "--sediments-limit",
+                    "1",
+                ]
+            )
+            == 0
+        )
+        branch_output = capsys.readouterr().out
+        assert (
+            "  To continue the children section: repeat the other options and pass "
+            "the cursor above as --children-cursor." in branch_output
+        )
+        assert (
+            "  To continue the documents section: repeat the other options and pass "
+            "the cursor above as --docs-cursor." in branch_output
+        )
+        assert (
+            "  To continue the sediments section: repeat the other options and pass "
+            "the cursor above as --sediments-cursor." in branch_output
+        )
+
+        assert (
+            main(
+                [
+                    "show",
+                    data["leaf"]["id"],
+                    str(workspace),
+                    "--outputs-limit",
+                    "1",
+                ]
+            )
+            == 0
+        )
+        leaf_output = capsys.readouterr().out
+        assert (
+            "  To continue the outputs section: repeat the other options and pass "
+            "the cursor above as --outputs-cursor." in leaf_output
+        )
+    finally:
+        tree.close()
+
+
 def test_show_human_output_and_workspace_environment(workspace, db_path, monkeypatch, capsys):
     tree, data = _seed_show_workspace(workspace, db_path)
     tree.close()
@@ -255,6 +326,7 @@ def test_show_human_output_and_workspace_environment(workspace, db_path, monkeyp
     assert "Outputs: 1 shown" in output
     assert f"- [note] Context output ({data['output']['id']})" in output
     assert "A concise result summary" in output
+    assert "To continue the" not in output
     assert "claim_id" not in output
     assert "fence" not in output
 
@@ -270,6 +342,7 @@ def test_show_human_output_and_workspace_environment(workspace, db_path, monkeyp
     assert "latest document body" not in branch_output
     assert "Sediments: 1 shown" in branch_output
     assert "Reusable context lesson" in branch_output
+    assert "To continue the" not in branch_output
     assert "fence" not in branch_output
 
     assert main(["show", data["archived"]["id"], "--include-archived"]) == 0

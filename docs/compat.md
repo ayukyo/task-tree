@@ -254,3 +254,11 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.19.1 技能按需加载（2026-12-19）
 
 `v0.19.1` 只调整常驻技能与按需参考的分工：`SKILL.md` 从 11,990 降至 9,876 个 UTF-8 字节，错误恢复矩阵与快照导出/导入细节保留在参考，安全边界、核心读写协议与停写红线仍在主文。技能体积、错误按需入口与快照迁移契约先红后绿；不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。本地回归、标签、远端 CI/Release、本机宿主安装与真实只读验证见[v0.19.1 发布验证记录](evidence/v0.19.1-release-verification.md)。
+
+### v0.20.0 只读审计时间窗（2026-12-19）
+
+`v0.20.0` 为 `event_list` 与 CLI `history` 增加带显式时区偏移的 `since`/`until` 左闭右开时间窗，不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。WSL2 完整回归 284 passed、Windows 非 MCP 274 passed，Ruff、格式与锁检查通过；三平台 CI 与 Release 构建冒烟成功，PyPI 作业跳过。本机 Claude Code 真实只读回查技能、MCP 与 CLI 均为 0.20.0；Codex 仅完成离线提示发现，未在线运行。详见[v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md)。
+
+### v0.21.0 增量审计续读（2026-12-19）
+
+`v0.21.0` 为 `event_list` 与 CLI `history` 增加严格下界 `after_seq`/`--after`，可与既有序号、类型、actor、脱敏实体和时间条件组合，续页保持同一下界；不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。WSL2 完整回归 291 passed、Windows 非 MCP 281 passed，Ruff、格式与锁检查通过；三平台 CI 与 Release 构建冒烟成功，PyPI 作业跳过。WSL 安装版冒烟与 doctor 通过；Claude Code 实际完成用户级技能加载、MCP 版本读取与已安装 CLI 的 `--after` 只读查询。Codex 仅保留配置并同步标签技能，未运行在线会话。详见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)。

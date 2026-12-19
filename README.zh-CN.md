@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.24.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.25.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.24.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.24.0" task-tree`。
+版本命令应输出 `task-tree 0.25.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.25.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -155,7 +155,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.24.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。`leaves`、`overview` 和 `search` 的人读分页截断结果现在会说明如何继续：复用相同的筛选条件和选项，并把上一页显示的游标作为 `--cursor` 传入。`show` 的各分页区分别指明 `--children-cursor`、`--docs-cursor`、`--outputs-cursor` 或 `--sediments-cursor`，`revisions` 的 `--before` 提示也会提醒复用其他选项。旧游标行和下一页行保留，只有确有下一页时才显示指引（`overview` 仅因 `--max-depth` 截断时不属于此情况）。JSON、分页结果、领域与 MCP 接口、schema v3 和写路径均未改变。
+**v0.25.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。终端领域错误保留原错误码和消息。`leaves --status` 收到非法状态、或 `search --type` 收到非法搜索类型时，CLI 会追加可操作的 `hint:`，JSON 错误对象也携带同样的提示：按值重复传选项，不要用逗号拼接。`history` 的标签是自由文本，不是枚举，不纳入该提示；其他错误仍使用领域已有的 hint（若有）。JSON 结构、输出与分页语义、领域与 MCP 接口、21 个 MCP 工具、schema v3 和写路径均未改变。
 
 近期已完成审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

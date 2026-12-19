@@ -1,4 +1,4 @@
-# task-tree 工具速查
+﻿# task-tree 工具速查
 
 当前共 21 个工具：v0.1 的 17 个 P0 工具，加上 v0.2 的 `search`、`branch_archive`、`branch_restore`，以及 v0.5 的只读工作队列 `leaf_list`。MCP 宿主可能给工具名加前缀（如 `mcp__task-tree__leaf_claim`）；按末尾的任务树工具名识别即可。`actor` 与 `workspace` 由 MCP Server 启动配置决定，**不是工具参数**。
 
@@ -7,7 +7,7 @@
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.24.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.25.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：

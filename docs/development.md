@@ -1,8 +1,8 @@
-# 开发与测试说明
+﻿# 开发与测试说明
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.24.0`** 为终端只读分页补齐续读指引。`leaves`、`overview`、`search` 的人读截断结果说明复用原筛选条件、查询和其他选项，并以 `--cursor` 传入上一页游标；`show` 的四个分区分别指明 `--children-cursor`、`--docs-cursor`、`--outputs-cursor`、`--sediments-cursor`；`revisions` 的 `--before` 下一页提示补充复用其他选项。旧游标/下一页行保留，只在实际存在下一页时提示（`overview --max-depth` 仅按深度截断时没有下一页）。JSON、领域/MCP 接口、脱敏、只读事务、参数校验和写路径不变，无新事件、MCP 工具（仍 21 个）、表、schema v3 或迁移。本版验证见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)；更早版本见各自记录。
+> 当前实现进度：**`v0.25.0`** 为终端领域错误补齐可操作提示。`leaves --status` 与 `search --type` 误用逗号拼接多个枚举值时，人读错误保留原错误码和消息并追加 `hint:`，说明逐值重复选项；带 `--json` 的错误对象携带相同提示，并保留 `code`、`message` 与 `details`。`history` 的标签等自由文本不误获枚举提示，通用 `--limit` 校验和其他错误沿用既有领域 hint（若有）。领域校验、退出码、输出/分页语义、脱敏、只读事务和写路径不变，无新事件、MCP 工具（仍 21 个）、表、schema v3 或迁移。本版验证见[v0.25.0 发布验证记录](evidence/v0.25.0-release-verification.md)；更早版本见各自记录。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,18 +14,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.24.0` 终端分页续读指引版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **293** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **303** 个用例（含 MCP stdio 协议测试）；Ruff、格式检查通过。`v0.23.0` 的 302/292、`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273、`v0.18.0` 的 253/263 及更早数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.25.0` 终端领域错误提示版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **298** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **308** 个用例（含 MCP stdio 协议测试）；Ruff、格式检查通过。`v0.24.0` 的 303/293、`v0.23.0` 的 302/292、`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273、`v0.18.0` 的 253/263 及更早数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.24.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.24.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)）：
+当前可从 `v0.25.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.25.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.25.0 发布验证记录](evidence/v0.25.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.24.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.25.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.24.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.25.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-20 `v0.24.0` 的本地回归，当前测试共 **303 个用例**（`pytest` 收集口径；WSL2 完整套件 303 passed，Windows 排除 `tests/test_mcp.py` 后 293 passed）。本版增加终端分页续读提示的契约覆盖：五个人读入口的准确文案、仅真实下一页才提示、`overview --max-depth` 深度截断不误报及 JSON 不改；`v0.23.0` 的 302/292、`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273 及更早数字保留在对应证据中。当前测试文件覆盖如下：
+截至 2026-12-20 `v0.25.0` 的本地回归，当前测试共 **308 个用例**（`pytest` 收集口径；WSL2 完整套件 308 passed，Windows 排除 `tests/test_mcp.py` 后 298 passed）。本版增加终端领域错误提示的契约覆盖：`leaves --status` 与 `search --type` 逗号误用的人读和 JSON hint、原有字段保留、自由文本标签不误报、通用校验沿用原 hint；`v0.24.0` 的 303/293、`v0.23.0` 的 302/292、`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273 及更早数字保留在对应证据中。当前测试文件覆盖如下：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -118,6 +118,7 @@ uv tool run ruff format --check .
 | `tests/test_cli_overview.py` | CLI `overview` 终端只读树总览：按真实父子关系缩进、归档/休眠/活动认领/阻塞标记、复用 `tree_overview` 的有界结果与截断原因、游标分页、环境变量路径、单对象 JSON 与错误信封、缺库不初始化、只读不改业务数据 |
 | `tests/test_cli_search.py` | CLI `search` 终端只读知识检索：节点/文档/产出/沉淀四类命中与所属节点、Unicode 大小写不敏感、归档默认隐藏与显式包含、类型与分支范围过滤、稳定分页与截断提示、单对象 JSON/有限人读输出与错误信封、空/缺/超长查询与参数校验、缺库不初始化、只读不改业务数据 |
 | `tests/test_cli_show.py` | CLI `show` 终端只读节点上下文：主干/叶子字段与文档元数据、活动认领仅显示 actor 与到期时间、归档默认隐藏与 `--include-archived` 显式包含、四节上限与游标及人读/JSON 输出、环境变量路径、缺库不初始化、错误信封与只读不改业务数据 |
+| `tests/test_cli_error_hints.py` | CLI 领域错误呈现：可重复枚举选项（`leaves --status`/`search --type`）误填逗号时的人读与 JSON 可操作 hint、原错误码/消息/details 保留、自由文本标签排除，以及通用参数校验不被误分类 |
 | `tests/test_cli_doc.py` | CLI `doc` 终端只读文档正文：最新与指定历史修订、完整正文/元数据/SHA-256/可选备注、归档默认拒绝与 `--include-archived` 显式包含、未知文档/非法 ID/修订号错误信封、环境变量路径、缺库不初始化与只读不改业务数据 |
 | `tests/test_mcp.py` | 21 个工具的注册与 schema（含搜索、归档/恢复、叶子工作队列）、逐工具的只读/幂等/破坏性注解映射与关键说明、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
 | `tests/test_leaf_list.py` | `leaf_list` 的有效状态/认领读取时派生、actor 精确过滤、分支自身与后代范围、AND 过滤、稳定创建顺序与分页、归档默认隐藏与显式包含、错误码与凭据不泄漏 |
@@ -308,7 +309,8 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、21 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.24.0`：终端分页人读续读指引，详见第 19 节；本地与发布证据见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)。
+- 当前版本 `0.25.0`：终端领域错误可操作提示，详见第 20 节；本地与发布证据见[v0.25.0 发布验证记录](evidence/v0.25.0-release-verification.md)。
+- 历史版本 `0.24.0`：终端分页人读续读指引，详见第 19 节；证据见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)。
 - 历史版本 `0.22.0`：`event_list`/`history` 审计正序回放，详见第 17 节；证据见[v0.22.0 发布验证记录](evidence/v0.22.0-release-verification.md)。
 - 历史版本 `0.21.0`：`event_list`/`history` 增量审计续读，详见第 16 节；证据见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)。
 - 历史版本 `0.20.0`：`event_list`/`history` 只读时间窗，详见第 15 节；证据见[v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md)。
@@ -383,3 +385,7 @@ SQL 在已有 `WHERE project_id = ?` 后按 AND 追加 `created_at >= ?`（有�
 终端只读查询已经返回不透明游标或修订号边界，但人读输出的下一页信息有时只给出游标值或 `--before`，没有说明如何再次调用。`leaves`、`overview` 与 `search` 现在在原游标/下一页行后追加指引：复用同一组筛选条件、查询和其他选项，使用 `--cursor` 传入上一页显示的游标。`show` 的四个分页区由 `_print_show_section_tail` 分别给出 `--children-cursor`、`--docs-cursor`、`--outputs-cursor` 与 `--sediments-cursor`；`revisions` 的 `--before N` 行改为 `Next page: --before N (reuse the other options)`。
 
 仅实际存在下一页时提示：`overview` 同时可能因 `--max-depth` 截断却无下一页，此时不显示续读指引。旧游标行及机器可读 JSON 保持原样，CLI 只是增加 stdout 指引；不新增自动翻页、不把游标保存到服务端、不改参数校验、脱敏、领域 API、MCP 工具面（21 个）、schema v3 或写路径。先在 `tests/test_cli_leaves.py`、`tests/test_cli_overview.py`、`tests/test_cli_search.py`、`tests/test_cli_show.py` 与 `tests/test_cli_revisions.py` 固定人读契约，新增断言后目标回归真实失败 5 项（39 passed）；实现后目标回归 44 passed。完整本地回归与发布事实见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)。
+
+## 20. v0.25.0 终端领域错误可操作提示
+
+`leaves --status` 和 `search --type` 原本就是可重复选项；把它们误写成逗号分隔的一个值时，领域按约定返回 `INVALID_ARGUMENT`，但终端人读只显示通用提示。现在 CLI 统一经 `_report_error` 渲染领域异常：`_cli_error_hint` 只在错误码为 `INVALID_ARGUMENT`、错误消息包含 `must be one of:` 且字段为 `status`/`statuses` 或 `types` 时，给出逐值重复选项及示例；其余场景沿用领域 hint（若有）或省略。人读保留原错误首行并增加 `hint:`；JSON 的 `hint` 同样给出，原 `details`（如 `field`）不动。`history` 的 `--type`/`--actor` 是任意单行文本而非枚举，不纳入提示，逗号也不被静默拆分。新增 `tests/test_cli_error_hints.py` 先固定错误码、可操作建议、JSON 结构和排除范围；目标回归在隔离 WSL 环境先验证失败假设，因 history 接受自由标签而移除该错误预期，之后定向回归全部通过。本版不改领域校验、MCP 工具面（21 个）、schema v3 或写路径。完整本地回归与发布事实见[v0.25.0 发布验证记录](evidence/v0.25.0-release-verification.md)。

@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），MCP 工具面保持，共 21 个工具，schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），MCP 工具面保持，共 21 个工具，schema v3 与写路径不变 |
 | 更新日期 | 2026-12-19 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -599,3 +599,7 @@ SQL 的 `SELECT` 始终包含 `payload_json` 供认领事件提取叶子引用�
 ## 6.28 v0.24.0 终端分页续读指引
 
 终端的 `leaves`、`overview` 与 `search` 复用领域分页响应，但只打印游标值不足以说明下一轮该传什么。CLI 在旧游标/下一页行后追加人读续读句：复用相同的筛选条件、查询与其他选项，通过 `--cursor` 传入该游标。节点详情的四节经 `_print_show_section_tail` 分别给出 `--children-cursor`、`--docs-cursor`、`--outputs-cursor`、`--sediments-cursor`；修订列表的 `--before N` 行提醒复用其他选项。`overview` 可能仅因 `--max-depth` 截断而下一页游标为空，此时不提示续读。这些提示只是 stdout 文案：不新增 cursor 别名、自动翻页、服务端状态、参数、响应字段或错误语义；JSON、既有游标行、领域 API、MCP 工具面（21 个）、schema v3、脱敏、只读事务和写路径不变。证据见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)。
+
+## 6.29 v0.25.0 终端领域错误可操作提示
+
+终端复用领域校验，枚举错误里的 `must be one of:` 与 `details.field` 已足以识别可重复选项误填逗号分隔值的情况，但 `main` 的多个视图分别捕获 `TaskTreeError`，人读只打印错误码和消息，JSON 也不保留 CLI 层新增提示。现在通过 `_report_error` 统一消费领域异常：人读保留原首行，有 hint 时追加 `hint:`；JSON 在 `to_dict()` 上覆盖或移除 hint，保留原 `code`、`message`、`details`。`_cli_error_hint` 只在 `INVALID_ARGUMENT`、错误消息表明枚举校验且字段为 `status`/`statuses` 或 `types` 时，把通用建议替换为“逐值重复选项”的示例；其余错误返回领域原 hint（若有）。它不改领域校验和错误对象、`history` 的自由文本标签、参数与退出码语义、MCP 工具面（21 个）、schema v3、脱敏、只读事务或写路径。证据见[v0.25.0 发布验证记录](evidence/v0.25.0-release-verification.md)。

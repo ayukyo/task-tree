@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.24.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.25.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.24.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.24.0" task-tree`.
+The version command should print `task-tree 0.25.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.25.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -155,7 +155,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.24.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. Human-readable paged output from `leaves`, `overview`, and `search` now explains how to continue: repeat the same filters and options and pass the cursor above as `--cursor`. Each paged section of `show` names its own flag (`--children-cursor`, `--docs-cursor`, `--outputs-cursor`, or `--sediments-cursor`), and `revisions` reminds you to reuse the other options with `--before`. Existing cursor and next-page lines are preserved; guidance appears only when a next page exists, including not for an `overview` truncated only by `--max-depth`. JSON output, pagination, domain and MCP interfaces, schema v3, and write paths are unchanged.
+**v0.25.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. Terminal domain errors retain their original code and message. For an invalid status passed to `leaves --status`, or an invalid search type passed to `search --type`, the CLI adds an actionable `hint:` and the JSON error object carries the matching hint: repeat the option once per value instead of using commas. `history` tags are free-form labels, not an enum, and do not receive that hint. Other errors keep their existing domain hint when present. JSON structure, output and pagination behavior, domain and MCP interfaces, all 21 MCP tools, schema v3, and write paths are unchanged.
 
 Recent work includes ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

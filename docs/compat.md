@@ -274,3 +274,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.24.0 终端分页续读指引（2026-12-20）
 
 `v0.24.0` 只在终端人读分页确有下一页时追加续读指引：`leaves`、`overview`、`search` 提示复用原筛选/查询与其他选项并以 `--cursor` 继续，`show` 四节分别给出各专用游标参数，`revisions` 的 `--before` 行提醒复用其他选项。旧人读行与 JSON 保持；领域/MCP 接口、参数校验、错误语义、脱敏、只读事务、写路径、schema v3、21 个 MCP 工具及宿主支持范围均未变。本地回归、发布与本机验证结果以[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)为准。
+
+### v0.25.0 终端领域错误可操作提示（2026-12-20）
+
+`v0.25.0` 为 `leaves --status` 与 `search --type` 的非法枚举值提供逐值重复选项的 `hint:`，人读与 `--json` 一致；保留原错误码、消息与 `details`，其他错误沿用领域 hint（若有）。`history` 的类型与 actor 是自由文本标签，不纳入枚举提示，逗号也不会被静默拆分。它不改领域/MCP 校验、退出码、输出与分页语义、21 个 MCP 工具、schema v3 或写路径。本地回归与实际发布、安装、宿主验证边界以[v0.25.0 发布验证记录](evidence/v0.25.0-release-verification.md)为准。

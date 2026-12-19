@@ -79,6 +79,48 @@ def _workspace_from_argument(path: str | None) -> str:
     return environment.strip() if environment and environment.strip() else "."
 
 
+_REPEATABLE_CHOICE_HINTS = {
+    "status": (
+        "Pass one status per --status option, for example: "
+        "--status open --status in_progress. Do not join statuses with commas."
+    ),
+    "statuses": (
+        "Pass one status per --status option, for example: "
+        "--status open --status in_progress. Do not join statuses with commas."
+    ),
+    "types": (
+        "Pass one type per --type option, for example: "
+        "--type node --type document. Do not join types with commas."
+    ),
+}
+
+
+def _cli_error_hint(exc: TaskTreeError) -> str | None:
+    """Make repeatable CLI choices actionable without changing domain validation."""
+    if (
+        exc.code == ErrorCode.INVALID_ARGUMENT
+        and "must be one of:" in exc.message
+        and exc.details.get("field") in _REPEATABLE_CHOICE_HINTS
+    ):
+        return _REPEATABLE_CHOICE_HINTS[exc.details["field"]]
+    return exc.hint
+
+
+def _report_error(exc: TaskTreeError, *, json_mode: bool) -> None:
+    hint = _cli_error_hint(exc)
+    if json_mode:
+        error = exc.to_dict()
+        if hint:
+            error["hint"] = hint
+        else:
+            error.pop("hint", None)
+        print(json.dumps({"ok": False, "error": error}, ensure_ascii=False))
+    else:
+        print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+        if hint:
+            print(f"hint: {hint}", file=sys.stderr)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = _JsonArgumentParser(
         prog="task-tree",
@@ -980,10 +1022,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     include_archived=args.include_archived,
                 )
         except TaskTreeError as exc:
-            if args.json:
-                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
-            else:
-                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=args.json)
             return 1
         payload = {
             "command": "leaves",
@@ -1015,10 +1054,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     dormant_after_days=args.dormant_after_days,
                 )
         except TaskTreeError as exc:
-            if args.json:
-                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
-            else:
-                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=args.json)
             return 1
         payload = {
             "command": "overview",
@@ -1051,10 +1087,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     branch_id=args.branch_id,
                 )
         except TaskTreeError as exc:
-            if args.json:
-                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
-            else:
-                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=args.json)
             return 1
         payload = {
             "command": "search",
@@ -1084,10 +1117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     include_archived=args.include_archived,
                 )
         except TaskTreeError as exc:
-            if args.json:
-                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
-            else:
-                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=args.json)
             return 1
         payload = {
             "command": "doc",
@@ -1118,10 +1148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     include_archived=args.include_archived,
                 )
         except TaskTreeError as exc:
-            if args.json:
-                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
-            else:
-                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=args.json)
             return 1
         payload = {
             "command": "revisions",
@@ -1171,10 +1198,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     order=args.order,
                 )
         except TaskTreeError as exc:
-            if args.json:
-                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
-            else:
-                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=args.json)
             return 1
         payload = {
             "command": "history",
@@ -1211,10 +1235,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     include_archived=args.include_archived,
                 )
         except TaskTreeError as exc:
-            if args.json:
-                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
-            else:
-                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=args.json)
             return 1
         payload = {
             "command": "show",
@@ -1247,10 +1268,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 project_name=args.project_name,
             )
         except TaskTreeError as exc:
-            if args.json:
-                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
-            else:
-                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=args.json)
             return 1
         if args.json:
             print(json.dumps({"ok": True, **result}, ensure_ascii=False))
@@ -1287,7 +1305,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _write_export(args.output, payload)
                 print(f"Exported {args.format} snapshot to {Path(args.output)}.")
         except TaskTreeError as exc:
-            print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=False)
             return 1
         return 0
     if args.command == "import":
@@ -1301,10 +1319,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             result = TaskTree.import_snapshot(args.path, actor=actor, snapshot=snapshot)
         except TaskTreeError as exc:
-            if args.json:
-                print(json.dumps({"ok": False, "error": exc.to_dict()}, ensure_ascii=False))
-            else:
-                print(f"error [{exc.code}]: {exc.message}", file=sys.stderr)
+            _report_error(exc, json_mode=args.json)
             return 1
         if args.json:
             print(json.dumps({"ok": True, **result}, ensure_ascii=False))

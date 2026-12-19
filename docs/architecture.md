@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（第 6.31 节），`v0.27.1` 修复安装冒烟清单的工具遗漏（不改变运行时工具面），共 22 个工具；schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（第 6.31 节），`v0.27.1` 修复安装冒烟清单的工具遗漏（不改变运行时工具面），`v0.28.0` 新增只读 MCP 工具 `event_list`（第 6.32 节），共 23 个工具；schema v3 与写路径不变 |
 | 更新日期 | 2026-12-20 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -365,14 +365,14 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 
 ### 6.16 终端只读修订目录（v0.12.0，仅 CLI）
 
-- 历史边界：以下为 `v0.12.0` 的初始切片；`v0.26.0` 已扩展方向与下界（第 6.30 节），`v0.27.0` 补上只读 MCP 入口（第 6.31 节）。当前工具面为 22 个。
+- 历史边界：以下为 `v0.12.0` 的初始切片；`v0.26.0` 已扩展方向与下界（第 6.30 节），`v0.27.0` 补上只读 MCP 入口（第 6.31 节）。该处“不新增 MCP 工具”仅描述当年；当前工具面为 23 个，审计时间线的后续 MCP 入口见第 6.32 节。
 - `task-tree revisions <document_id> [path]` 是只读领域查询 `TaskTree.doc_revisions` 的终端适配层。它接受 `--limit`（默认 20，1–100）、`--before N`（修订号严格小于 N，N≥1）与 `--include-archived`；未知文档返回 `NOT_FOUND`，归档分支中的文档默认返回 `ARCHIVED`，显式允许时才可读取，非法参数返回 `INVALID_ARGUMENT`。
 - 领域查询在只读事务内读取文档身份与最新修订号，再按 `revision_no DESC` 读取至多 `limit+1` 条修订元数据，多出的一条只用于判断 `has_more`，不出现于结果。成功返回 `document`、`latest_revision`、`revisions`、`limit`、`next_before`；有下一页时 `next_before` 是当前页最后一条的修订号，下一页只取更早的修订。查询字段限定为 Revision ID、修订号、标题、内容 SHA-256、备注、创建者与创建时间，不读取或返回正文，也不打开正文文件。
 - 人读输出 CLI 版本、工作区、文档身份、最新修订号与有限的修订元数据行；无正文，只有 `next_before` 非空时提示下一页。`--json` 增加 `command="revisions"`、`version`、解析后的 `workspace`；错误沿用信封和退出码 1。缺库返回 `NOT_FOUND` 而不初始化；已有库通过普通 `TaskTree.open` 执行既有迁移检查，并非 `doctor` 式连接。它不创建或修改修订、不认领、不写任务或事件，不是新的 MCP 工具，也不改变写入期间的分页快照语义。
 
 ## 7. MCP 工具面（已实装）
 
-入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 22 个（17 个 P0 + 3 个 M3 开发版工具 + `v0.5.0` 的 `leaf_list` + `v0.27.0` 的 `doc_revisions`）。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
+入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 23 个（17 个 P0 + 3 个 M3 开发版工具 + `v0.5.0` 的 `leaf_list` + `v0.27.0` 的 `doc_revisions` + `v0.28.0` 的 `event_list`）。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
 
 | 类别 | 工具 | 已实装作用与要点 |
 | --- | --- | --- |
@@ -380,6 +380,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 | 读取 | `node_get` | 节点元数据、有效状态、认领摘要（仅 actor/expires_at）与子节点/文档/产出/沉淀分页列表；不含文档正文。 |
 | 读取 | `doc_get` | 读取最新或指定修订的标题、正文、哈希与元数据；归档节点文档默认拒绝，可显式 `include_archived`。 |
 | 读取 | `doc_revisions` | 只读修订目录元数据：`document_id`、`limit`（默认 20，1–100）、严格排他 `before`/`after`、`order`（`desc` 默认或 `asc`）与 `include_archived`；按方向返回 `next_before`/`next_after`，元数据含标题与内容 SHA-256，不读取或返回正文、正文片段，不写任何状态。 |
+| 读取 | `event_list` | 只读审计元数据：`limit`（默认 20，1–100）、严格排他 `before_seq`/`after_seq`、`order`（`desc` 默认或 `asc`）、时间窗、实体与事件类型过滤；历史标签使用 `event_actor`/`event_actors`，不改变调用身份。认领类事件只返回叶子引用，不返回认领 ID、fence、载荷或正文；不写任何状态。 |
 | 读取 | `search` | 只读检索节点、当前文档修订、产出与沉淀摘要；返回有界片段、定位信息与分页游标，默认隐藏归档子树。 |
 | 读取 | `leaf_list` | 只读叶子工作队列：按 `effective_status`、当前有效认领人 `claimed_by`、分支子树 `branch_id` 以 AND 组合筛选；按创建顺序分页，返回有效状态、归档标记与活动认领摘要，默认隐藏归档子树且不返回凭据。 |
 | 结构 | `branch_add` | 在主干或分支下添加子分支。 |
@@ -534,7 +535,7 @@ task-tree/
 
 ## 6.17 v0.15.0 终端只读审计时间线
 
-`v0.15.0` 引入的 `event_list` 查询按 `seq DESC` 返回元数据。SQL 的白名单确实包含 `payload_json`，但该列只用于在 Python 中识别认领类事件并提取非秘密的 `leaf_id`；它绝不进入响应结果，因此 `claim_id`、fence 与任意用户载荷不会经此视图泄漏。`limit` 为 1–100，`before_seq` 至少为 1 且只返回更早事件；历史单值入口的 `event_type` 是长度 1–64 的非空单行语法标签，`actor` 是长度 1–128 的非空单行声称标签，均按精确值过滤，不做已知事件枚举认证；合法但当前不存在的类型自然返回空页。WHERE 条件先过滤再 LIMIT，因此总量与 `next_before` 只反映所选过滤；`next_before` 为当前页末事件序号，下一页传回即可延续稳定倒序。认领类事件（acquired/renewed/released/expired/taken_over）在读取后把 `entity_type/entity_id` 规范化为 `leaf/leaf_id`，只从载荷提取这个非秘密 ID；其余类型保持原实体引用。当前完整签名与多值语义见第 6.18 节。CLI `task-tree history [path]` 复用此方法，输出默认人读列表或 `--json` 单对象；不初始化缺库，不写事件、认领或任务，保留已归档实体的历史事件，不注册为第 22 个 MCP 工具，也不修改 schema、状态机或写路径。
+`v0.15.0` 引入的 `event_list` 查询按 `seq DESC` 返回元数据。SQL 的白名单确实包含 `payload_json`，但该列只用于在 Python 中识别认领类事件并提取非秘密的 `leaf_id`；它绝不进入响应结果，因此 `claim_id`、fence 与任意用户载荷不会经此视图泄漏。`limit` 为 1–100，`before_seq` 至少为 1 且只返回更早事件；历史单值入口的 `event_type` 是长度 1–64 的非空单行语法标签，`actor` 是长度 1–128 的非空单行声称标签，均按精确值过滤，不做已知事件枚举认证；合法但当前不存在的类型自然返回空页。WHERE 条件先过滤再 LIMIT，因此总量与 `next_before` 只反映所选过滤；`next_before` 为当前页末事件序号，下一页传回即可延续稳定倒序。认领类事件（acquired/renewed/released/expired/taken_over）在读取后把 `entity_type/entity_id` 规范化为 `leaf/leaf_id`，只从载荷提取这个非秘密 ID；其余类型保持原实体引用。当前完整签名与多值语义见第 6.18 节。CLI `task-tree history [path]` 复用此方法，输出默认人读列表或 `--json` 单对象；不初始化缺库，不写事件、认领或任务，保留已归档实体的历史事件；该版本未注册 MCP 工具，后续 `v0.28.0` 才通过独立的 `event_list` MCP 工具开放同一只读领域查询（第 6.32 节），领域与 CLI 均未修改 schema、状态机或写路径。
 
 
 ## 6.18 v0.16.0 历史审计多值筛选
@@ -615,3 +616,9 @@ SQL 的 `SELECT` 始终包含 `payload_json` 供认领事件提取叶子引用�
 `TaskTree.doc_revisions` 已支持定向分页，但此前只有 CLI `revisions` 能调用；MCP 客户端必须经终端子进程或改用带正文的 `doc_get`。`v0.27.0` 在 `TaskTreeMCPServer._register_tools()` 注册第 22 个只读工具 `doc_revisions`，直接委托同一领域方法，不复制 SQL、不新增领域参数、表、事件或写路径。输入为必填 `document_id` 与可选 `limit`（1–100，默认 20）、`before`、`after`、`order`（`desc` 默认或 `asc`）、`include_archived`（默认 `false`）；Pydantic 边界与领域校验保持单一真源，非法参数、未知文档、归档拒绝仍走既有结构化错误信封。
 
 成功结果直接复用领域字典：`document`、`latest_revision`、`revisions`、`limit`、`next_before`、`next_after`、`order`、`include_archived`。每项只有修订 ID、修订号、标题、内容 SHA-256、备注、创建者与创建时间；正文从未通过该工具返回，工具说明也提醒需要正文时用 `doc_get`。归档分支及归档文档默认拒绝，显式 `include_archived=true` 才返回同一元数据。正序页用 `next_after`、倒序页用 `next_before`；末页 `null` 不是清除消费者已保存的最高修订号。它是只读生成式工具，不放宽归档或正文边界；`mcp_server.py` 仍只是薄适配层。原 `v0.27.0` 标签的安装冒烟漏列该工具；`v0.27.1` 只修复发布清单并增加注册工具面对账契约，不改本节的运行时/MCP 约定。证据见[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)。
+
+## 6.32 v0.28.0 MCP 审计时间线
+
+`TaskTree.event_list` 已提供定向、过滤和有界分页的只读审计元数据，CLI `history` 也已复用；MCP 客户端此前仍要另起终端或 Python 进程才能核对任务与知识变更来源。`v0.28.0` 在 `TaskTreeMCPServer._register_tools()` 注册第 23 个只读工具 `event_list`，直接委托同一领域方法，不复制 SQL、不新增领域参数、表、事件、迁移或写路径。输入为可选 `limit`（1–100，默认 20）、`before_seq`（≥1）、`after_seq`（≥0）、`order`（`desc` 默认或 `asc`）、`since`/`until`、`entity_type`/`entity_id`、单值或多值事件类型 `event_type`/`event_types` 以及历史标签 `event_actor`/`event_actors`。后两者映射到领域的 `actor`/`actors`；MCP 的通用调用归属字段 `actor` 不能被同名历史过滤混用，过滤参数也不切换当前写入身份。单值与多值入口的互斥、严格排他边界、反向窗口拒绝、时间窗归一、未知事件的合法空页与归档实体历史可见性仍由领域校验单一真源决定。
+
+响应直接复用领域字典：`project`、`schema_version`、`events`、`limit`、`order`、`filters` 与 `next_before`/`next_after`。每项只有序号、事件类型、写入方自述标签、已脱敏实体引用与创建时间；认领类事件仍由既有领域逻辑规范为叶子引用，不返回原始 `claim_id`、fence、事件载荷、任务说明或文档正文。`event_actor`/`event_actors` 只过滤历史自述标签，不认证也不会改变调用者，不能把结果提升为身份证明。倒序用 `next_before`，正序用 `next_after`；游标只续当前方向与切片，末页 `null` 不清除消费者保存的最高序号检查点，增量读取应把实际见过的最高序号作为排他 `after_seq` 并复用筛选与上界。工具为只读、幂等、非破坏，不改变归档策略或既有 22 个工具；安装冒烟的期望工具列表同步包含它，并由 AST 对账测试防止再次遗漏。证据见[v0.28.0 发布验证记录](evidence/v0.28.0-release-verification.md)。

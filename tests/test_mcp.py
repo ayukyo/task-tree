@@ -36,6 +36,7 @@ READ_TOOLS = {
     "node_get",
     "doc_get",
     "doc_revisions",
+    "event_list",
     "search",
 }
 # These two writes return the current node on a repeated call and emit no new
@@ -51,6 +52,7 @@ EXPECTED_TOOL_NAMES = [
     "node_get",
     "doc_get",
     "doc_revisions",
+    "event_list",
     "branch_add",
     "leaf_add",
     "leaf_edit",
@@ -108,6 +110,20 @@ EXPECTED_PARAMETERS = {
         "order",
         "include_archived",
     },
+    "event_list": {
+        "limit",
+        "before_seq",
+        "after_seq",
+        "event_type",
+        "event_actor",
+        "event_types",
+        "event_actors",
+        "entity_type",
+        "entity_id",
+        "since",
+        "until",
+        "order",
+    },
     "branch_add": {"parent_id", "title", "brief"},
     "leaf_add": {
         "parent_id",
@@ -158,6 +174,7 @@ EXPECTED_REQUIRED = {
     "node_get": ["node_id"],
     "doc_get": ["document_id"],
     "doc_revisions": ["document_id"],
+    "event_list": [],
     "branch_add": ["parent_id", "title"],
     "leaf_add": ["parent_id", "title"],
     "leaf_edit": ["leaf_id", "revision"],
@@ -1016,6 +1033,133 @@ def test_doc_revisions_metadata_replay_and_read_only_through_mcp(tmp_path: Path)
     _run(scenario())
 
 
+def test_event_list_audit_replay_filters_and_sanitization_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    seed = TaskTree.open(db_path, actor="seed")
+    branch = seed.branch_add(root_id, title="Audit trail")
+    leaf = seed.leaf_add(branch["id"], title="Trace changes")
+    claim = seed.leaf_claim(leaf["id"])
+    seed.close()
+
+    def event_count() -> int:
+        connection = sqlite3.connect(db_path)
+        try:
+            return int(connection.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+        finally:
+            connection.close()
+
+    baseline = TaskTree.open(db_path, actor="baseline")
+    expected = baseline.event_list(limit=100)
+    window = baseline.event_list(
+        limit=100, since=expected["events"][-1]["created_at"], until="2999-01-01T00:00:00Z"
+    )
+    baseline.close()
+    expected_sequences = [event["seq"] for event in expected["events"]]
+    assert len(expected_sequences) >= 4
+    assert expected_sequences == sorted(expected_sequences, reverse=True)
+    event_fields = {"seq", "type", "actor", "entity_type", "entity_id", "created_at"}
+    before = event_count()
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-auditor")
+
+        async def call(**arguments: Any) -> Any:
+            return await server.call_tool("event_list", arguments)
+
+        first = _success(await call(limit=2))["data"]
+        assert first["schema_version"] == 3
+        assert first["order"] == "desc"
+        assert first["limit"] == 2
+        assert [event["seq"] for event in first["events"]] == expected_sequences[:2]
+        assert first["next_before"] == expected_sequences[1]
+        assert first["next_after"] is None
+        assert all(set(event) == event_fields for event in first["events"])
+        assert first["filters"]["after_seq"] is None
+        assert first["filters"]["before_seq"] is None
+
+        descending: list[int] = []
+        cursor: int | None = None
+        while True:
+            arguments = {"limit": 2}
+            if cursor is not None:
+                arguments["before_seq"] = cursor
+            page = _success(await call(**arguments))["data"]
+            assert page["filters"]["before_seq"] == cursor
+            descending.extend(event["seq"] for event in page["events"])
+            cursor = page["next_before"]
+            if cursor is None:
+                break
+        assert descending == expected_sequences
+
+        ascending = _success(await call(limit=2, order="asc"))["data"]
+        assert ascending["order"] == "asc"
+        assert [event["seq"] for event in ascending["events"]] == list(
+            reversed(expected_sequences)
+        )[:2]
+        assert ascending["next_before"] is None
+        assert ascending["next_after"] == ascending["events"][-1]["seq"]
+        ascending_rest = _success(
+            await call(limit=100, order="asc", after_seq=ascending["next_after"])
+        )["data"]
+        assert [event["seq"] for event in ascending["events"] + ascending_rest["events"]] == list(
+            reversed(expected_sequences)
+        )
+        assert ascending_rest["filters"]["after_seq"] == ascending["next_after"]
+        assert ascending_rest["next_after"] is None
+
+        claim_event = _success(
+            await call(
+                event_type="leaf.claimed",
+                event_actor="seed",
+                entity_type="leaf",
+                entity_id=leaf["id"],
+            )
+        )
+        claim_events = claim_event["data"]["events"]
+        assert len(claim_events) == 1
+        assert set(claim_events[0]) == event_fields
+        assert claim_events[0]["entity_type"] == "leaf"
+        assert claim_events[0]["entity_id"] == leaf["id"]
+        assert claim["claim_id"] not in json.dumps(claim_event["data"])
+        assert "payload" not in json.dumps(claim_events[0])
+
+        mixed = _success(
+            await call(
+                event_types=["leaf.claimed", "branch.created"],
+                event_actors=["seed", "nobody"],
+            )
+        )["data"]
+        mixed_events = mixed["events"]
+        assert {event["type"] for event in mixed_events} == {"leaf.claimed", "branch.created"}
+        assert all(event["actor"] == "seed" for event in mixed_events)
+        assert mixed["filters"]["types"] == ["leaf.claimed", "branch.created"]
+        assert mixed["filters"]["actors"] == ["seed", "nobody"]
+
+        bounded = _success(await call(limit=100, since=expected["events"][-1]["created_at"]))[
+            "data"
+        ]
+        assert bounded["events"] == window["events"]
+        assert bounded["filters"]["since"] == window["filters"]["since"]
+
+        for arguments, field in (
+            ({"order": "sideways"}, "order"),
+            ({"after_seq": -1}, "after_seq"),
+            ({"before_seq": 0}, "before_seq"),
+            ({"after_seq": 100, "before_seq": 3}, "before_seq"),
+            ({"event_type": "leaf.claimed", "event_types": ["branch.created"]}, "event_types"),
+            ({"event_actor": "seed", "event_actors": ["seed"]}, "actors"),
+            ({"since": "2027-01-01T00:00:00Z", "until": "2026-01-01T00:00:00Z"}, "until"),
+            ({"entity_id": "not-an-entity"}, "entity_id"),
+        ):
+            invalid = _error(await call(**arguments), "INVALID_ARGUMENT")
+            assert invalid["error"]["details"]["field"] == field
+
+        assert event_count() == before
+
+    _run(scenario())
+
+
 def test_m3_discovery_archive_source_drift_and_idempotency_through_mcp(tmp_path: Path) -> None:
     workspace, root_id = _init_workspace(tmp_path)
 
@@ -1493,6 +1637,19 @@ def test_real_stdio_subprocess_handshake_and_calls(tmp_path: Path) -> None:
             second_revision_payload = _success(second_revision)["data"]
             assert [item["revision_no"] for item in second_revision_payload["revisions"]] == [2]
             assert second_revision_payload["next_after"] is None
+            history = await session.call_tool(
+                "event_list",
+                {
+                    "event_types": ["document.revised"],
+                    "entity_type": "document",
+                    "entity_id": document_id,
+                    "order": "asc",
+                },
+            )
+            history_payload = _success(history)["data"]
+            assert [item["type"] for item in history_payload["events"]] == ["document.revised"]
+            assert history_payload["events"][0]["entity_id"] == document_id
+            assert "STDIO-BODY-MUST-NOT-LEAK" not in history.content[0].text
 
             invalid_type = await session.call_tool(
                 "tree_overview", {"limit": "not-an-integer-secret"}

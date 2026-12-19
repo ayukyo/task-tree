@@ -2,6 +2,16 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.28.0] - 2026-12-20
+
+### 新增
+
+- **MCP 客户端也能读取脱敏审计时间线。** 新增第 23 个只读 MCP 工具 `event_list`，薄适配既有 `TaskTree.event_list`。支持 `limit`（默认 20，范围 1–100）、严格排他的 `before_seq`/`after_seq`、方向 `order`（`desc` 默认或 `asc`）、`since`/`until` 时间窗、`entity_type`/`entity_id`，以及 `event_type`/`event_types` 与 `event_actor`/`event_actors` 的单值或多值过滤。历史 actor 参数在 MCP 中显式命名为 `event_actor(s)`，避免与调用者身份混淆；它只过滤已记录的自述 actor 标签，不改变 MCP 写入身份。返回有序的脱敏事件元数据与方向化续页提示，不返回事件载荷；认领事件只显示叶子 ID，永不暴露原始认领 ID 或 fence。读取不写事件、文档、认领或任务；领域、CLI、schema v3、其他工具和写路径保持不变。
+
+### 测试与文档
+
+- 先以失败测试锁定 MCP 工具注册、只读注解、序列分页、方向、排他边界、时间窗、类型/actor 多值过滤、实体脱敏、非法参数与无写入，再实现并验证；真实 stdio 子进程还核对事件元数据可读而修订正文不泄露。同步版本标签、发布冒烟清单、独立技能参数速查与维护者文档。实际命令、产物、失败与边界见[v0.28.0 发布验证记录](docs/evidence/v0.28.0-release-verification.md)。
+
 ## [0.27.1] - 2026-12-20
 
 ### 修复

@@ -530,6 +530,138 @@ class TaskTreeMCPServer(MCPServer):
             )
 
         @server.tool(
+            name="event_list",
+            description=(
+                "List the sanitized audit timeline ordered by event sequence, without returning "
+                "event payloads. Actor labels are self-asserted. Claim events expose only their "
+                "leaf id under entity_type='leaf'; raw claim ids and fences are never shown or "
+                "accepted as entity filters. Supports newest-first or oldest-first replay, "
+                "exclusive sequence bounds, time windows, and single or multi-value event and "
+                "actor filters. Use doc_revisions for document metadata."
+            ),
+            annotations=_read_annotations("List audit timeline"),
+            structured_output=False,
+        )
+        def event_list(
+            limit: Annotated[
+                int, Field(description="Maximum events in this page (1-100; default 20).")
+            ] = 20,
+            before_seq: Annotated[
+                int | None,
+                Field(
+                    description=(
+                        "Only include events with seq strictly less than this exclusive upper bound."
+                    )
+                ),
+            ] = None,
+            after_seq: Annotated[
+                int | None,
+                Field(
+                    description=(
+                        "Only include events with seq strictly greater than this exclusive lower "
+                        "bound (minimum 0). Combine with before_seq for a bounded new-event slice."
+                    )
+                ),
+            ] = None,
+            event_type: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Filter by one exact event type, such as leaf.claimed. "
+                        "Cannot be combined with event_types."
+                    )
+                ),
+            ] = None,
+            event_actor: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Filter by one recorded actor label; does not select the MCP caller "
+                        "identity. Cannot be combined with event_actors."
+                    )
+                ),
+            ] = None,
+            event_types: Annotated[
+                list[str] | None,
+                Field(
+                    description=(
+                        "Filter by one or more exact event types. Duplicates are ignored; "
+                        "cannot be combined with event_type."
+                    )
+                ),
+            ] = None,
+            event_actors: Annotated[
+                list[str] | None,
+                Field(
+                    description=(
+                        "Filter by one or more recorded actor labels; does not select the MCP "
+                        "caller identity. Duplicates are ignored; cannot be combined with "
+                        "event_actor."
+                    )
+                ),
+            ] = None,
+            entity_type: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only show the displayed entity type, such as node, leaf or document. "
+                        "Claim events use the sanitized type leaf."
+                    )
+                ),
+            ] = None,
+            entity_id: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only show events for this displayed entity id. Claim events match their "
+                        "leaf id, never a raw claim id."
+                    )
+                ),
+            ] = None,
+            since: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Inclusive lower time bound as an ISO-8601 timestamp normalized to UTC."
+                    )
+                ),
+            ] = None,
+            until: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Exclusive upper time bound as an ISO-8601 timestamp normalized to UTC."
+                    )
+                ),
+            ] = None,
+            order: Annotated[
+                str,
+                Field(
+                    description=(
+                        "Replay order: desc (newest first, default) or asc (oldest first). "
+                        "Pass desc or asc as a string."
+                    )
+                ),
+            ] = "desc",
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.event_list(
+                    limit=limit,
+                    before_seq=before_seq,
+                    after_seq=after_seq,
+                    event_type=event_type,
+                    actor=event_actor,
+                    event_types=event_types,
+                    actors=event_actors,
+                    entity_type=entity_type,
+                    entity_id=entity_id,
+                    since=since,
+                    until=until,
+                    order=order,
+                )
+            )
+
+        @server.tool(
             name="branch_add",
             description=(
                 "Add a branch below the trunk or another branch to group related task lines."

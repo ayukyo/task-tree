@@ -102,6 +102,7 @@ def test_event_list_returns_newest_first_sanitized_envelopes_and_paginates(
             "since": None,
             "until": None,
             "after_seq": None,
+            "before_seq": None,
         }
         items = first["events"]
         assert len(items) == 3
@@ -170,6 +171,7 @@ def test_event_list_filters_by_type_and_actor_before_paging(workspace, db_path, 
             "since": None,
             "until": None,
             "after_seq": None,
+            "before_seq": None,
         }
         assert claimed["next_before"] is None
 
@@ -186,6 +188,7 @@ def test_event_list_filters_by_type_and_actor_before_paging(workspace, db_path, 
             "since": None,
             "until": None,
             "after_seq": None,
+            "before_seq": None,
         }
 
         owner = tree.event_list(actor="owner", limit=1)
@@ -230,6 +233,7 @@ def test_event_list_filters_by_multiple_types_and_actors_before_paging(workspace
             "since": None,
             "until": None,
             "after_seq": None,
+            "before_seq": None,
         }
         older = tree.event_list(
             event_types=("leaf.claimed", "branch.created"),
@@ -251,6 +255,7 @@ def test_event_list_filters_by_multiple_types_and_actors_before_paging(workspace
             "since": None,
             "until": None,
             "after_seq": None,
+            "before_seq": None,
         }
 
         combined = tree.event_list(
@@ -269,6 +274,7 @@ def test_event_list_filters_by_multiple_types_and_actors_before_paging(workspace
             "since": None,
             "until": None,
             "after_seq": None,
+            "before_seq": None,
         }
         assert tree.event_list(event_types=["unknown.event"])["events"] == []
         assert tree.event_list(actors=["nobody"])["events"] == []
@@ -295,6 +301,7 @@ def test_event_list_filters_by_sanitized_entity_type_and_id_before_paging(
             "since": None,
             "until": None,
             "after_seq": None,
+            "before_seq": None,
         }
 
         output_events = tree.event_list(entity_id=data["output_id"])
@@ -330,6 +337,7 @@ def test_event_list_filters_by_sanitized_entity_type_and_id_before_paging(
             "since": None,
             "until": None,
             "after_seq": None,
+            "before_seq": None,
         }
         assert tree.event_list(entity_type="leaf", entity_id=data["output_id"])["events"] == []
 
@@ -452,6 +460,7 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
         "since": None,
         "until": None,
         "after_seq": None,
+        "before_seq": None,
     }
     text = json.dumps(first)
     assert data["claim_id"] not in text
@@ -485,6 +494,7 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
         "since": None,
         "until": None,
         "after_seq": None,
+        "before_seq": None,
     }
     assert filtered["next_before"] is None
 
@@ -541,6 +551,7 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
         "since": None,
         "until": None,
         "after_seq": None,
+        "before_seq": None,
     }
     assert {"claim_id", "fence", "payload_json", "payload"}.isdisjoint(_all_keys(combined))
     assert data["claim_id"] not in json.dumps(combined)
@@ -597,6 +608,7 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
         "since": None,
         "until": None,
         "after_seq": None,
+        "before_seq": None,
     }
     assert data["claim_id"] not in json.dumps(entity_scoped)
     assert "PRIVATE-" not in json.dumps(entity_scoped)
@@ -751,6 +763,7 @@ def test_event_list_filters_by_half_open_time_window_before_paging(workspace, db
             "since": "2026-03-01T10:01:00.000Z",
             "until": "2026-03-01T10:04:00.000Z",
             "after_seq": None,
+            "before_seq": None,
         }
         assert (
             tree.event_list(
@@ -832,6 +845,7 @@ def test_history_cli_time_window_json_human_and_errors(
         "since": "2026-01-01T00:00:00.000Z",
         "until": "2026-01-01T00:00:00.001Z",
         "after_seq": None,
+        "before_seq": None,
     }
     serialized = json.dumps(first)
     assert data["claim_id"] not in serialized
@@ -1025,6 +1039,7 @@ def test_history_cli_after_seq_json_human_pagination_and_errors(
         "since": None,
         "until": None,
         "after_seq": 2,
+        "before_seq": 7,
     }
     serialized = json.dumps(first)
     assert data["claim_id"] not in serialized
@@ -1032,7 +1047,7 @@ def test_history_cli_after_seq_json_human_pagination_and_errors(
 
     assert main(["history", "--after", "2", "--before", "5"]) == 0
     human = capsys.readouterr().out
-    assert "Filters: after_seq=2" in human
+    assert "Filters: after_seq=2, before_seq=5" in human
     assert "- #4 " in human
     assert "- #5 " not in human
     assert data["claim_id"] not in human
@@ -1171,6 +1186,7 @@ def test_history_cli_order_json_human_pagination_and_errors(
         "since": None,
         "until": None,
         "after_seq": 2,
+        "before_seq": 8,
     }
     serialized = json.dumps(first)
     assert data["claim_id"] not in serialized
@@ -1242,3 +1258,48 @@ def test_history_cli_order_json_human_pagination_and_errors(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "order must be 'asc' or 'desc'." in captured.err
+
+
+def test_history_filters_echo_effective_bounds_in_both_directions(
+    workspace, db_path, clock, monkeypatch, capsys
+):
+    data = _seed_events(workspace, db_path, clock)
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(workspace))
+    with TaskTree.open(db_path, actor="reader", clock=clock) as tree:
+        first = tree.event_list(after_seq=2, before_seq=8, limit=2)
+        assert [event["seq"] for event in first["events"]] == [7, 6]
+        assert first["next_before"] == 6
+        assert first["filters"]["after_seq"] == 2
+        assert first["filters"]["before_seq"] == 8
+
+        second = tree.event_list(after_seq=2, before_seq=first["next_before"], limit=2)
+        assert [event["seq"] for event in second["events"]] == [5, 4]
+        assert second["filters"]["after_seq"] == 2
+        assert second["filters"]["before_seq"] == 6
+
+        ascending = tree.event_list(order="asc", after_seq=2, before_seq=8, limit=2)
+        assert [event["seq"] for event in ascending["events"]] == [3, 4]
+        assert ascending["next_after"] == 4
+        assert ascending["filters"]["after_seq"] == 2
+        assert ascending["filters"]["before_seq"] == 8
+
+        next_ascending = tree.event_list(
+            order="asc", after_seq=ascending["next_after"], before_seq=8, limit=2
+        )
+        assert [event["seq"] for event in next_ascending["events"]] == [5, 6]
+        assert next_ascending["filters"]["after_seq"] == 4
+        assert next_ascending["filters"]["before_seq"] == 8
+        assert tree.event_list(before_seq=5)["filters"]["before_seq"] == 5
+        assert tree.event_list()["filters"]["before_seq"] is None
+
+    assert main(["history", "--after", "2", "--before", "5"]) == 0
+    bounded_desc = capsys.readouterr().out
+    assert "Filters: after_seq=2, before_seq=5" in bounded_desc
+    assert "Next page:" not in bounded_desc
+
+    assert main(["history", "--order", "asc", "--after", "2", "--before", "8", "--limit", "2"]) == 0
+    bounded_asc = capsys.readouterr().out
+    assert "Filters: after_seq=2, before_seq=8" in bounded_asc
+    assert "Next page: --after 4 --order asc" in bounded_asc
+    assert data["claim_id"] not in bounded_desc + bounded_asc
+    assert "PRIVATE-" not in bounded_desc + bounded_asc

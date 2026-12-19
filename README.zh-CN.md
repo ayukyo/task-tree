@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.22.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.23.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.22.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.22.0" task-tree`。
+版本命令应输出 `task-tree 0.23.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.23.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -155,7 +155,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.22.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。`task-tree history` 与 `TaskTree.event_list` 新增 `order`/`--order`：`desc` 仍默认从新到旧，`asc` 则从旧到新回放。正序配合不含端点的 `--after SEQ` 下界，可持续向前消费不断增长的审计日志；下界也可与 `--before`、类型、actor、实体和时间条件在分页前组合。响应顶层新增 `order`；仅正序且还有匹配事件时填写 `next_after`，倒序且还有匹配事件时才填写 `next_before`。继续读取时复用其他筛选条件与边界，并把本批返回的最大序号保留为检查点（最后一页的续读游标为 `null`）。`filters` 各键不变。非字符串或 `asc`/`desc` 之外的值返回 `INVALID_ARGUMENT`。不新增 MCP 工具、表、schema 迁移、事件或写路径。
+**v0.23.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。`task-tree history` 与 `TaskTree.event_list` 支持 `order`/`--order`：`desc` 默认从新到旧，`asc` 从旧到新回放。审计回执现在同时包含两个不含端点的序号边界：`filters.after_seq` 与 `filters.before_seq` 各自回显整数或 `null`，指定上界时人读 `Filters` 也显示 `before_seq`。这样边界复用可以直接核对：倒序翻页保留原下界并收紧上界，正序续读可以保留固定上界、只推进 `after_seq`。继续读取时复用其他筛选条件与边界，并把本批返回的最大序号保留为检查点（最后一页的续读游标为 `null`）。这是增量的响应字段修复，不新增 MCP 工具、表、schema 迁移、事件或写路径。
 
 近期已完成审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

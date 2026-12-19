@@ -854,6 +854,8 @@ def _print_history(payload: dict[str, object]) -> None:
         selected.append(f"until={filters['until']}")
     if filters["after_seq"] is not None:
         selected.append(f"after_seq={filters['after_seq']}")
+    if filters["before_seq"] is not None:
+        selected.append(f"before_seq={filters['before_seq']}")
     if selected:
         print("Filters: " + ", ".join(selected))
     order = payload["order"]

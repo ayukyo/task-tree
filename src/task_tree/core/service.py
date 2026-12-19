@@ -1292,7 +1292,8 @@ class TaskTree:
         slice. ``order`` is ``desc`` (the newest-first default) or ``asc``
         (oldest-first replay). An ascending page with more matches exposes its
         last returned sequence as ``next_after``. This read never creates an
-        event.
+        event. Both exclusive sequence bounds are echoed in ``filters`` so
+        callers can keep an upper bound visible while advancing the lower one.
         """
 
         page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_LIST_LIMIT)
@@ -1449,6 +1450,7 @@ class TaskTree:
                     "since": since_value,
                     "until": until_value,
                     "after_seq": after,
+                    "before_seq": before,
                 },
                 "next_before": events[-1]["seq"] if has_more and order == "desc" else None,
                 "next_after": events[-1]["seq"] if has_more and order == "asc" else None,

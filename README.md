@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.22.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.23.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.22.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.22.0" task-tree`.
+The version command should print `task-tree 0.23.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.23.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -155,7 +155,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.22.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. `task-tree history` and `TaskTree.event_list` accept `order`/`--order`: `desc` remains the newest-first default, while `asc` replays oldest first. Combine ascending order with the exclusive `--after SEQ` lower bound to consume a growing audit log forward; the lower bound can also combine with `--before`, type, actor, entity and time filters before pagination. The response includes top-level `order`; `next_after` is populated only for an ascending page with more matches, and `next_before` only for a descending page with more matches. Reuse other filters and bounds when continuing, and keep the highest returned sequence as your checkpoint (at the final page the continuation cursor is `null`). `filters` is unchanged. Any non-string or value other than `asc`/`desc` returns `INVALID_ARGUMENT`. It adds no MCP tool, table, schema migration, event or write path.
+**v0.23.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. `task-tree history` and `TaskTree.event_list` accept `order`/`--order`: `desc` remains the newest-first default, while `asc` replays oldest first. The audit receipt now includes **both** exclusive sequence bounds: `filters.after_seq` and `filters.before_seq` each echo an integer or `null`, and human-readable `Filters` shows `before_seq` when set. This makes bound reuse auditable: descending pages keep the lower bound while tightening the upper one, and ascending reads can keep a fixed upper bound while advancing `after_seq`. Reuse other filters and bounds when continuing, and keep the highest returned sequence as your checkpoint (at the final page the continuation cursor is `null`). This is an additive response-field fix with no new MCP tool, table, schema migration, event or write path.
 
 Recent work includes ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

@@ -266,3 +266,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.22.0 审计正序回放（2026-12-19）
 
 `v0.22.0` 为 `event_list` 与 CLI `history` 增加可选方向 `order`/`--order`（字符串 `desc` 默认或 `asc`），并与既有序号边界、类型、actor、脱敏实体和时间条件组合；响应增加顶层 `order` 与仅正序且有更多匹配时的 `next_after`，不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。WSL2 完整回归与 Windows 非 MCP 回归、Ruff、格式与锁检查结果以本轮验证记录为准。
+
+### v0.23.0 审计过滤回执（2026-12-20）
+
+`v0.23.0` 让 `event_list` 的 `filters` 始终回显整数或 `null` 的 `before_seq`，与既有 `after_seq` 对称；CLI `history` 的人读 `Filters` 在设置上界时也显示 `before_seq`。倒序续页可核对收紧后的上界，正序续读可核对保留的固定上界；过滤、方向、游标、脱敏、只读事务和错误语义不变，不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。本地回归、发布与本机验证结果以[v0.23.0 发布验证记录](evidence/v0.23.0-release-verification.md)为准。

@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.23.0] - 2026-12-20
+
+### 修复
+
+- **审计历史回执补齐上界。** 领域 `TaskTree.event_list` 与 CLI `task-tree history` 原本已按 `after_seq`/`before_seq` 过滤，但响应 `filters` 只回显下界，人读 `Filters` 也漏掉上界，照提示续读时难以核对原切片。现在 `filters.before_seq` 始终为生效的整数上界或 `null`，指定`--before` 时人读 `Filters` 同时显示 `after_seq` 与 `before_seq`。倒序翻页保留原下界并收紧上界；正序续读可以保留固定上界、只推进下界。响应格式增量新增一个键，不改变既有过滤、排序、游标、脱敏、只读边界、MCP 工具面（仍 21 个）、schema v3 或写路径。
+- **契约测试与同步文档。** 先让既有精确回执断言在缺失字段上真实失败，再为新字段、双向分页边界复用及人读回执补测；领域历史套件 **75 passed**，后续本地与远端验证见[v0.23.0 发布验证记录](docs/evidence/v0.23.0-release-verification.md)。
+
 ## [0.22.0] - 2026-12-19
 
 ### 新增

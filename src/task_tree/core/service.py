@@ -195,6 +195,52 @@ def _decode_cursor(cursor: Any, field: str) -> int:
     return payload["offset"]
 
 
+def _encode_overview_cursor(offset: int, branch_id: str | None) -> str:
+    payload = json.dumps({"offset": offset, "branch_id": branch_id}, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_overview_cursor(cursor: Any, branch_id: str | None) -> int:
+    """Decode an overview cursor only for the scope that issued it.
+
+    Overview cursors carry the normalized focus branch, or null for the whole
+    project. Other list operations keep using their existing offset cursors.
+    """
+    if cursor is None:
+        return 0
+    invalid = not isinstance(cursor, str) or not cursor
+    payload: Any = None
+    if not invalid:
+        try:
+            padded = cursor + "=" * (-len(cursor) % 4)
+            payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        except (ValueError, UnicodeError, binascii.Error):
+            invalid = True
+    if (
+        invalid
+        or not isinstance(payload, dict)
+        or set(payload) != {"offset", "branch_id"}
+        or isinstance(payload["offset"], bool)
+        or not isinstance(payload["offset"], int)
+        or payload["offset"] < 0
+    ):
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            "cursor is not a valid pagination cursor.",
+            details={"field": "cursor"},
+        ) from None
+    if payload["branch_id"] != branch_id:
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            "cursor belongs to a different overview focus. Restart without cursor.",
+            hint="Restart from the first page without cursor, using the intended branch_id or no branch_id.",
+            details={"field": "cursor"},
+        )
+    return payload["offset"]
+
+
 def _section(items: list[dict[str, Any]], has_more: bool, next_offset: int) -> dict[str, Any]:
     return {
         "items": items,
@@ -588,7 +634,15 @@ class TaskTree:
         include_archived: bool = False,
         dormant_after_days: int = DEFAULT_DORMANT_AFTER_DAYS,
     ) -> dict[str, Any]:
-        depth_limit = require_int(max_depth, "max_depth", minimum=1, maximum=MAX_OVERVIEW_DEPTH)
+        branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
+        # A focused branch carries depth zero for itself; the whole-project
+        # overview must still expand at least the trunk's immediate children.
+        depth_limit = require_int(
+            max_depth,
+            "max_depth",
+            minimum=0 if branch_key is not None else 1,
+            maximum=MAX_OVERVIEW_DEPTH,
+        )
         page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_OVERVIEW_LIMIT)
         include_archived = require_bool(include_archived, "include_archived")
         dormant_days = require_int(
@@ -597,8 +651,7 @@ class TaskTree:
             minimum=1,
             maximum=MAX_DORMANT_AFTER_DAYS,
         )
-        branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
-        offset = _decode_cursor(cursor, "cursor")
+        offset = _decode_overview_cursor(cursor, branch_key)
 
         with self.db.read_tx() as conn:
             now_dt, now = self._now_pair()
@@ -806,7 +859,9 @@ class TaskTree:
                 reasons.append("max_depth")
             if has_more:
                 reasons.append("max_nodes")
-            next_cursor = _encode_cursor(offset + len(page)) if has_more else None
+            next_cursor = (
+                _encode_overview_cursor(offset + len(page), branch_key) if has_more else None
+            )
             return {
                 "project": project,
                 "schema_version": self.db.schema_version(),

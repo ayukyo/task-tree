@@ -321,7 +321,7 @@ class TaskTreeMCPServer(MCPServer):
                 int,
                 Field(
                     description=(
-                        "Maximum depth below the selected branch, or the trunk when unfiltered (1-10)."
+                        "Maximum depth below the selected branch (0-10), or the trunk when unfiltered (1-10)."
                     )
                 ),
             ] = 2,

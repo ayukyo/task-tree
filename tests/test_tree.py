@@ -542,3 +542,75 @@ def test_overview_branch_scope_rejects_wrong_kind_missing_and_archived(tree, roo
     assert all(node["archived"] is True for node in archived["nodes"])
     assert tree.tree_overview()["nodes"][0]["id"] == root_id
     assert leaf["id"] not in {node["id"] for node in tree.tree_overview()["nodes"]}
+
+
+def test_overview_focus_accepts_depth_zero_as_branch_header(tree, root_id):
+    branch = tree.branch_add(root_id, title="Summary branch")
+    child = tree.leaf_add(branch["id"], title="Child not expanded at zero")
+    tree.branch_add(branch["id"], title="Nested not expanded at zero")
+
+    header = tree.tree_overview(branch_id=branch["id"], max_depth=0)
+    assert header["branch_id"] == branch["id"]
+    assert header["max_depth"] == 0
+    assert [node["id"] for node in header["nodes"]] == [branch["id"]]
+    assert header["nodes"][0]["depth"] == 0
+    assert header["nodes"][0]["child_count"] == 2
+    assert header["total_visible_nodes"] == 1
+    assert all(value == 0 for value in header["leaf_status_counts"].values())
+    assert header["truncated_reasons"] == ["max_depth"]
+    assert child["id"] not in {node["id"] for node in header["nodes"]}
+
+    err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.tree_overview, max_depth=0)
+    assert err.details["field"] == "max_depth"
+    expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.tree_overview,
+        branch_id=branch["id"],
+        max_depth=-1,
+    )
+
+
+def test_overview_cursor_is_bound_to_its_focus(tree, root_id):
+    from task_tree.core.service import _encode_cursor
+
+    branch_a = tree.branch_add(root_id, title="Branch A")
+    branch_b = tree.branch_add(root_id, title="Branch B")
+    for branch in (branch_a, branch_b):
+        tree.leaf_add(branch["id"], title="First child")
+        tree.leaf_add(branch["id"], title="Second child")
+
+    whole = tree.tree_overview(limit=1)
+    focused = tree.tree_overview(branch_id=branch_a["id"], limit=1)
+    other = tree.tree_overview(branch_id=branch_b["id"], limit=1)
+    assert whole["next_cursor"] is not None
+    assert focused["next_cursor"] is not None
+    assert other["next_cursor"] is not None
+
+    for cursor, scope in (
+        (whole["next_cursor"], branch_a["id"]),
+        (focused["next_cursor"], None),
+        (focused["next_cursor"], branch_b["id"]),
+    ):
+        kwargs = {"limit": 1, "cursor": cursor}
+        if scope is not None:
+            kwargs["branch_id"] = scope
+        err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.tree_overview, **kwargs)
+        assert err.details == {"field": "cursor"}
+
+    # UUIDs are normalized before binding, so an upper-case spelling is the
+    # same focus and can safely resume the same snapshot.
+    resumed = tree.tree_overview(
+        branch_id=branch_a["id"].upper(), limit=1, cursor=focused["next_cursor"]
+    )
+    assert len(resumed["nodes"]) == 1
+    assert resumed["nodes"][0]["id"] != focused["nodes"][0]["id"]
+
+    # A v0.29.0 cursor has no focus claim and is not accepted as a bound token.
+    legacy = _encode_cursor(1)
+    err = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.tree_overview,
+        branch_id=branch_a["id"],
+        cursor=legacy,
+    )
+    assert err.details == {"field": "cursor"}

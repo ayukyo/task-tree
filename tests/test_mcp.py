@@ -1821,3 +1821,45 @@ def test_tree_overview_can_focus_a_branch_subtree_through_mcp(tmp_path: Path) ->
         _error(await call("tree_overview", branch_id="not-a-uuid"), "INVALID_ARGUMENT")
 
     _run(scenario())
+
+
+def test_tree_overview_focus_header_and_cursor_binding_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        first = _success(await call("branch_add", parent_id=root_id, title="First branch"))["data"]
+        second = _success(await call("branch_add", parent_id=root_id, title="Second branch"))[
+            "data"
+        ]
+        for branch in (first, second):
+            _success(await call("leaf_add", parent_id=branch["id"], title="Child one"))
+            _success(await call("leaf_add", parent_id=branch["id"], title="Child two"))
+
+        header = _success(await call("tree_overview", branch_id=first["id"], max_depth=0))["data"]
+        assert [node["id"] for node in header["nodes"]] == [first["id"]]
+        assert header["nodes"][0]["child_count"] == 2
+        assert header["truncated_reasons"] == ["max_depth"]
+        assert all(value == 0 for value in header["leaf_status_counts"].values())
+
+        _error(await call("tree_overview", max_depth=0), "INVALID_ARGUMENT")
+        focused = _success(await call("tree_overview", branch_id=first["id"], limit=1))["data"]
+        assert focused["next_cursor"] is not None
+        rejected = await call(
+            "tree_overview", branch_id=second["id"], cursor=focused["next_cursor"]
+        )
+        error = _error(rejected, "INVALID_ARGUMENT")
+        assert error["error"]["details"] == {"field": "cursor"}
+        resumed = _success(
+            await call(
+                "tree_overview", branch_id=first["id"], limit=1, cursor=focused["next_cursor"]
+            )
+        )["data"]
+        assert len(resumed["nodes"]) == 1
+        assert resumed["nodes"][0]["id"] != focused["nodes"][0]["id"]
+
+    _run(scenario())

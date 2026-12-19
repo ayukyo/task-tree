@@ -480,3 +480,46 @@ def test_overview_branch_scope_json_errors(workspace, db_path, capsys, target, c
     assert payload["error"]["code"] == code
     if field is not None:
         assert payload["error"]["details"]["field"] == field
+
+
+def test_overview_branch_depth_zero_and_cursor_scope_errors(workspace, db_path, capsys):
+    nodes = _seed_overview_workspace(workspace, db_path)
+    branch_id = nodes["branch_a"]["id"]
+
+    assert (
+        main(["overview", str(workspace), "--branch", branch_id, "--max-depth", "0", "--json"]) == 0
+    )
+    header = _json(capsys)
+    assert header["max_depth"] == 0
+    assert header["branch_id"] == branch_id
+    assert [node["id"] for node in header["nodes"]] == [branch_id]
+    assert header["nodes"][0]["depth"] == 0
+    assert header["nodes"][0]["child_count"] == 3
+    assert header["total_visible_nodes"] == 1
+    assert header["truncated_reasons"] == ["max_depth"]
+
+    assert main(["overview", str(workspace), "--max-depth", "0", "--json"]) == 1
+    error = _json(capsys)
+    assert error["error"]["code"] == "INVALID_ARGUMENT"
+    assert error["error"]["details"]["field"] == "max_depth"
+
+    assert main(["overview", str(workspace), "--branch", branch_id, "--limit", "1", "--json"]) == 0
+    focused = _json(capsys)
+    assert focused["next_cursor"] is not None
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--branch",
+                nodes["branch_b"]["id"],
+                "--cursor",
+                focused["next_cursor"],
+                "--json",
+            ]
+        )
+        == 1
+    )
+    error = _json(capsys)
+    assert error["error"]["code"] == "INVALID_ARGUMENT"
+    assert error["error"]["details"] == {"field": "cursor"}

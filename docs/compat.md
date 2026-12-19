@@ -283,9 +283,13 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.26.0` 在既有只读 `doc_revisions` 与 `task-tree revisions` 上增加 `order`/`--order`（仅字符串 `desc` 默认或 `asc`）及严格修订号下界 `after`/`--after`，与 `before` 形成合法空窗或双向切片。响应回显 `order` 并新增 `next_after`；倒序 `next_before` 保持，末页游标 `null` 不表示清除调用方检查点。归档可见性、正文读取边界、作者/时间/摘要输出、错误码结构、21 个 MCP 工具、schema v3、只读语义和写路径不变。本地回归与实际发布、安装、宿主验证边界以[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)为准。
 
-### v0.29.0 分支焦点与有界子树（2026-12-20）
+### v0.29.1 分支焦点总览契约补丁（2026-12-20）
 
-`v0.29.0` 为既有 `tree_overview` 的领域、MCP 与 CLI 增加可选分支焦点与有界子树：只遍历所选分支及后代、相对深度、局部计数/截断/分页，显式拒绝非分支或隐式归档焦点。仍 23 个 MCP 工具、schema v3，无新表、迁移或写路径。验证、分发、安装与宿主边界以[v0.29.0 发布验证记录](evidence/v0.29.0-release-verification.md)为准。
+`v0.29.0` 标签保留。安装版真实调用 `overview --branch ... --max-depth 0` 返回 `INVALID_ARGUMENT`，源码/帮助/通用游标也证明深度零和焦点绑定未实现；不能把计划语义写成原版已验收。`v0.29.1` 更新领域校验、概览专用游标和 CLI/MCP 说明，领域、CLI、真实 MCP 回归通过；本地完整、补丁分发、安装、宿主及真实树边界见[v0.29.1 发布验证记录](evidence/v0.29.1-release-verification.md)。
+
+### v0.29.0 分支焦点与有界子树（初步交付，范围更正）（2026-12-20）
+
+`v0.29.0` 为既有 `tree_overview` 的领域、MCP 与 CLI 增加可选分支焦点与有界子树：局部节点/计数/截断/分页、相对深度、显式拒绝非分支或隐式归档焦点可用；实测最低深度为 1，游标未绑定焦点，这两项不能按原发布说明验收。仍 23 个 MCP 工具、schema v3，无新表、迁移或写路径。原发布记录见[v0.29.0 发布验证记录](evidence/v0.29.0-release-verification.md)，修复和最终验收入口见上一节。
 
 ### v0.28.0 MCP 脱敏审计时间线（2026-12-20）
 

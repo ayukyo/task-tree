@@ -291,8 +291,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_OVERVIEW_DEPTH,
         help=(
-            f"Branch depth to expand, 1-{MAX_OVERVIEW_DEPTH} "
-            f"(default: {DEFAULT_OVERVIEW_DEPTH}; the trunk or selected branch is depth 0)."
+            f"Branch depth to expand, 0-{MAX_OVERVIEW_DEPTH} with --branch, otherwise "
+            f"1-{MAX_OVERVIEW_DEPTH} (default: {DEFAULT_OVERVIEW_DEPTH}; the trunk or selected branch is depth 0)."
         ),
     )
     overview.add_argument(

@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.20.0] - 2026-12-19
+
+### 新增
+
+- **只读审计历史可以限定时间窗。** 领域 `TaskTree.event_list` 新增可选 `since`/`until`，CLI `task-tree history` 新增 `--since`/`--until`，两端须为带显式 UTC 偏移的 ISO 8601 时间戳，统一归一为 UTC 毫秒精度（更细精度截断，响应带 `Z`）。窗口左闭右开：起点含、终点不含；单边窗口合法，`since > until` 返回 `INVALID_ARGUMENT`，两端相等返回合法空窗口。时间条件与序号、类型、actor 在 SQL 中按 AND 组合，已有脱敏实体过滤与分页边界保持不变；`filters` 兼容追加规范化的 `since`/`until` 或 `null`。无新增 MCP 工具（仍 21 个）、表、schema v3、事件或写路径。
+- **契约测试与同步文档。** 领域、CLI、技能参考与文档契约测试覆盖偏移归一、毫秒截断、边界、单边、空窗、反向、无时区拒绝及与多值、实体条件组合；同步安装说明、入口文档、架构、开发说明、开发计划与技能工具参考。详见[v0.20.0 发布验证记录](docs/evidence/v0.20.0-release-verification.md)。
+
 ## [0.19.1] - 2026-12-19
 
 ### 变更

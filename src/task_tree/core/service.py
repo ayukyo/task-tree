@@ -16,7 +16,7 @@ import os
 import sqlite3
 import uuid
 from collections import defaultdict, deque
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -78,6 +78,27 @@ from .validation import (
 LEAF_STATUSES = ("open", "in_progress", "blocked", "done", "dropped")
 TERMINAL_STATUSES = ("done", "dropped")
 SEARCH_RESULT_TYPES = ("node", "document", "output", "sediment")
+MAX_HISTORY_BOUND_LENGTH = 64
+
+
+def _normalize_history_bound(value: Any, field: str) -> str | None:
+    """Validate an explicit-offset timestamp for a half-open history window."""
+
+    if value is None:
+        return None
+    raw = require_text(value, field, max_length=MAX_HISTORY_BOUND_LENGTH, single_line=True)
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError("missing UTC offset")
+        return format_time(parsed)
+    except ValueError:
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"{field} must be an ISO 8601 timestamp with an explicit UTC offset.",
+            details={"field": field},
+        ) from None
+
 
 _NODE_SELECT = """
 SELECT n.*,
@@ -1254,13 +1275,17 @@ class TaskTree:
         actors: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
         entity_type: str | None = None,
         entity_id: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
     ) -> dict[str, Any]:
         """List newest-first audit envelopes without exposing event payloads.
 
         Actor labels are self-asserted. Claim events carry credential-shaped
         entity ids and payloads, so only their leaf id is exposed under the
         sanitized ``leaf`` entity type. Entity filters match those displayed
-        values, not raw claim ids. This read never creates an event.
+        values, not raw claim ids. ``since`` is inclusive and ``until`` is
+        exclusive after both bounds are normalized to UTC milliseconds. This
+        read never creates an event.
         """
 
         page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_LIST_LIMIT)
@@ -1319,6 +1344,14 @@ class TaskTree:
             )
         )
         entity_id_value = None if entity_id is None else _require_id(entity_id, "entity_id")
+        since_value = _normalize_history_bound(since, "since")
+        until_value = _normalize_history_bound(until, "until")
+        if since_value is not None and until_value is not None and since_value > until_value:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "since must not be later than until.",
+                details={"field": "until"},
+            )
 
         with self.db.read_tx() as conn:
             project = self._project(conn)
@@ -1337,6 +1370,12 @@ class TaskTree:
             if selected_actors:
                 query += f" AND actor IN ({', '.join('?' for _ in selected_actors)})"
                 parameters.extend(selected_actors)
+            if since_value is not None:
+                query += " AND created_at >= ?"
+                parameters.append(since_value)
+            if until_value is not None:
+                query += " AND created_at < ?"
+                parameters.append(until_value)
             query += " ORDER BY seq DESC"
             rows = conn.execute(query, parameters)
             events: list[dict[str, Any]] = []
@@ -1382,6 +1421,8 @@ class TaskTree:
                     "actors": list(selected_actors),
                     "entity_type": entity_type_value,
                     "entity_id": entity_id_value,
+                    "since": since_value,
+                    "until": until_value,
                 },
                 "next_before": events[-1]["seq"] if has_more else None,
             }

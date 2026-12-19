@@ -264,6 +264,10 @@ def test_skill_documents_terminal_audit_history() -> None:
         "--before",
         "--type",
         "--actor",
+        "--entity-type",
+        "--entity-id",
+        "--since",
+        "--until",
         "--json",
     ):
         assert flag in tools
@@ -272,6 +276,8 @@ def test_skill_documents_terminal_audit_history() -> None:
     assert "`claim_id`" in tools
     assert "不初始化" in tools
     assert "不认领" in tools
+    for phrase in ("显式 UTC 偏移", "含起始时刻", "不含结束时刻", "since > until", "截断到毫秒"):
+        assert phrase in tools
 
 
 def test_success_response_examples_match_runtime_version() -> None:

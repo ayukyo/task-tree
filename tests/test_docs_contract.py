@@ -128,7 +128,7 @@ def test_event_history_docs_match_actual_payload_read_boundary_and_signature() -
 
         signature = re.search(r"TaskTree\.event_list\((.*?)\)", text, flags=re.DOTALL)
         assert signature is not None, f"{path} 缺少当前 `TaskTree.event_list` 签名"
-        for field in ("event_type", "actor", "event_types", "actors"):
+        for field in ("event_type", "actor", "event_types", "actors", "since", "until"):
             assert field in signature.group(1), (
                 f"{path} 的 `TaskTree.event_list` 签名缺少当前参数 `{field}`"
             )

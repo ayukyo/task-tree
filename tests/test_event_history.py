@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -98,6 +99,8 @@ def test_event_list_returns_newest_first_sanitized_envelopes_and_paginates(
             "actors": [],
             "entity_type": None,
             "entity_id": None,
+            "since": None,
+            "until": None,
         }
         items = first["events"]
         assert len(items) == 3
@@ -163,6 +166,8 @@ def test_event_list_filters_by_type_and_actor_before_paging(workspace, db_path, 
             "actors": [],
             "entity_type": None,
             "entity_id": None,
+            "since": None,
+            "until": None,
         }
         assert claimed["next_before"] is None
 
@@ -176,6 +181,8 @@ def test_event_list_filters_by_type_and_actor_before_paging(workspace, db_path, 
             "actors": ["reviewer-b"],
             "entity_type": None,
             "entity_id": None,
+            "since": None,
+            "until": None,
         }
 
         owner = tree.event_list(actor="owner", limit=1)
@@ -217,6 +224,8 @@ def test_event_list_filters_by_multiple_types_and_actors_before_paging(workspace
             "actors": [],
             "entity_type": None,
             "entity_id": None,
+            "since": None,
+            "until": None,
         }
         older = tree.event_list(
             event_types=("leaf.claimed", "branch.created"),
@@ -235,6 +244,8 @@ def test_event_list_filters_by_multiple_types_and_actors_before_paging(workspace
             "actors": ["reviewer-b", "writer-a"],
             "entity_type": None,
             "entity_id": None,
+            "since": None,
+            "until": None,
         }
 
         combined = tree.event_list(
@@ -250,6 +261,8 @@ def test_event_list_filters_by_multiple_types_and_actors_before_paging(workspace
             "actors": ["reviewer-b", "writer-a"],
             "entity_type": None,
             "entity_id": None,
+            "since": None,
+            "until": None,
         }
         assert tree.event_list(event_types=["unknown.event"])["events"] == []
         assert tree.event_list(actors=["nobody"])["events"] == []
@@ -273,6 +286,8 @@ def test_event_list_filters_by_sanitized_entity_type_and_id_before_paging(
             "actors": [],
             "entity_type": "leaf",
             "entity_id": None,
+            "since": None,
+            "until": None,
         }
 
         output_events = tree.event_list(entity_id=data["output_id"])
@@ -305,6 +320,8 @@ def test_event_list_filters_by_sanitized_entity_type_and_id_before_paging(
             "actors": ["writer-a"],
             "entity_type": "node",
             "entity_id": data["leaf_id"],
+            "since": None,
+            "until": None,
         }
         assert tree.event_list(entity_type="leaf", entity_id=data["output_id"])["events"] == []
 
@@ -424,6 +441,8 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
         "actors": [],
         "entity_type": None,
         "entity_id": None,
+        "since": None,
+        "until": None,
     }
     text = json.dumps(first)
     assert data["claim_id"] not in text
@@ -454,6 +473,8 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
         "actors": ["writer-a"],
         "entity_type": None,
         "entity_id": None,
+        "since": None,
+        "until": None,
     }
     assert filtered["next_before"] is None
 
@@ -507,6 +528,8 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
         "actors": ["writer-a", "reviewer-b"],
         "entity_type": None,
         "entity_id": None,
+        "since": None,
+        "until": None,
     }
     assert {"claim_id", "fence", "payload_json", "payload"}.isdisjoint(_all_keys(combined))
     assert data["claim_id"] not in json.dumps(combined)
@@ -560,6 +583,8 @@ def test_history_cli_json_and_human_output_expose_no_payloads(
         "actors": ["writer-a"],
         "entity_type": "leaf",
         "entity_id": data["leaf_id"],
+        "since": None,
+        "until": None,
     }
     assert data["claim_id"] not in json.dumps(entity_scoped)
     assert "PRIVATE-" not in json.dumps(entity_scoped)
@@ -621,3 +646,265 @@ def test_history_cli_errors_and_missing_workspace(workspace, db_path, clock, cap
     assert captured.out == ""
     assert "error [NOT_FOUND]" in captured.err
     assert not (missing / ".task-tree").exists()
+
+
+def test_event_list_filters_by_half_open_time_window_before_paging(workspace, db_path, clock):
+    clock.set(datetime(2026, 3, 1, 10, 0, 0, tzinfo=timezone.utc))
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="Window", clock=clock)
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        clock.set(datetime(2026, 3, 1, 10, 1, 0, tzinfo=timezone.utc))
+        branch = tree.branch_add(root_id, title="Timed work")
+        clock.set(datetime(2026, 3, 1, 10, 2, 0, tzinfo=timezone.utc))
+        leaf = tree.leaf_add(branch["id"], title="Reviewed change")
+        clock.set(datetime(2026, 3, 1, 10, 3, 0, tzinfo=timezone.utc))
+        claim = tree.leaf_claim(leaf["id"])
+        clock.set(datetime(2026, 3, 1, 10, 4, 0, tzinfo=timezone.utc))
+        tree.leaf_finish(
+            leaf["id"],
+            claim_id=claim["claim_id"],
+            fence=claim["fence"],
+            outcome="done",
+            closing_note="Finished inside the test.",
+        )
+        before = tree.export_snapshot()["data"]
+
+        window = tree.event_list(
+            since="2026-03-01T10:01:00Z",
+            until="2026-03-01T18:04:00+08:00",
+            limit=100,
+        )
+        assert [event["seq"] for event in window["events"]] == [4, 3, 2]
+        assert [event["type"] for event in window["events"]] == [
+            "leaf.claimed",
+            "leaf.created",
+            "branch.created",
+        ]
+        assert window["filters"]["since"] == "2026-03-01T10:01:00.000Z"
+        assert window["filters"]["until"] == "2026-03-01T10:04:00.000Z"
+        assert window["next_before"] is None
+        fractional = tree.event_list(since="2026-03-01T18:01:00.123987+08:00", limit=1)
+        assert fractional["filters"]["since"] == "2026-03-01T10:01:00.123Z"
+
+        first = tree.event_list(since="2026-03-01T10:01:00Z", until="2026-03-01T10:04:00Z", limit=1)
+        assert [event["seq"] for event in first["events"]] == [4]
+        assert first["next_before"] == 4
+        second = tree.event_list(
+            since="2026-03-01T10:01:00Z",
+            until="2026-03-01T10:04:00Z",
+            before_seq=first["next_before"],
+            limit=1,
+        )
+        assert [event["seq"] for event in second["events"]] == [3]
+        assert second["next_before"] == 3
+        third = tree.event_list(
+            since="2026-03-01T10:01:00Z",
+            until="2026-03-01T10:04:00Z",
+            before_seq=second["next_before"],
+            limit=1,
+        )
+        assert [event["seq"] for event in third["events"]] == [2]
+        assert third["next_before"] is None
+
+        assert [
+            event["seq"] for event in tree.event_list(since="2026-03-01T18:02:00+08:00")["events"]
+        ] == [5, 4, 3]
+        assert [
+            event["seq"] for event in tree.event_list(until="2026-03-01T10:03:00Z")["events"]
+        ] == [3, 2, 1]
+        assert [
+            event["seq"] for event in tree.event_list(since="2026-03-01T10:04:00Z")["events"]
+        ] == [5]
+        assert (
+            tree.event_list(since="2026-03-01T10:02:00Z", until="2026-03-01T10:02:00Z")["events"]
+            == []
+        )
+
+        combined = tree.event_list(
+            since="2026-03-01T10:01:00Z",
+            until="2026-03-01T10:04:00Z",
+            event_type="leaf.claimed",
+            actor="owner",
+            entity_type="leaf",
+            entity_id=leaf["id"],
+        )
+        assert [event["seq"] for event in combined["events"]] == [4]
+        assert combined["filters"] == {
+            "type": "leaf.claimed",
+            "actor": "owner",
+            "types": ["leaf.claimed"],
+            "actors": ["owner"],
+            "entity_type": "leaf",
+            "entity_id": leaf["id"],
+            "since": "2026-03-01T10:01:00.000Z",
+            "until": "2026-03-01T10:04:00.000Z",
+        }
+        assert (
+            tree.event_list(
+                since="2026-03-01T10:01:00Z",
+                until="2026-03-01T10:04:00Z",
+                event_type="leaf.claimed",
+                actor="owner",
+            )["events"][0]["seq"]
+            == 4
+        )
+        assert (
+            tree.event_list(
+                since="2026-03-01T10:01:00Z",
+                until="2026-03-01T10:04:00Z",
+                entity_type="leaf",
+            )["events"][0]["seq"]
+            == 4
+        )
+        assert tree.export_snapshot()["data"] == before
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "field"),
+    [
+        ({"since": "2026-03-01T10:00:00"}, "since"),
+        ({"until": "2026-03-01"}, "until"),
+        ({"since": "not-a-timestamp"}, "since"),
+        ({"until": ""}, "until"),
+        ({"since": 123}, "since"),
+        ({"until": "2026-03-01T10:00:00.000" + "Z" * 70}, "until"),
+        (
+            {
+                "since": "2026-03-01T10:00:00.001Z",
+                "until": "2026-03-01T10:00:00.000Z",
+            },
+            "until",
+        ),
+    ],
+)
+def test_event_list_rejects_invalid_time_windows(workspace, db_path, clock, kwargs, field):
+    _seed_events(workspace, db_path, clock)
+    with TaskTree.open(db_path, actor="reader", clock=clock) as tree:
+        with pytest.raises(TaskTreeError) as invalid:
+            tree.event_list(**kwargs)
+        assert invalid.value.code == ErrorCode.INVALID_ARGUMENT
+        assert invalid.value.details == {"field": field}
+
+
+def test_history_cli_time_window_json_human_and_errors(
+    workspace, db_path, clock, monkeypatch, capsys
+):
+    data = _seed_events(workspace, db_path, clock)
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(workspace))
+    assert (
+        main(
+            [
+                "history",
+                "--since",
+                "2026-01-01T08:00:00+08:00",
+                "--until",
+                "2026-01-01T00:00:00.001Z",
+                "--limit",
+                "2",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first = _json(capsys)
+    assert [event["seq"] for event in first["events"]] == [8, 7]
+    assert first["next_before"] == 7
+    assert first["filters"] == {
+        "type": None,
+        "actor": None,
+        "types": [],
+        "actors": [],
+        "entity_type": None,
+        "entity_id": None,
+        "since": "2026-01-01T00:00:00.000Z",
+        "until": "2026-01-01T00:00:00.001Z",
+    }
+    serialized = json.dumps(first)
+    assert data["claim_id"] not in serialized
+    assert "PRIVATE-" not in serialized
+    assert {"claim_id", "fence", "payload_json", "payload"}.isdisjoint(_all_keys(first))
+
+    assert (
+        main(
+            [
+                "history",
+                "--since",
+                "2026-01-01T00:00:00Z",
+                "--until",
+                "2026-01-01T00:00:00.001Z",
+                "--before",
+                "7",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    older = _json(capsys)
+    assert [event["seq"] for event in older["events"]] == [6, 5, 4, 3, 2, 1]
+    assert older["next_before"] is None
+
+    assert (
+        main(
+            [
+                "history",
+                "--since",
+                "2026-01-01T08:00:00+08:00",
+                "--until",
+                "2026-01-01T00:00:00.000Z",
+            ]
+        )
+        == 0
+    )
+    empty = capsys.readouterr().out
+    assert "Filters: since=2026-01-01T00:00:00.000Z, until=2026-01-01T00:00:00.000Z" in empty
+    assert "Events: 0 shown" in empty
+    assert "#8 " not in empty
+
+    assert (
+        main(
+            [
+                "history",
+                "--since",
+                "2026-01-01T08:00:00+08:00",
+                "--until",
+                "2026-01-01T00:00:00.001Z",
+                "--limit",
+                "2",
+            ]
+        )
+        == 0
+    )
+    human = capsys.readouterr().out
+    assert "Filters: since=2026-01-01T00:00:00.000Z, until=2026-01-01T00:00:00.001Z" in human
+    assert "- #8 " in human
+    assert "- #6 " not in human
+    assert "Next page: --before 7" in human
+    assert data["claim_id"] not in human
+    assert "PRIVATE-" not in human
+
+    assert main(["history", "--since", "2026-01-01T00:00:00", "--json"]) == 1
+    invalid_since = _json(capsys)
+    assert invalid_since["error"]["code"] == "INVALID_ARGUMENT"
+    assert invalid_since["error"]["details"] == {"field": "since"}
+    assert (
+        main(
+            [
+                "history",
+                "--since",
+                "2026-01-01T00:00:01Z",
+                "--until",
+                "2026-01-01T00:00:00.001Z",
+                "--json",
+            ]
+        )
+        == 1
+    )
+    reversed_window = _json(capsys)
+    assert reversed_window["error"]["code"] == "INVALID_ARGUMENT"
+    assert reversed_window["error"]["message"] == "since must not be later than until."
+    assert reversed_window["error"]["details"] == {"field": "until"}
+    assert main(["history", "--until", "not-a-timestamp"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error [INVALID_ARGUMENT]" in captured.err
+    assert "until must be an ISO 8601 timestamp" in captured.err

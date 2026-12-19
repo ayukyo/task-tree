@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.19.1" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.20.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.19.1`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.19.1" task-tree`。
+版本命令应输出 `task-tree 0.20.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.20.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -155,9 +155,9 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.19.1（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。本补丁为技能减负：常驻 `SKILL.md` 从 11,990 降至 9,876 个 UTF-8 字节，错误恢复细节和快照导出/导入命令放在按需参考中；核心读写指引、安全边界与停写红线仍留在主文。不改运行时、CLI 或 schema。
+**v0.20.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。`task-tree history` 新增 `--since`/`--until`，按带显式偏移的 ISO 8601 时间窗筛选审计事件，起点含、终点不含；只读过滤把时间归一为 UTC，与其他条件在分页前按 AND 组合，并在 JSON `filters` 中返回规范化边界。不新增 MCP 工具、表、schema 迁移、事件或写路径。
 
-近期已完成审计历史实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
+近期已完成审计时间窗与实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 
 ## 安全与当前限制
 

@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.19.1" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.20.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.19.1`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.19.1" task-tree`.
+The version command should print `task-tree 0.20.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.20.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -155,9 +155,9 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.19.1 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. This patch makes the skill cheaper to load: the always-loaded SKILL.md is 9,876 UTF-8 bytes (down from 11,990), while error-recovery details and snapshot export/import commands live in on-demand references. Core write and read guidance, safety boundaries and stop-writing rules stay visible. There are no runtime, CLI or schema changes.
+**v0.20.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. `task-tree history` now accepts `--since` and `--until` for an explicit-offset ISO 8601 audit time window; the start is inclusive and the end exclusive. The read-only filter normalizes timestamps to UTC, combines with the other filters before pagination, and adds normalized bounds to JSON `filters`. It adds no MCP tool, table, schema migration, event or write path.
 
-Recent work includes audit entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
+Recent work includes audit time windows and entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 
 ## Safety and current limits
 

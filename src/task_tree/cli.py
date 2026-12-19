@@ -479,6 +479,24 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     history.add_argument(
+        "--since",
+        default=None,
+        metavar="TIMESTAMP",
+        help=(
+            "Include events at or after this ISO 8601 timestamp with an explicit UTC offset "
+            "(for example 2026-12-19T08:00:00+08:00)."
+        ),
+    )
+    history.add_argument(
+        "--until",
+        default=None,
+        metavar="TIMESTAMP",
+        help=(
+            "Include events strictly before this ISO 8601 timestamp with an explicit UTC offset; "
+            "the window is [since, until)."
+        ),
+    )
+    history.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
     return parser
@@ -811,6 +829,10 @@ def _print_history(payload: dict[str, object]) -> None:
         selected.append(f"entity_type={filters['entity_type']}")
     if filters["entity_id"] is not None:
         selected.append(f"entity_id={filters['entity_id']}")
+    if filters["since"] is not None:
+        selected.append(f"since={filters['since']}")
+    if filters["until"] is not None:
+        selected.append(f"until={filters['until']}")
     if selected:
         print("Filters: " + ", ".join(selected))
     print(f"Events: {len(events)} shown (newest first, metadata only, payloads omitted)")
@@ -1095,6 +1117,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     actors=actors,
                     entity_type=args.entity_type,
                     entity_id=args.entity_id,
+                    since=args.since,
+                    until=args.until,
                 )
         except TaskTreeError as exc:
             if args.json:

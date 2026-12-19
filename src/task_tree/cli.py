@@ -256,7 +256,10 @@ def build_parser() -> argparse.ArgumentParser:
     leaves.add_argument(
         "--cursor",
         default=None,
-        help="Opaque next_cursor from a previous response, for the next page.",
+        help=(
+            "Opaque next_cursor from a previous leaves response. Repeat the same filters, "
+            "branch and include-archived option; changing them requires starting again."
+        ),
     )
     leaves.add_argument(
         "--include-archived",
@@ -352,7 +355,10 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument(
         "--cursor",
         default=None,
-        help="Opaque next_cursor from a previous response, for the next page.",
+        help=(
+            "Opaque next_cursor from a previous search response. Repeat the same query, "
+            "types, branch and include-archived option; changing them requires starting again."
+        ),
     )
     search.add_argument(
         "--include-archived",
@@ -411,7 +417,10 @@ def build_parser() -> argparse.ArgumentParser:
         show.add_argument(
             f"--{section}-cursor",
             default=None,
-            help=f"Opaque next_cursor for the {section} section.",
+            help=(
+                f"Opaque next_cursor from this node's {section} section. Keep the same node "
+                "and include-archived option; cursors from other sections or nodes are rejected."
+            ),
         )
     show.add_argument(
         "--include-archived",

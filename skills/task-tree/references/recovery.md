@@ -37,7 +37,7 @@
 
 - `INVALID_STATE`：当前状态不允许此动作。`node_get` 重读；例如只有未认领的 `open` 叶子能阻塞，活动认领必须先释放或完成。
 - `INVALID_NODE_KIND`：节点类型不对。例如认领只能用于叶子，摘要文档只能用于主干或分支，沉淀只能落到主干或分支。
-- `INVALID_ARGUMENT`：修参数，不要靠重试解决。常见原因：缺少必填字段、超过长度、游标损坏、给了 `actor` 之类的未声明参数、`sediment_add` 没给或给了两个来源引用。
+- `INVALID_ARGUMENT`：修参数，不要靠重试解决。常见原因：缺少必填字段、超过长度、游标损坏或已绑定到另一查询范围、给了 `actor` 之类的未声明参数、`sediment_add` 没给或给了两个来源引用。若 `details.field` 是 `cursor`、`children_cursor`、`docs_cursor`、`outputs_cursor`、`sediments_cursor` 或对应 CLI `--*-cursor`，确认续页仍使用产生该游标的原查询、节点/分节与归档选项；范围已改变或游标来自旧版时只能从头读取，不要重放或重建游标。`limit` 可调整，单值/多值状态或类型的等价规范化写法不会改变绑定范围。
 - `NOT_FOUND`：对象或工作区不存在，或工作区尚未初始化。重读 ID/路径；未初始化时请用户运行 `task-tree init <workspace>`，不要直接建库或修改数据库。
 - `ARCHIVED`：节点自身或祖先分支已归档。只读检查可按工具支持传 `include_archived=true`；写操作需要由维护者先 `branch_restore` 恢复对应分支。恢复只清除该分支自身的标记，不自动恢复祖先或后代。旧版服务没有归档工具时提示升级，不要手改数据库。
 - `STORE_BUSY`：SQLite 暂时忙碌。短暂退避后重试同一操作；反复失败就报告，不要并发轰炸。
@@ -46,11 +46,11 @@
 
 ## 拼接结果与上下文
 
-- `tree_overview` 的 `truncated=true`：查看 `truncated_reasons`。`max_nodes` 时用 `next_cursor` 继续翻页；`max_depth` 时对相关分支用更大的 `max_depth` 或直接 `node_get`。两种原因可能同时存在。
-- `node_get` 的某个 section `truncated=true`：用该 section 自己的 `next_cursor` 与对应 `*_cursor` 参数继续读；不要把一个 section 的游标用于另一个 section。
-- `search` 结果被分页：用返回的 `next_cursor` 继续；查询词最长 200 字符、默认每页 20 条。片段不是完整正文，关键结论需再用 `node_get`/`doc_get` 核对。
-- `leaf_list` 被分页：保持相同过滤条件并用 `next_cursor` 继续；它只给队列摘要，认领前用 `node_get` 核对目标。`branch_id` 必须是分支；归档分支默认返回 `ARCHIVED`，明确需要历史时传 `include_archived=true`。
-- 列表按创建/记录顺序返回稳定页；游标是不透明的，不要手改或自行构造。
+- `tree_overview` 的 `truncated=true`：查看 `truncated_reasons`。`max_nodes` 时保留同焦点、归档选项等并用 `next_cursor` 继续翻页；`max_depth` 时对相关分支用更大的 `max_depth` 或直接 `node_get`，扩大深度会改变视图，不要沿用旧游标。两种原因可能同时存在。焦点模式 `max_depth=0` 只返回分支头，不是完整子树。
+- `node_get` 的某个 section `truncated=true`：用该 section 自己的 `next_cursor` 与对应 `*_cursor` 参数继续读；保持同一节点与归档选项，可调整该节 limit。不要把一个 section 的游标用于另一个 section，也不要换节点后继续使用；这类错配会被拒绝，需对新视图从头分页。
+- `search` 结果被分页：保留原查询词、类型、分支范围与归档选项，用返回的 `next_cursor` 继续；可改 `limit`。查询词最长 200 字符、默认每页 20 条。换查询、筛选或范围后旧游标被拒绝，须从该新视图第一页读取。片段不是完整正文，关键结论需再用 `node_get`/`doc_get` 核对。
+- `leaf_list` 被分页：保持规范化后的状态、认领人、分支范围与归档选项，用 `next_cursor` 继续；可改 `limit`。换筛选或范围后旧游标被拒绝，须从头读取。它只给队列摘要，认领前用 `node_get` 核对目标。`branch_id` 必须是分支；归档分支默认返回 `ARCHIVED`，明确需要历史时传 `include_archived=true`。
+- 列表按创建/记录顺序返回稳定页；游标是不透明的，不要手改、跨查询/节点/分节复用或自行构造。旧版或不匹配的游标返回 `INVALID_ARGUMENT` 不是数据丢失，也不代表数据库损坏。文档修订与事件时间线改用显式修订号/序号边界与方向，末页游标为空时仍保存实际读到的最高编号作检查点。
 - 文档正文只在 `doc_get`；不要根据 `node_get` 中的标题、哈希或摘要猜测正文。
 - `tree_overview` 的 `dormant=true` 只是子树最近 30 天（可配置）没有活动的展示提示，不影响状态与认领；`source_update.stale=true` 只是来源已更新，不代表叶子无效或被改写。
 

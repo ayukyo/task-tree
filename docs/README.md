@@ -2,7 +2,7 @@
 
 > 语言 / Language：**简体中文** | [English README](../README.md)
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.29.1`（2026-12-20）补全分支焦点总览的深度零与游标绑定契约**：`v0.29.0` 已支持 `tree_overview(branch_id=...)` 的局部子树、相对深度、计数和分页，但实测拒绝 `max_depth=0`，概览游标也只携带偏移；`v0.29.1` 让焦点分支可用 `0` 只读分支头（主干仍要求 1–10），并以专用游标拒绝跨焦点或主干/焦点互换续页。原标签保留，缺口不记作原版已交付。当前 MCP 工具面为 23 个、schema 为 v3，不新增表或写路径。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.30.0`（2026-12-20）把列表续页游标绑定到原查询范围**：`leaf_list`、`search` 与 `node_get` 各分节的 `next_cursor` 只在同一规范化查询、分支或节点、分节与归档选项下可继续；可调整 `limit`，但放弃或改变范围会以 `INVALID_ARGUMENT` 拒绝续页，需从头读取，避免把不同范围的偏移误拼成一页。`tree_overview` 的焦点绑定与 `v0.29.x` 的深度零行为保留；`doc_revisions` 与 `event_list` 继续用显式修订号/序号边界。当前 MCP 工具面为 23 个、schema 为 v3，不新增表或写路径。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 
@@ -53,6 +53,7 @@
 45. [v0.28.0 发布验证记录](evidence/v0.28.0-release-verification.md) —— MCP 审计时间线工具面与脱敏契约的测试、回归、发布产物、安装与宿主边界、真实树回填。
 46. [v0.29.0 发布验证记录](evidence/v0.29.0-release-verification.md) —— 分支焦点与有界子树的初步交付、标签产物与发布过程；实测深度零与游标绑定未兑现，详见后续更正。
 47. [v0.29.1 发布验证记录](evidence/v0.29.1-release-verification.md) —— 深度零、帮助文字与焦点绑定游标的契约修复、失败复现、回归、补丁产物、CI/Release、安装与真实树回填。
+48. [v0.30.0 发布验证记录](evidence/v0.30.0-release-verification.md) —— 叶子工作队列、检索与节点分节的查询范围绑定游标；领域/CLI/真实 MCP 回归、分发、安装、宿主与真实树回填。
 48. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
@@ -61,11 +62,11 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.18.0` 的读写增强、审计筛选与包元数据已实装，`v0.19.0` 至 `v0.27.1` 的筛选、回放、续读、错误指引与 MCP 只读入口增量、`v0.28.0` MCP 审计时间线与 `v0.29.1` 分支焦点总览契约已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
+| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.18.0` 的读写增强、审计筛选与包元数据已实装，`v0.19.0` 至 `v0.27.1` 的筛选、回放、续读、错误指引与 MCP 只读入口增量、`v0.28.0` MCP 审计时间线、`v0.29.x` 分支焦点总览契约与 `v0.30.0` 续页游标范围绑定已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
 | [architecture.md](architecture.md) | 实现说明 v0.9；schema v3 与 23 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索类型分面与分支范围/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端视图、审计时间线、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.29.1` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.29.1 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
-| [development.md](development.md) | 随 `0.29.1` 发布同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
+| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.30.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.30.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
+| [development.md](development.md) | 随 `0.30.0` 发布同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
 | [v0.2.0-selfhost-and-host-retest.md](evidence/v0.2.0-selfhost-and-host-retest.md) | 已完成的复测证据摘要 | 2026-12-17 两个 Codex 独立会话自举、Cursor 配额阻断、CI 与证据文件哈希；不包含原始日志。 |
 | [v0.3.0-distribution-verification.md](evidence/v0.3.0-distribution-verification.md) | 已完成的本地与远端验证摘要 | 2026-12-17 发布工作流、132/123 自动化、干净 venv 与 `uvx` 冒烟、PyPI 未启用状态与证据哈希。 |
@@ -105,6 +106,7 @@
 | [v0.28.0-release-verification.md](evidence/v0.28.0-release-verification.md) | 本地、发布、宿主与真实树回填记录 | 2026-12-20 `v0.28.0` 只读 MCP `event_list` 的注册与脱敏契约先红后绿、本地回归、标签产物、CI/Release、安装与宿主边界、真实树回填。 |
 | [v0.29.0-release-verification.md](evidence/v0.29.0-release-verification.md) | 已保留的发布记录，含范围更正 | 2026-12-20 `v0.29.0` 分支焦点与有界子树的交付和标签产物；深度零/游标绑定实际未实现，补丁验证见 v0.29.1 记录，不把原发布说明当作完整验收证据。 |
 | [v0.29.1-release-verification.md](evidence/v0.29.1-release-verification.md) | 本地、发布、宿主与真实树回填记录 | 2026-12-20 `v0.29.1` 复现 `v0.29.0` 深度零拒绝，补齐深度零和焦点绑定游标回归、帮助文字、补丁产物、CI/Release、安装与真实树回填。 |
+| [v0.30.0-release-verification.md](evidence/v0.30.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.30.0` 把 `leaf_list`、`search` 与 `node_get` 分节游标绑定到规范化查询范围，记录先红后绿的领域回归、Windows/WSL 结果、发布安装、宿主与真实树回填。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | 各已发布版本的变更、测试、边界与已知限制。 |
 
 ## 维护约定

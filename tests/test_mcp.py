@@ -381,6 +381,64 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
     _run(scenario())
 
 
+def test_leaf_and_node_cursors_reject_changed_context_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        branch = _success(await call("branch_add", parent_id=root_id, title="Cursor branch"))[
+            "data"
+        ]
+        other = _success(await call("branch_add", parent_id=root_id, title="Other branch"))["data"]
+        for index in range(3):
+            _success(await call("leaf_add", parent_id=branch["id"], title=f"Cursor leaf {index}"))
+        _success(await call("leaf_add", parent_id=other["id"], title="Other cursor leaf"))
+
+        first = _success(await call("leaf_list", branch_id=branch["id"], status="open", limit=1))[
+            "data"
+        ]
+        assert first["next_cursor"] is not None
+        resumed = _success(
+            await call(
+                "leaf_list",
+                branch_id=branch["id"].upper(),
+                statuses=["open"],
+                limit=2,
+                cursor=first["next_cursor"],
+            )
+        )["data"]
+        assert len(resumed["leaves"]) == 2
+        rejected = await call("leaf_list", status="blocked", cursor=first["next_cursor"])
+        error = _error(rejected, "INVALID_ARGUMENT")
+        assert error["error"]["details"] == {"field": "cursor"}
+        assert "first page" in error["error"]["hint"]
+
+        search_first = _success(await call("search", query="cursor leaf", limit=1))["data"]
+        assert search_first["next_cursor"] is not None
+        error = _error(
+            await call("leaf_list", limit=1, cursor=search_first["next_cursor"]),
+            "INVALID_ARGUMENT",
+        )
+        assert "same list operation" in error["error"]["hint"]
+
+        node_first = _success(await call("node_get", node_id=root_id, children_limit=1))["data"]
+        assert node_first["children"]["next_cursor"] is not None
+        error = _error(
+            await call(
+                "node_get", node_id=root_id, docs_cursor=node_first["children"]["next_cursor"]
+            ),
+            "INVALID_ARGUMENT",
+        )
+        assert error["error"]["details"] == {"field": "docs_cursor"}
+        assert "same list operation" in error["error"]["hint"]
+
+    _run(scenario())
+
+
 def test_resolve_actor_and_workspace_precedence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

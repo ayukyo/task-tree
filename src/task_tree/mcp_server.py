@@ -400,7 +400,13 @@ class TaskTreeMCPServer(MCPServer):
                 int, Field(description="Maximum leaves in this page (1-200; default 50).")
             ] = 50,
             cursor: Annotated[
-                str | None, Field(description="Opaque next_cursor from a previous leaf_list.")
+                str | None,
+                Field(
+                    description=(
+                        "Opaque next_cursor from this leaf_list view. Repeat the same "
+                        "normalized filters and include_archived; changed context is rejected."
+                    )
+                ),
             ] = None,
             include_archived: Annotated[
                 bool, Field(description="Include archived leaves and leaves in archived subtrees.")
@@ -433,19 +439,23 @@ class TaskTreeMCPServer(MCPServer):
             node_id: Annotated[str, Field(description="Node id (trunk, branch or leaf).")],
             children_limit: Annotated[int, Field(description="Children page size (1-100).")] = 50,
             children_cursor: Annotated[
-                str | None, Field(description="Children pagination cursor.")
+                str | None,
+                Field(description="Opaque next_cursor from this node's children section only."),
             ] = None,
             docs_limit: Annotated[int, Field(description="Documents page size (1-100).")] = 50,
             docs_cursor: Annotated[
-                str | None, Field(description="Documents pagination cursor.")
+                str | None,
+                Field(description="Opaque next_cursor from this node's documents section only."),
             ] = None,
             outputs_limit: Annotated[int, Field(description="Outputs page size (1-100).")] = 20,
             outputs_cursor: Annotated[
-                str | None, Field(description="Outputs pagination cursor.")
+                str | None,
+                Field(description="Opaque next_cursor from this node's outputs section only."),
             ] = None,
             sediments_limit: Annotated[int, Field(description="Sediments page size (1-100).")] = 20,
             sediments_cursor: Annotated[
-                str | None, Field(description="Sediments pagination cursor.")
+                str | None,
+                Field(description="Opaque next_cursor from this node's sediments section only."),
             ] = None,
             include_archived: Annotated[
                 bool, Field(description="Include archived children and related records.")
@@ -814,7 +824,13 @@ class TaskTreeMCPServer(MCPServer):
                 int, Field(description="Maximum results in this page (1-50; default 20).")
             ] = 20,
             cursor: Annotated[
-                str | None, Field(description="Opaque next_cursor from a previous search.")
+                str | None,
+                Field(
+                    description=(
+                        "Opaque next_cursor from this search view. Repeat the same query, "
+                        "types, branch and include_archived; changed context is rejected."
+                    )
+                ),
             ] = None,
             include_archived: Annotated[
                 bool, Field(description="Include matches in archived subtrees.")

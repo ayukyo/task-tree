@@ -195,6 +195,82 @@ def _decode_cursor(cursor: Any, field: str) -> int:
     return payload["offset"]
 
 
+def _encode_scoped_cursor(
+    offset: int,
+    *,
+    scope: str,
+    context: dict[str, Any],
+) -> str:
+    """Encode an offset that is only valid for one list view and query context."""
+    payload = json.dumps(
+        {"offset": offset, "scope": scope, "context": context},
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_scoped_cursor(
+    cursor: Any,
+    field: str,
+    *,
+    scope: str,
+    context: dict[str, Any],
+) -> int:
+    """Decode a list cursor only when its view and normalized context match."""
+    if cursor is None:
+        return 0
+    invalid_restart = (
+        "Restart from the first page without cursor, and use only cursors "
+        "returned by the same list operation."
+    )
+    invalid = not isinstance(cursor, str) or not cursor
+    payload: Any = None
+    if not invalid:
+        try:
+            padded = cursor + "=" * (-len(cursor) % 4)
+            payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        except (ValueError, UnicodeError, binascii.Error):
+            invalid = True
+    if (
+        invalid
+        or not isinstance(payload, dict)
+        or set(payload) != {"offset", "scope", "context"}
+        or isinstance(payload["offset"], bool)
+        or not isinstance(payload["offset"], int)
+        or payload["offset"] < 0
+        or not isinstance(payload["scope"], str)
+        or not isinstance(payload["context"], dict)
+    ):
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"{field} is not a valid pagination cursor.",
+            hint=invalid_restart,
+            details={"field": field},
+        ) from None
+    if payload["scope"] != scope:
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"{field} belongs to a different list view. Restart without cursor.",
+            hint=(
+                "Use a cursor returned by the same list operation, or restart "
+                "from the first page without cursor."
+            ),
+            details={"field": field},
+        )
+    if payload["context"] != context:
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"{field} belongs to a different query context. Restart without cursor.",
+            hint=(
+                "Repeat the same filters, query and target, or restart from the "
+                "first page without cursor."
+            ),
+            details={"field": field},
+        )
+    return payload["offset"]
+
+
 def _encode_overview_cursor(offset: int, branch_id: str | None) -> str:
     payload = json.dumps({"offset": offset, "branch_id": branch_id}, separators=(",", ":")).encode(
         "utf-8"
@@ -241,11 +317,20 @@ def _decode_overview_cursor(cursor: Any, branch_id: str | None) -> int:
     return payload["offset"]
 
 
-def _section(items: list[dict[str, Any]], has_more: bool, next_offset: int) -> dict[str, Any]:
+def _section(
+    items: list[dict[str, Any]],
+    has_more: bool,
+    next_offset: int,
+    *,
+    scope: str,
+    context: dict[str, Any],
+) -> dict[str, Any]:
     return {
         "items": items,
         "truncated": has_more,
-        "next_cursor": _encode_cursor(next_offset) if has_more else None,
+        "next_cursor": (
+            _encode_scoped_cursor(next_offset, scope=scope, context=context) if has_more else None
+        ),
     }
 
 
@@ -893,6 +978,9 @@ class TaskTree:
 
         Effective status and active claims are derived from the current lease at
         read time. Filters are AND-combined; results keep stable creation order.
+        Cursors are bound to this list view and its normalized filters; reuse them
+        only with the same effective filters and include-archived option. Page size
+        is not part of the cursor binding.
         """
 
         if status is not None and statuses is not None:
@@ -934,7 +1022,18 @@ class TaskTree:
             minimum=1,
             maximum=MAX_LEAF_LIST_LIMIT,
         )
-        offset = _decode_cursor(cursor, "cursor")
+        cursor_context = {
+            "statuses": list(selected_statuses),
+            "claimed_by": claimed_value,
+            "branch_id": branch_key,
+            "include_archived": include_archived,
+        }
+        offset = _decode_scoped_cursor(
+            cursor,
+            "cursor",
+            scope="leaf_list",
+            context=cursor_context,
+        )
 
         with self.db.read_tx() as conn:
             _, now = self._now_pair()
@@ -1068,7 +1167,15 @@ class TaskTree:
                     "include_archived": include_archived,
                 },
                 "truncated": has_more,
-                "next_cursor": _encode_cursor(offset + len(page)) if has_more else None,
+                "next_cursor": (
+                    _encode_scoped_cursor(
+                        offset + len(page),
+                        scope="leaf_list",
+                        context=cursor_context,
+                    )
+                    if has_more
+                    else None
+                ),
             }
 
     def node_get(
@@ -1085,16 +1192,36 @@ class TaskTree:
         sediments_cursor: str | None = None,
         include_archived: bool = False,
     ) -> dict[str, Any]:
+        """List a bounded slice of one node's related records without writing.
+
+        Each section's cursor is bound to this node, this section and the
+        include-archived option. Cursors from another section, node or option
+        value are rejected and the caller must restart from that section's first
+        page. Page size is not part of the cursor binding.
+        """
         node_key = _require_id(node_id, "node_id")
         c_limit = require_int(children_limit, "children_limit", minimum=1, maximum=MAX_LIST_LIMIT)
         d_limit = require_int(docs_limit, "docs_limit", minimum=1, maximum=MAX_LIST_LIMIT)
         o_limit = require_int(outputs_limit, "outputs_limit", minimum=1, maximum=MAX_LIST_LIMIT)
         s_limit = require_int(sediments_limit, "sediments_limit", minimum=1, maximum=MAX_LIST_LIMIT)
-        c_offset = _decode_cursor(children_cursor, "children_cursor")
-        d_offset = _decode_cursor(docs_cursor, "docs_cursor")
-        o_offset = _decode_cursor(outputs_cursor, "outputs_cursor")
-        s_offset = _decode_cursor(sediments_cursor, "sediments_cursor")
         include_archived = require_bool(include_archived, "include_archived")
+        cursor_context = {"node_id": node_key, "include_archived": include_archived}
+        c_scope = "node_get.children"
+        d_scope = "node_get.documents"
+        o_scope = "node_get.outputs"
+        s_scope = "node_get.sediments"
+        c_offset = _decode_scoped_cursor(
+            children_cursor, "children_cursor", scope=c_scope, context=cursor_context
+        )
+        d_offset = _decode_scoped_cursor(
+            docs_cursor, "docs_cursor", scope=d_scope, context=cursor_context
+        )
+        o_offset = _decode_scoped_cursor(
+            outputs_cursor, "outputs_cursor", scope=o_scope, context=cursor_context
+        )
+        s_offset = _decode_scoped_cursor(
+            sediments_cursor, "sediments_cursor", scope=s_scope, context=cursor_context
+        )
 
         with self.db.read_tx() as conn:
             _, now = self._now_pair()
@@ -1224,10 +1351,34 @@ class TaskTree:
                 "effective_status": row["effective_status"],
                 "active_claim": active_claim,
                 "source_update": source_update,
-                "children": _section(children, c_more, c_offset + c_limit),
-                "documents": _section(documents, d_more, d_offset + d_limit),
-                "outputs": _section(outputs, o_more, o_offset + o_limit),
-                "sediments": _section(sediments, s_more, s_offset + s_limit),
+                "children": _section(
+                    children,
+                    c_more,
+                    c_offset + c_limit,
+                    scope=c_scope,
+                    context=cursor_context,
+                ),
+                "documents": _section(
+                    documents,
+                    d_more,
+                    d_offset + d_limit,
+                    scope=d_scope,
+                    context=cursor_context,
+                ),
+                "outputs": _section(
+                    outputs,
+                    o_more,
+                    o_offset + o_limit,
+                    scope=o_scope,
+                    context=cursor_context,
+                ),
+                "sediments": _section(
+                    sediments,
+                    s_more,
+                    s_offset + s_limit,
+                    scope=s_scope,
+                    context=cursor_context,
+                ),
             }
 
     def doc_get(
@@ -2176,6 +2327,12 @@ class TaskTree:
         types: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
         branch_id: str | None = None,
     ) -> dict[str, Any]:
+        """Search knowledge with a cursor bound to the normalized query context.
+
+        Repeat the same case-insensitive query, normalized types, branch and
+        include-archived option when continuing. Changing them or using another
+        list view's cursor is rejected; page size is not part of the binding.
+        """
         query_value = require_text(
             query,
             "query",
@@ -2184,7 +2341,6 @@ class TaskTree:
         )
         page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_SEARCH_LIMIT)
         include_archived = require_bool(include_archived, "include_archived")
-        offset = _decode_cursor(cursor, "cursor")
         needle = query_value.casefold()
         selected_types = SEARCH_RESULT_TYPES
         if types is not None:
@@ -2200,6 +2356,18 @@ class TaskTree:
             selected_types = tuple(item for item in SEARCH_RESULT_TYPES if item in chosen_types)
         selected_set = set(selected_types)
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
+        cursor_context = {
+            "query": needle,
+            "types": list(selected_types),
+            "branch_id": branch_key,
+            "include_archived": include_archived,
+        }
+        offset = _decode_scoped_cursor(
+            cursor,
+            "cursor",
+            scope="search",
+            context=cursor_context,
+        )
 
         with self.db.read_tx() as conn:
             _, now = self._now_pair()
@@ -2417,7 +2585,15 @@ class TaskTree:
                 "total_matches": len(matches),
                 "items": page,
                 "truncated": has_more,
-                "next_cursor": _encode_cursor(offset + page_limit) if has_more else None,
+                "next_cursor": (
+                    _encode_scoped_cursor(
+                        offset + page_limit,
+                        scope="search",
+                        context=cursor_context,
+                    )
+                    if has_more
+                    else None
+                ),
             }
 
     # ------------------------------------------------------------------

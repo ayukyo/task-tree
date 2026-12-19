@@ -1965,6 +1965,7 @@ class TaskTree:
         cursor: str | None = None,
         include_archived: bool = False,
         types: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
+        branch_id: str | None = None,
     ) -> dict[str, Any]:
         query_value = require_text(
             query,
@@ -1989,6 +1990,7 @@ class TaskTree:
             chosen_types = {require_choice(value, "types", SEARCH_RESULT_TYPES) for value in types}
             selected_types = tuple(item for item in SEARCH_RESULT_TYPES if item in chosen_types)
         selected_set = set(selected_types)
+        branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
 
         with self.db.read_tx() as conn:
             _, now = self._now_pair()
@@ -2023,6 +2025,50 @@ class TaskTree:
             def visible(node_id: str) -> bool:
                 return include_archived or not is_archived(node_id)
 
+            children: dict[str, list[str]] = {}
+            for row in rows:
+                if row["parent_id"] is not None:
+                    children.setdefault(row["parent_id"], []).append(row["id"])
+            subtree_ids: set[str] | None = None
+            if branch_key is not None:
+                branch = by_id.get(branch_key)
+                if branch is None:
+                    raise TaskTreeError(
+                        ErrorCode.NOT_FOUND,
+                        "Node was not found.",
+                        details={"entity": "node", "id": branch_key},
+                    )
+                if branch["kind"] != "branch":
+                    raise TaskTreeError(
+                        ErrorCode.INVALID_NODE_KIND,
+                        "branch_id must refer to a branch node.",
+                        details={
+                            "field": "branch_id",
+                            "node_id": branch_key,
+                            "kind": branch["kind"],
+                            "expected": "branch",
+                        },
+                    )
+                if not include_archived and is_archived(branch_key):
+                    raise TaskTreeError(
+                        ErrorCode.ARCHIVED,
+                        "The branch is archived. Re-read with include_archived=true to search its subtree.",
+                        details={"node_id": branch_key},
+                    )
+                subtree_ids = set()
+                stack = [branch_key]
+                while stack:
+                    current_id = stack.pop()
+                    if current_id in subtree_ids:
+                        continue
+                    subtree_ids.add(current_id)
+                    stack.extend(children.get(current_id, []))
+            else:
+                subtree_ids = None
+
+            def in_scope(node_id: str) -> bool:
+                return subtree_ids is None or node_id in subtree_ids
+
             def contains(*values: str) -> bool:
                 return any(needle in value.casefold() for value in values)
 
@@ -2037,7 +2083,11 @@ class TaskTree:
 
             matches: list[dict[str, Any]] = []
             for row in rows:
-                if not visible(row["id"]) or not contains(row["title"], row["brief"]):
+                if (
+                    not in_scope(row["id"])
+                    or not visible(row["id"])
+                    or not contains(row["title"], row["brief"])
+                ):
                     continue
                 source_text = row["title"] if needle in row["title"].casefold() else row["brief"]
                 matches.append(
@@ -2068,7 +2118,11 @@ class TaskTree:
                 (project["id"],),
             ).fetchall()
             for row in documents:
-                if not visible(row["node_id"]) or not contains(row["title"], row["content"]):
+                if (
+                    not in_scope(row["node_id"])
+                    or not visible(row["node_id"])
+                    or not contains(row["title"], row["content"])
+                ):
                     continue
                 source_text = row["title"] if needle in row["title"].casefold() else row["content"]
                 matches.append(
@@ -2095,7 +2149,11 @@ class TaskTree:
                 (project["id"],),
             ).fetchall()
             for row in outputs:
-                if not visible(row["node_id"]) or not contains(row["title"], row["summary"]):
+                if (
+                    not in_scope(row["node_id"])
+                    or not visible(row["node_id"])
+                    or not contains(row["title"], row["summary"])
+                ):
                     continue
                 source_text = row["title"] if needle in row["title"].casefold() else row["summary"]
                 matches.append(
@@ -2120,7 +2178,11 @@ class TaskTree:
                 (project["id"],),
             ).fetchall()
             for row in sediments:
-                if not visible(row["target_node_id"]) or not contains(row["summary"]):
+                if (
+                    not in_scope(row["target_node_id"])
+                    or not visible(row["target_node_id"])
+                    or not contains(row["summary"])
+                ):
                     continue
                 matches.append(
                     {
@@ -2142,6 +2204,7 @@ class TaskTree:
                 "limit": page_limit,
                 "include_archived": include_archived,
                 "types": list(selected_types),
+                "branch_id": branch_key,
                 "total_matches": len(matches),
                 "items": page,
                 "truncated": has_more,

@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.18.0] - 2026-12-19
+
+### 新增
+
+- **搜索可以限定在一个分支子树。** 领域 `TaskTree.search(..., branch_id=None)`、MCP 既有只读 `search` 的可选 `branch_id` 与 CLI `task-tree search --branch` 只保留该分支自身及所有后代节点的命中，可用于从大型项目树中只查看某个中等任务的资料与成果。范围过滤与既有 `types`/`--type` 取交集，先过滤后再计算 `total_matches`、截断标记和游标分页；不存在的分支返回 `NOT_FOUND`，非分支返回 `INVALID_NODE_KIND`，归档分支默认返回 `ARCHIVED`，显式 `include_archived=true` 仍不越出所选子树。响应 `filters.branch_id` 记录范围，只读、有界摘要与凭据隐藏不变。
+- **契约测试与同步文档。** 领域、CLI 与 MCP 测试覆盖直属及更深后代命中、兄弟分支排除、类型交集、分页与总数只计算范围内结果、非法范围和归档边界；同步 SKILL、工具参考、架构、开发说明与入口状态。测试先行失败后通过；不新增 MCP 工具（仍 21 个）、表、SQLite schema v3、事件或写路径。最终本地 WSL2 完整套件 **263 passed**（CPython 3.10.12），Windows 排除 `tests/test_mcp.py` 后 **253 passed**（CPython 3.15.0），Ruff 与格式检查通过。详见[v0.18.0 发布验证记录](docs/evidence/v0.18.0-release-verification.md)。
+
 ## [Unreleased]
 
 ### 文档与维护

@@ -111,11 +111,15 @@ def test_skill_documents_terminal_search() -> None:
         "--limit",
         "--cursor",
         "--type",
+        "--branch",
         "--include-archived",
         "--json",
     ):
         assert flag in tools
     assert "types" in skill
+    assert "branch_id" in skill
+    assert "branch_id" in tools
+    assert "subtree" in skill
     assert "先过滤再分页" in tools
     assert "先过滤" in tools
     assert "不认领" in tools

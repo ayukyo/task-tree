@@ -317,6 +317,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     search.add_argument(
+        "--branch",
+        dest="branch_id",
+        default=None,
+        metavar="ID",
+        help=(
+            "Limit matches to this branch subtree, including the branch itself. "
+            "Archived branches require --include-archived."
+        ),
+    )
+    search.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
 
@@ -576,6 +586,8 @@ def _print_search(payload: dict[str, object]) -> None:
     filters = []
     if payload["types"] != ["node", "document", "output", "sediment"]:
         filters.append("types=" + ",".join(payload["types"]))
+    if payload["branch_id"] is not None:
+        filters.append(f"branch_id={payload['branch_id']}")
     if payload["include_archived"]:
         filters.append("include_archived=true")
     if filters:
@@ -949,6 +961,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     cursor=args.cursor,
                     include_archived=args.include_archived,
                     types=args.types,
+                    branch_id=args.branch_id,
                 )
         except TaskTreeError as exc:
             if args.json:

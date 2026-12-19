@@ -7,7 +7,7 @@
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.16.2", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.18.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
@@ -32,7 +32,7 @@
 | `leaf_list` | `status` 或 `statuses`（互斥；状态值 `open`/`in_progress`/`blocked`/`done`/`dropped`，`statuses` 是非空数组并去重按固定顺序规范化）、`claimed_by`（精确 actor，仅未过期活动认领）、`branch_id`（分支及其后代分支）、`limit` 默认 50（1–200）、`cursor`、`include_archived`（false） | 轻量叶子工作队列：按一个或多个有效状态、当前认领人或分支范围过滤，条件是 AND，先过滤再分页；按创建顺序稳定分页，返回阻塞原因与认领摘要。`status` 与 `statuses` 并用、空/未知列表返回 `INVALID_ARGUMENT`。`in_progress` 是当前有效租约的派生状态。默认隐藏自身或祖先归档的叶子；`branch_id` 必须是分支，归档时默认返回 `ARCHIVED`，传 `include_archived=true` 可读该子树。 |
 | `node_get` | `node_id`*；`children_limit`（50）、`children_cursor`、`docs_limit`（50）、`docs_cursor`、`outputs_limit`（20）、`outputs_cursor`、`sediments_limit`（20）、`sediments_cursor`、`include_archived`（false） | 读单节点元数据、有效状态、活动认领摘要与分页列表。默认不返回已归档节点。 |
 | `doc_get` | `document_id`*、`revision_no`（省略取最新）、`include_archived`（false） | 读指定修订或最新修订的标题、正文、哈希与元数据。历史修订不可修改。 |
-| `search` | `query`*（非空，最多 200 字符）、`limit` 默认 20（1–50）、`cursor`、`include_archived`（false）、`types`（可选非空数组） | 不区分大小写地搜索节点标题/说明、当前文档修订、产出与沉淀摘要。`types` 可含 `node`、`document`、`output`、`sediment`，去重后按此固定顺序规范化；**先过滤再分页**，`total_matches` 与 `next_cursor` 只针对选中的类型，省略或 `null` 等于四类全选，空数组或未知值返回 `INVALID_ARGUMENT`。返回有界片段、类型与所属节点；分页游标见 `next_cursor`。 |
+| `search` | `query`*（非空，最多 200 字符）、`limit` 默认 20（1–50）、`cursor`、`include_archived`（false）、`types`（可选非空数组）、`branch_id`（可选分支节点 ID） | 不区分大小写地搜索节点标题/说明、当前文档修订、产出与沉淀摘要，可同时按结果类型与分支范围过滤。`types` 可含 `node`、`document`、`output`、`sediment`，去重后按此固定顺序规范化；`branch_id` 必须是分支节点（项目主干根也接受），范围包含该分支及其全部后代，叶子的文档/产出/沉淀随所属节点归属。**范围与类型先过滤再分页**，`total_matches` 与 `next_cursor` 只针对过滤后的命中；任一过滤省略或 `null` 保持全量，空类型数组或未知值返回 `INVALID_ARGUMENT`，非分支返回 `INVALID_NODE_KIND`，未知或非法 ID 返回 `NOT_FOUND`/`INVALID_ARGUMENT`，归档分支默认返回 `ARCHIVED`，需同时 `include_archived=true`。返回有界片段、类型、所属节点及规范化 `types`/`branch_id`。 |
 
 ## 终端只读概览、节点、工作队列、检索与文档（CLI，不是 MCP 工具）
 
@@ -42,7 +42,7 @@
 
 可选参数：`--status STATUS`（可重复；`open`/`in_progress`/`blocked`/`done`/`dropped`，去重按固定顺序，多值在同一页结果中过滤并分页）、`--claimed-by ACTOR`（仅未过期活动认领）、`--branch ID`（分支及后代分支）、`--limit LIMIT`（默认 50，1–200）、`--cursor CURSOR`、`--include-archived`、`--json`。默认输出有限行的人读视图；`--json` 返回单对象，包含筛选条件、叶子摘要、匹配总数、分页与截断信息。只传一个 `--status` 时旧参数与 JSON 兼容；传多个时人读 `Filters` 显示 `statuses=...`，JSON `filters.statuses` 为有序数组。完成或释放认领仍用上表的 MCP 写工具。
 
-终端没有 MCP 宿主时，运行 `task-tree search "<query>" [path]` 在节点标题/说明、当前文档修订、产出与沉淀摘要中检索。它复用 `TaskTree.search` 的非空 Unicode 查询、不区分大小写匹配、有界摘要与稳定游标分页；只查询，不认领、不写任务或事件，缺库返回 `NOT_FOUND` 且不初始化。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录。可选参数：`--limit LIMIT`（默认 20，1–50）、`--cursor CURSOR`、`--include-archived`（默认隐藏归档节点及其文档）、`--type TYPE`（可重复，值 `node`/`document`/`output`/`sediment`；先过滤再分页，默认四类全选，未知值或空值返回 `INVALID_ARGUMENT` 错误信封）、`--json`。默认输出 Query、结果类型/标题/ID、文档修订与所属节点、摘要片段和分页信息；有过滤时多一行 `Filters`。`--json` 返回单对象，包含 `command`、`version`、`workspace` 与 `search` 的领域结果字段（含规范化后的 `types`）。它不返回认领凭据，也不替代 `doc_get` 阅读全文。
+终端没有 MCP 宿主时，运行 `task-tree search "<query>" [path]` 在节点标题/说明、当前文档修订、产出与沉淀摘要中检索。它复用 `TaskTree.search` 的非空 Unicode 查询、不区分大小写匹配、有界摘要与稳定游标分页；只查询，不认领、不写任务或事件，缺库返回 `NOT_FOUND` 且不初始化。省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录。可选参数：`--limit LIMIT`（默认 20，1–50）、`--cursor CURSOR`、`--include-archived`（默认隐藏归档节点及其文档）、`--type TYPE`（可重复，值 `node`/`document`/`output`/`sediment`）、`--branch ID`（可选分支子树范围，包含分支自身；主干根覆盖全项目，叶子或未知 ID 报错，归档分支需配合 `--include-archived`）、`--json`。类型与分支范围先过滤再分页，默认全选且不限分支；未知类型或非法 ID 返回 `INVALID_ARGUMENT` 错误信封。默认输出 Query、结果类型/标题/ID、文档修订与所属节点、摘要片段和分页信息；有过滤时多一行 `Filters`，分支范围显示 `branch_id`。`--json` 返回领域结果字段（含规范化后的 `types` 与 `branch_id`）。它不返回认领凭据，也不替代 `doc_get` 阅读全文。
 
 终端需要查看单个分支或叶子的上下文时，运行 `task-tree show <node_id> [path]`。它复用 `node_get`，显示节点字段、有效状态、活动认领摘要（仅 `actor`/`expires_at`，不含凭据）、来源更新、子节点、文档元数据、产出与沉淀，不返回文档正文。子节点/文档/产出/沉淀分别支持 `--children-limit`（默认 50，1–100）、`--docs-limit`（默认 50，1–100）、`--outputs-limit`（默认 20，1–100）、`--sediments-limit`（默认 20，1–100）及对应的 `--children-cursor`、`--docs-cursor`、`--outputs-cursor`、`--sediments-cursor`；默认忽略归档内容，显式传 `--include-archived` 才可读取归档节点。它还支持 `--json`、在省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录；缺库返回 `NOT_FOUND` 且不初始化，不认领、不写任务或事件。它是 CLI 适配层，不是 MCP 工具；`--json` 在领域结果上增加 `command`、`version`、`workspace`。
 

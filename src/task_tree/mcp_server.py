@@ -596,7 +596,7 @@ class TaskTreeMCPServer(MCPServer):
                 "sediment summaries by case-insensitive substring. Returns bounded snippets "
                 "with the owning node location, supports pagination, and hides archived "
                 "subtrees unless include_archived is true. Optionally restrict matches to "
-                "one or more result types before pagination."
+                "one or more result types or one branch subtree before pagination."
             ),
             annotations=_read_annotations("Search task tree"),
             structured_output=False,
@@ -622,6 +622,15 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = None,
+            branch_id: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Optional branch node id whose subtree (including the branch) limits "
+                        "matches. Archived branches require include_archived=true."
+                    )
+                ),
+            ] = None,
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.search(
@@ -630,6 +639,7 @@ class TaskTreeMCPServer(MCPServer):
                     cursor=cursor,
                     include_archived=include_archived,
                     types=types,
+                    branch_id=branch_id,
                 )
             )
 

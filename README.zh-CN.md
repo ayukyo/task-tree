@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.16.2" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.18.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.16.2`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.16.2" task-tree`。
+版本命令应输出 `task-tree 0.18.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.18.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -143,7 +143,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 | `task-tree show <node-id> [path]` | 查看单个节点的有效状态、子节点、文档元数据、产出和沉淀。 |
 | `task-tree doc <document-id> [path] [--revision N]` | 读取文档正文，默认读取最新修订。 |
 | `task-tree revisions <document-id> [path]` | 列出文档的修订目录，不返回正文。 |
-| `task-tree search "发布" [path] --type document` | 搜索节点、文档、产出和沉淀。可重复 `--type` 组合类型。 |
+| `task-tree search "发布" [path] --branch <分支ID> --type document` | 搜索节点、文档、产出和沉淀。可重复 `--type` 组合类型；`--branch` 只保留该分支子树内的结果。 |
 | `task-tree history [path] --type leaf.claimed --actor alice` | 查看审计时间线。`--type` 和 `--actor` 都可以重复传值。 |
 | `task-tree doctor [path]` | 只读诊断已有工作区，不初始化、不迁移、不修复。 |
 | `task-tree export [path] -o tree.json` | 导出可搬运的 JSON 快照。加 `--format markdown` 可导出只读审阅稿。 |
@@ -155,9 +155,9 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.16.2（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。`v0.16.2` 将 Apache-2.0 许可证发布为标准 SPDX 包元数据，不改变运行时行为。
+**v0.18.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。领域 API、MCP 与 CLI 的搜索现在都可用一个分支范围过滤，只搜索该分支及其后代，并在类型过滤与分页前生效；归档分支默认隐藏，显式包含时也不会扩到其它分支。此增强不修改任务数据或写路径。
 
-近期已完成历史 `history` 的多值筛选、`search` 的类型分面、`leaves` 的多状态筛选，以及 Linux/macOS/Windows 六作业 CI 和三平台标签发布矩阵。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
+近期已完成搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 
 ## 安全与当前限制
 

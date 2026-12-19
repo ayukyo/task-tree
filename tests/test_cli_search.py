@@ -306,6 +306,88 @@ def test_search_human_output_types_pagination_and_environment(
     assert "More results available; next cursor:" in second_page
 
 
+def test_search_cli_branch_scope_composes_with_types_pagination_and_is_read_only(
+    tree, root_id, workspace, db_path, capsys
+):
+    branch = tree.branch_add(root_id, title="Scoped needle branch")
+    nested = tree.branch_add(branch["id"], title="Nested child")
+    outside = tree.branch_add(root_id, title="Scoped needle outside")
+    document = tree.doc_create(nested["id"], title="Scoped needle guide", content="details")
+    leaf = tree.leaf_add(branch["id"], title="Scoped needle leaf")
+
+    global_result = tree.search("scoped needle", limit=50)
+    assert global_result["total_matches"] == 4
+    scoped_expected = tree.search("scoped needle", branch_id=branch["id"], limit=50)
+    expected_ids = [item["id"] for item in scoped_expected["items"]]
+    assert expected_ids == [branch["id"], leaf["id"], document["document"]["id"]]
+    before = _database_counts(db_path)
+
+    seen: list[str] = []
+    cursor = None
+    pages = 0
+    while True:
+        arguments = [
+            "search",
+            "scoped needle",
+            str(workspace),
+            "--branch",
+            branch["id"],
+            "--limit",
+            "1",
+            "--json",
+        ]
+        if cursor is not None:
+            arguments += ["--cursor", cursor]
+        assert main(arguments) == 0
+        page = _json(capsys)
+        assert page["branch_id"] == branch["id"]
+        assert page["total_matches"] == 3
+        pages += 1
+        seen.extend(item["id"] for item in page["items"])
+        cursor = page["next_cursor"]
+        if cursor is None:
+            assert page["truncated"] is False
+            break
+        assert page["truncated"] is True
+    assert pages == 3
+    assert seen == expected_ids
+
+    assert (
+        main(
+            [
+                "search",
+                "scoped needle",
+                str(workspace),
+                "--branch",
+                branch["id"],
+                "--type",
+                "document",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    only_document = _json(capsys)
+    assert only_document["branch_id"] == branch["id"]
+    assert only_document["types"] == ["document"]
+    assert only_document["total_matches"] == 1
+    assert only_document["items"][0]["id"] == document["document"]["id"]
+
+    assert main(["search", "scoped needle", str(workspace), "--branch", branch["id"]]) == 0
+    human = capsys.readouterr().out
+    assert f"Filters: branch_id={branch['id']}" in human
+    assert "Results: 3 shown, 3 matched (limit 20)" in human
+    assert f"Scoped needle branch ({branch['id']})" in human
+    assert "Scoped needle outside" not in human
+    assert outside["id"] not in human
+
+    assert main(["search", "scoped needle", str(workspace), "--json"]) == 0
+    unscoped = _json(capsys)
+    assert unscoped["branch_id"] is None
+    assert unscoped["total_matches"] == 4
+    assert _database_counts(db_path) == before
+
+
 @pytest.mark.parametrize(
     ("arguments", "field"),
     [
@@ -318,6 +400,7 @@ def test_search_human_output_types_pagination_and_environment(
         (["needle", "--cursor", "not-a-cursor"], "cursor"),
         (["needle", "--type", "unknown"], "types"),
         (["needle", "--type", ""], "types"),
+        (["needle", "--branch", "not-a-uuid"], "branch_id"),
     ],
 )
 def test_search_json_domain_errors(tree, workspace, arguments, field, capsys):

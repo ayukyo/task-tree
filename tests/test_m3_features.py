@@ -474,6 +474,132 @@ def test_search_rejects_invalid_types(tree: TaskTree, bad_types) -> None:
     assert err.details["field"] == "types"
 
 
+def test_search_branch_scope_filters_all_result_types_before_pagination(
+    tree: TaskTree, root_id: str
+) -> None:
+    branch = tree.branch_add(root_id, title="Scope needle branch")
+    nested = tree.branch_add(branch["id"], title="Nested alpha")
+    leaf = tree.leaf_add(branch["id"], title="Scope needle branch leaf")
+    nested_leaf = tree.leaf_add(nested["id"], title="Scope needle nested leaf")
+    claim = tree.leaf_claim(nested_leaf["id"])
+    document = tree.doc_create(
+        nested["id"], title="Scope needle nested guide", content="nested alpha"
+    )
+    output = tree.output_add(
+        nested_leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        kind="note",
+        title="Scope needle nested output",
+        summary="nested alpha",
+    )
+    sediment = tree.sediment_add(
+        branch["id"],
+        source_node_id=nested_leaf["id"],
+        summary="Scope needle branch lesson",
+        source_output_id=output["id"],
+    )
+    outside = tree.branch_add(root_id, title="Scope needle outside")
+    outside_leaf = tree.leaf_add(outside["id"], title="Scope needle outside leaf")
+
+    everything = tree.search("scope needle", limit=50)
+    assert everything["branch_id"] is None
+    assert everything["total_matches"] == 8
+    assert outside_leaf["id"] in {item["id"] for item in everything["items"]}
+
+    scoped = tree.search("scope needle", branch_id=branch["id"], limit=50)
+    assert scoped["branch_id"] == branch["id"]
+    assert scoped["total_matches"] == 6
+    assert [item["id"] for item in scoped["items"]] == [
+        branch["id"],
+        leaf["id"],
+        nested_leaf["id"],
+        document["document"]["id"],
+        output["id"],
+        sediment["id"],
+    ]
+
+    nested_result = tree.search("scope needle", branch_id=nested["id"], limit=50)
+    assert nested_result["total_matches"] == 3
+    assert [item["type"] for item in nested_result["items"]] == ["node", "document", "output"]
+    assert nested_result["items"][0]["id"] == nested_leaf["id"]
+    assert sediment["id"] not in {item["id"] for item in nested_result["items"]}
+
+    only_documents = tree.search(
+        "scope needle", branch_id=branch["id"], types=("document",), limit=1
+    )
+    assert only_documents["branch_id"] == branch["id"]
+    assert only_documents["types"] == ["document"]
+    assert only_documents["total_matches"] == 1
+    assert only_documents["items"][0]["id"] == document["document"]["id"]
+    assert (
+        tree.search("scope needle", branch_id=nested["id"], types=("sediment",))["total_matches"]
+        == 0
+    )
+
+    seen: list[str] = []
+    cursor = None
+    while True:
+        page = tree.search("scope needle", branch_id=branch["id"], limit=2, cursor=cursor)
+        assert page["total_matches"] == scoped["total_matches"]
+        assert page["branch_id"] == branch["id"]
+        seen.extend(item["id"] for item in page["items"])
+        cursor = page["next_cursor"]
+        if cursor is None:
+            assert page["truncated"] is False
+            break
+        assert page["truncated"] is True
+    assert seen == [item["id"] for item in scoped["items"]]
+
+    root_scoped = tree.search("scope needle", branch_id=root_id, limit=50)
+    assert root_scoped["branch_id"] == root_id
+    assert root_scoped["items"] == everything["items"]
+    assert root_scoped["total_matches"] == everything["total_matches"]
+
+    archived_branch = tree.branch_add(root_id, title="Scope needle archived branch")
+    archived_leaf = tree.leaf_add(archived_branch["id"], title="Scope needle archived leaf")
+    tree.branch_archive(archived_branch["id"])
+    error = _expect_error(
+        lambda: tree.search("scope needle", branch_id=archived_branch["id"]),
+        ErrorCode.ARCHIVED,
+    )
+    assert error.details["node_id"] == archived_branch["id"]
+    archived_scope = tree.search(
+        "scope needle", branch_id=archived_branch["id"], include_archived=True
+    )
+    assert archived_scope["total_matches"] == 2
+    assert {item["id"] for item in archived_scope["items"]} == {
+        archived_branch["id"],
+        archived_leaf["id"],
+    }
+    assert all(item["archived"] for item in archived_scope["items"])
+    assert archived_scope["total_matches"] == 2
+
+
+@pytest.mark.parametrize("bad_branch_id", ["not-a-uuid", 123, True])
+def test_search_rejects_invalid_branch_scope_id(tree: TaskTree, bad_branch_id) -> None:
+    err = _expect_error(
+        lambda: tree.search("anything", branch_id=bad_branch_id),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert err.details["field"] == "branch_id"
+
+
+def test_search_rejects_missing_or_leaf_branch_scope(tree: TaskTree, root_id: str) -> None:
+    leaf = tree.leaf_add(root_id, title="Scope leaf")
+    err = _expect_error(
+        lambda: tree.search("anything", branch_id=leaf["id"]),
+        ErrorCode.INVALID_NODE_KIND,
+    )
+    assert err.details["field"] == "branch_id"
+    assert err.details["node_id"] == leaf["id"]
+    err = _expect_error(
+        lambda: tree.search("anything", branch_id="00000000-0000-4000-8000-000000000000"),
+        ErrorCode.NOT_FOUND,
+    )
+    assert err.details["entity"] == "node"
+
+
 @pytest.mark.parametrize("bad_query", ["", "   ", "q" * 201, "line\nbreak", "nul\x00char"])
 def test_search_rejects_invalid_queries(tree: TaskTree, bad_query: str) -> None:
     err = _expect_error(lambda: tree.search(bad_query), ErrorCode.INVALID_ARGUMENT)

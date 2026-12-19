@@ -58,36 +58,21 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 - 满足完成标准且产出已记录后，用 `leaf_finish(outcome="done", closing_note=...)`。确实不做时用 `outcome="dropped"` 并说明原因。
 - 暂时不继续但仍是未完成任务时用 `leaf_release`，叶子回到可认领的 `open` 状态；不要用 `done` 或 `dropped` 掩盖未完成工作。
 - 未认领的叶子确有具体阻碍时可用 `leaf_block(reason=...)`；阻碍解除后若仍适合做，用 `leaf_reopen`。`leaf_reopen` 也可以把误标为完成/放弃且无有效认领的叶子重新打开。
-- 叶子工作变成持续主题时，在终态且无有效认领后用 `leaf_promote` 原地升格为分支。升格**单向不可逆**：无降级工具；历史事件及文档/产出/沉淀保留，但完成标准与来源关联等叶子专属字段被清空，需要时先另存。不要升格普通一次性任务。
-- 不再关注的长期主题用 `branch_archive` 隐藏整棵子树，不删除也不改变叶子状态；恢复用 `branch_restore`。归档前确认子树内没有自己仍持有的有效认领。恢复只解除该分支自身的归档，不自动恢复祖先或后代；附属子树仍被归档时按 `ARCHIVED` 处理。对已归档或已恢复的目标重复调用不会产生新写入。
+- 持续主题在终态且无有效认领后用 `leaf_promote` 原地升格为分支；**单向不可逆**，叶子专属字段会被清空，需要时先另存。不要升格普通一次性任务。
+- 长期主题用 `branch_archive` 隐藏整棵子树，`branch_restore` 恢复；不删除或改叶子状态。归档前确认子树内没有自己仍持有的有效认领；恢复只解除该分支自身，其余归档边界见 `references/recovery.md`。
 - 向用户简洁汇报：叶子标题与 ID、最终状态、关键产出引用、已沉淀的结论、尚未解决的阻塞。不要声称分支“完成”。
 
 ## 6. 导出、审阅与恢复（仅按明确请求）
 
-1. 导出/导入只通过已安装的 `task-tree` CLI 或 Python 门面执行，**不是 MCP 工具**。仅在明确要求分享/归档/恢复时操作；别因“备份习惯”擅自导出到仓库或外发。
-2. `task-tree export <workspace> -o tree.json` 生成可携带 JSON；`--format markdown` 只生成供人阅读的审阅稿。JSON 才是唯一可导入格式，Markdown 不能恢复。
-3. `task-tree import <snapshot.json> <new-workspace> --actor <标签>` 只能恢复到尚无任务树的全新/空目标；内核拒绝覆盖已有工作区，也不做局部合并。不要先删掉协作者的工作区再“恢复”，也不要直接改数据库来绕过。
-4. **JSON 快照含完整历史与活动认领凭证**（包括 `claim_id`、fence、幂等记录）。把它当敏感文件保管，不贴进聊天、日志、文档或公开仓库；Markdown 已省略这些凭证，但内容仍可能含项目内部资料。
-5. 导出是某个时点的一致性快照，不是实时热备份、跨机同步或身份认证。恢复后原租约时间戳与证书仍按原值保留，只有仍有效且属于你的认领才能继续使用；接手他人叶子前仍按正常流程重新读树和认领。
+只经已安装的 `task-tree` CLI 或 Python 门面执行，**不是 MCP 工具**；仅在明确要求分享/归档/恢复时操作，别擅自导出到仓库或外发。**JSON 是唯一可导入格式且含完整历史与活动认领凭证**，按敏感文件保管；Markdown 仅审阅、不能恢复且仍含内部资料。导入只接受全新/空工作区，不覆盖或合并，禁止删协作者工作区或改库绕过。快照不是实时热备、同步或认证；命令与恢复限制见 `references/tools.md`。
 
 ## 7. 冲突与异常时先停写
 
-MCP 成功返回 `{"ok": true, "data": ..., "meta": ...}`；失败返回 `{"ok": false, "error": {"code": ..., "message": ..., "hint": ..., "details": ...}, "meta": ...}`，并根据错误码决策，不要解析报错文案。
+MCP 结果以 `ok` 区分成功/失败，失败时看稳定的 `error.code`；`message`/`hint` 仅辅助，不解析文案，也不在未判断前重试写入。逐错误码动作与分页/截断恢复按需读 `references/recovery.md`；参数与返回结构见 [references/tools.md](references/tools.md)，恢复速查见 [references/recovery.md](references/recovery.md)。
 
-- `CLAIM_HELD`：别人正在做。不要抢；改做另一个叶子，或稍后重新读树再决定。
-- `NOT_CLAIMABLE` / `INVALID_STATE`：重新 `node_get` 看状态；需要重新打开时只按规定操作，不要绕过。
-- `CLAIM_EXPIRED`、`FENCE_STALE`、`INVALID_CLAIM`：**立即停止所有交付性写入**。不要用旧 `fence` 重试 `output_add`、`renew` 或 `finish`。重新读叶子；只有确认它仍可认领且你确实要继续时才重新 `leaf_claim`，拿到新凭证。若已被接手，停止并如实报告。
-- `REVISION_CONFLICT`：文档被并发修改。重新 `doc_get` 最新修订，审阅差异后生成基于新 `base_revision` 的新修订，不盲目重试旧内容。
-- `NODE_REVISION_CONFLICT`：重新 `node_get` 读取节点的 `revision` 与当前值，再决定是否重新 `leaf_edit`。
-- `STORE_BUSY`：数据库短暂忙碌，可有限退避重试同一操作；仍失败就报告，不循环轰炸。
-- `IDEMPOTENCY_CONFLICT`：同一 actor 用同一个幂等键提交了不同请求（例如不同产出内容、叶子或来源）。重新读取已有产出/沉淀确认结果，不要覆盖历史。
-- `ARCHIVED`：读写目标位于已归档子树。只读检查可按工具支持传 `include_archived=true`；写操作需由维护者先恢复相应分支；旧版服务没有归档恢复工具时提示升级，不要直接改数据库。
-- `SCHEMA_TOO_NEW`：工作区数据库比当前服务新。不要降级或编辑数据库；请用户使用匹配的新版 task-tree。
-- `INVALID_ARGUMENT`：修正参数后重试；不要在工具参数里传 `actor`，身份由服务端配置。
-- `INTERNAL_ERROR`：最多重试一次；仍失败则停止并报告服务日志。不要猜测写入成功。
-- 返回中出现 `truncated: true` 或 `next_cursor`：只根据已读页做判断；需要完整集合时继续翻页，不能默认还有更多或没有更多。
-
-更完整的参数表见 [references/tools.md](references/tools.md)，逐步恢复决策见 [references/recovery.md](references/recovery.md)。
+- `CLAIM_EXPIRED`、`FENCE_STALE`、`INVALID_CLAIM`：**立即停止所有交付性写入**。不要用旧 `fence` 重试 `output_add`、`renew` 或 `finish`；重新读叶子，只有确认仍可认领且你确实要继续时才重新 `leaf_claim`，拿到新凭证。若已被接手，停止并如实报告。
+- `REVISION_CONFLICT`、`NODE_REVISION_CONFLICT`：并发修改或版本过期。重新用 `doc_get` / `node_get` 读取最新文档或节点，审阅后用新的 `base_revision` / `revision` 提交，不盲重发旧内容。
+- 其他错误（认领占用、状态不允许、幂等冲突、归档、存储忙碌、schema 过新等）先按 `references/recovery.md` 的对应决策处理；不要盲重试、直接改库或猜测写入成功。
 
 ## 边界
 

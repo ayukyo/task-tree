@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.19.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.19.1" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.19.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.19.0" task-tree`.
+The version command should print `task-tree 0.19.1`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.19.1" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -155,7 +155,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.19.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. The read-only `history` CLI and domain `event_list` can now filter audit events by the redacted entity type and UUID, combined with event type and actor filters before pagination. Claim events expose only their normalized leaf reference, never the raw claim credential. This adds no MCP tool or task write path.
+**v0.19.1 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. This patch makes the skill cheaper to load: the always-loaded SKILL.md is 9,876 UTF-8 bytes (down from 11,990), while error-recovery details and snapshot export/import commands live in on-demand references. Core write and read guidance, safety boundaries and stop-writing rules stay visible. There are no runtime, CLI or schema changes.
 
 Recent work includes audit entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

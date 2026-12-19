@@ -250,3 +250,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.19.0 审计历史实体过滤（2026-12-19）
 
 `v0.19.0` 为只读 `event_list` 与 CLI `history` 增加按脱敏实体类型/UUID 的精确过滤，不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。领域、CLI、归档和参数校验先红后绿；标签、远端 CI/Release、本机宿主安装与真实只读验证见[v0.19.0 发布验证记录](evidence/v0.19.0-release-verification.md)。
+
+### v0.19.1 技能按需加载（2026-12-19）
+
+`v0.19.1` 只调整常驻技能与按需参考的分工：`SKILL.md` 从 11,990 降至 9,876 个 UTF-8 字节，错误恢复矩阵与快照导出/导入细节保留在参考，安全边界、核心读写协议与停写红线仍在主文。技能体积、错误按需入口与快照迁移契约先红后绿；不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。本地回归、标签、远端 CI/Release、本机宿主安装与真实只读验证见[v0.19.1 发布验证记录](evidence/v0.19.1-release-verification.md)。

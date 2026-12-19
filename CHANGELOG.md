@@ -2,6 +2,14 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.19.1] - 2026-12-19
+
+### 变更
+
+- **技能按需加载。** 常驻 `SKILL.md` 从 11,990 降至 9,876 个 UTF-8 字节。错误按需入口、`CLAIM_EXPIRED`/`FENCE_STALE`/`INVALID_CLAIM` 停写红线与修订冲突重读规则仍留在主文；逐错误码恢复动作继续由既有 `references/recovery.md` 说明，错误信封示例不再在每次加载时重复。
+- **导出/导入细节移到按需参考。** `references/tools.md` 现在列出 CLI/Python 导出、Markdown 审阅和全新工作区恢复命令，并保留“不是 MCP 工具”、JSON 唯一可导入、活动凭证敏感、不覆盖已有工作区、快照不是实时热备等边界；主文保留明确请求与安全约束。
+- **契约先红后绿。** `tests/test_skill.py` 将预算收紧到 10,000 字节，覆盖错误参考入口与快照文档分工。最终本地 WSL2 完整套件 **275 passed**，Windows 排除 `tests/test_mcp.py` 后 **265 passed**；无运行时、CLI、MCP 工具（仍 21 个）、schema v3 或写路径变化。详见[v0.19.1 发布验证记录](docs/evidence/v0.19.1-release-verification.md)。
+
 ## [0.19.0] - 2026-12-19
 
 ### 新增

@@ -7,7 +7,7 @@
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.19.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.19.1", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
@@ -83,6 +83,16 @@
 | `leaf_finish` | `leaf_id`*、`claim_id`*、`fence`*、`outcome`*、`closing_note` | `outcome` 为 `"done"` 或 `"dropped"`；用当前凭证结束认领并写结论/原因。 |
 | `output_add` | `leaf_id`*、`claim_id`*、`fence`*、`kind`*、`title`*、`summary`、`ref`、`idempotency_key` | 当前持有者追加产出记录；`kind` 例如 `artifact`、`commit`、`finding`、`test`。不改变叶子状态。传 `idempotency_key` 后，同 actor、同工具、同键且参数相同会直接返回首次结果，不重复写入；参数不同返回 `IDEMPOTENCY_CONFLICT`。 |
 | `sediment_add` | `target_node_id`*、`source_node_id`*、`summary`*、`source_output_id`、`source_doc_revision_id`、`idempotency_key` | 把来源结论沉淀到未归档分支或主干。`source_output_id` 与 `source_doc_revision_id` 必须且只能给一个；来源必须确实属于 `source_node_id`。不需要 claim 凭证，也不自动修改任何文档。`idempotency_key` 语义同 `output_add`。 |
+
+## 快照导出、导入与恢复（CLI/Python，不是 MCP 工具）
+
+仅在用户明确要求分享、归档或恢复时操作，不要因“备份习惯”擅自导出到仓库或外发。
+
+1. 导出/导入只通过已安装的 `task-tree` CLI 或 Python 门面执行，**不是 MCP 工具**。
+2. `task-tree export <workspace> -o tree.json` 生成可携带 JSON；`--format markdown` 只生成供人阅读的审阅稿。JSON 才是唯一可导入格式，Markdown 不能恢复。
+3. `task-tree import <snapshot.json> <new-workspace> --actor <标签>` 只能恢复到尚无任务树的全新/空目标；内核拒绝覆盖已有工作区，也不做局部合并。不要先删掉协作者的工作区再“恢复”，也不要直接改数据库来绕过。
+4. **JSON 快照含完整历史与活动认领凭证**（包括 `claim_id`、fence、幂等记录）。把它当敏感文件保管，不贴进聊天、日志、文档或公开仓库；Markdown 已省略这些凭证，但内容仍可能含项目内部资料。
+5. 导出是某个时点的一致性快照，不是实时热备份、跨机同步或身份认证。恢复后原租约时间戳与证书仍按原值保留，只有仍有效且属于你的认领才能继续使用；接手他人叶子前仍按正常流程重新读树和认领。
 
 ## 最小协作闭环
 

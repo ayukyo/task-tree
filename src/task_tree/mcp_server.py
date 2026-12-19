@@ -474,6 +474,62 @@ class TaskTreeMCPServer(MCPServer):
             )
 
         @server.tool(
+            name="doc_revisions",
+            description=(
+                "List metadata for revisions of one document without returning change bodies. "
+                "Supports newest-first or oldest-first replay, exclusive revision-number bounds, "
+                "and bounded pagination. Use doc_get to read one revision's content."
+            ),
+            annotations=_read_annotations("List document revisions"),
+            structured_output=False,
+        )
+        def doc_revisions(
+            document_id: Annotated[str, Field(description="Document id from node_get.")],
+            limit: Annotated[
+                int, Field(description="Maximum revisions in this page (1-100; default 20).")
+            ] = 20,
+            before: Annotated[
+                int | None,
+                Field(
+                    description=(
+                        "Only include revisions with revision_no strictly less than this bound."
+                    )
+                ),
+            ] = None,
+            after: Annotated[
+                int | None,
+                Field(
+                    description=(
+                        "Only include revisions with revision_no strictly greater than this bound."
+                    )
+                ),
+            ] = None,
+            order: Annotated[
+                str,
+                Field(
+                    description=(
+                        "Replay order: desc (newest first, default) or asc (oldest first). "
+                        "Pass desc or asc as a string."
+                    )
+                ),
+            ] = "desc",
+            include_archived: Annotated[
+                bool,
+                Field(description="Allow listing revisions of a document from an archived node."),
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.doc_revisions(
+                    document_id,
+                    limit=limit,
+                    before=before,
+                    after=after,
+                    order=order,
+                    include_archived=include_archived,
+                )
+            )
+
+        @server.tool(
             name="branch_add",
             description=(
                 "Add a branch below the trunk or another branch to group related task lines."

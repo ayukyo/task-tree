@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.26.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.26.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.26.0" task-tree`.
+The version command should print `task-tree 0.27.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -155,7 +155,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.26.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **21 MCP tools**; schema is v3. `task-tree revisions` now accepts `--order asc` for oldest-first replay and exclusive `--after`/`--before` revision-number bounds. Responses echo `order` and expose `next_after` for ascending pages; `next_before` keeps its descending behavior. Consumers keep the highest returned revision as their checkpoint even when the final cursor is `null`. This is a read-only, opt-in change: default newest-first output remains compatible, with no new MCP tools, schema changes, or write paths.
+**v0.27.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **22 MCP tools**; schema is v3. The new read-only `doc_revisions` MCP tool exposes revision metadata by document ID with `limit`, exclusive `before`/`after` bounds, `order` (`desc` default or `asc`), and `include_archived`. Revision metadata includes revision numbers, titles, content SHA-256, notes, and creation metadata; it does not read or return document bodies or excerpts. The tool preserves the CLI's directed cursors and archive boundary. This extends the existing read surface only: domain and CLI behavior, schema, and write paths are unchanged.
 
 Recent work includes ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

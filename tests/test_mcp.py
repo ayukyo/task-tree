@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
@@ -29,7 +30,14 @@ from task_tree.mcp_server import (
     resolve_workspace,
 )
 
-READ_TOOLS = {"tree_overview", "leaf_list", "node_get", "doc_get", "search"}
+READ_TOOLS = {
+    "tree_overview",
+    "leaf_list",
+    "node_get",
+    "doc_get",
+    "doc_revisions",
+    "search",
+}
 # These two writes return the current node on a repeated call and emit no new
 # archive/restore event. Optional idempotency keys on output_add/sediment_add
 # are deliberately not enough for a static idempotent hint.
@@ -42,6 +50,7 @@ EXPECTED_TOOL_NAMES = [
     "leaf_list",
     "node_get",
     "doc_get",
+    "doc_revisions",
     "branch_add",
     "leaf_add",
     "leaf_edit",
@@ -91,6 +100,14 @@ EXPECTED_PARAMETERS = {
         "include_archived",
     },
     "doc_get": {"document_id", "revision_no", "include_archived"},
+    "doc_revisions": {
+        "document_id",
+        "limit",
+        "before",
+        "after",
+        "order",
+        "include_archived",
+    },
     "branch_add": {"parent_id", "title", "brief"},
     "leaf_add": {
         "parent_id",
@@ -140,6 +157,7 @@ EXPECTED_REQUIRED = {
     "leaf_list": [],
     "node_get": ["node_id"],
     "doc_get": ["document_id"],
+    "doc_revisions": ["document_id"],
     "branch_add": ["parent_id", "title"],
     "leaf_add": ["parent_id", "title"],
     "leaf_edit": ["leaf_id", "revision"],
@@ -848,6 +866,156 @@ def test_all_tools_workflow_guards_and_persistence(tmp_path: Path) -> None:
     _run(persisted())
 
 
+def test_doc_revisions_metadata_replay_and_read_only_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    seed = TaskTree.open(db_path, actor="seed")
+    branch = seed.branch_add(root_id, title="Revision history")
+    leaf = seed.leaf_add(branch["id"], title="Publish the guide")
+    created = seed.doc_create(leaf["id"], title="Guide v1", content="BODY-MUST-NOT-LEAK-v1")
+    document_id = created["document"]["id"]
+    for revision_no in range(2, 5):
+        seed.doc_revise(
+            document_id,
+            base_revision=revision_no - 1,
+            title=f"Guide v{revision_no}",
+            content=f"BODY-MUST-NOT-LEAK-v{revision_no}",
+        )
+    seed.close()
+
+    def table_counts() -> dict[str, int]:
+        connection = sqlite3.connect(db_path)
+        try:
+            tables = [
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master "
+                    "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                )
+            ]
+            return {
+                table: connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+                for table in tables
+            }
+        finally:
+            connection.close()
+
+    before = table_counts()
+    revision_fields = {
+        "id",
+        "revision_no",
+        "title",
+        "content_sha256",
+        "note",
+        "created_by",
+        "created_at",
+    }
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="reader")
+
+        async def call(**arguments: Any) -> Any:
+            return await server.call_tool(
+                "doc_revisions", {"document_id": document_id, **arguments}
+            )
+
+        first = _success(await call(limit=2))["data"]
+        assert first["document"]["id"] == document_id
+        assert first["document"]["node_id"] == leaf["id"]
+        assert first["latest_revision"] == 4
+        assert first["limit"] == 2
+        assert first["order"] == "desc"
+        assert [item["revision_no"] for item in first["revisions"]] == [4, 3]
+        assert first["next_before"] == 3
+        assert first["next_after"] is None
+        assert all(set(item) == revision_fields for item in first["revisions"])
+        assert "BODY-MUST-NOT-LEAK" not in json.dumps(first)
+
+        older = _success(await call(limit=2, before=first["next_before"]))["data"]
+        assert [item["revision_no"] for item in older["revisions"]] == [2, 1]
+        assert older["next_before"] is None
+        assert older["next_after"] is None
+
+        asc_first = _success(await call(limit=2, order="asc"))["data"]
+        assert asc_first["order"] == "asc"
+        assert [item["revision_no"] for item in asc_first["revisions"]] == [1, 2]
+        assert asc_first["next_before"] is None
+        assert asc_first["next_after"] == 2
+        asc_second = _success(await call(limit=2, order="asc", after=asc_first["next_after"]))[
+            "data"
+        ]
+        assert [item["revision_no"] for item in asc_second["revisions"]] == [3, 4]
+        assert asc_second["next_after"] is None
+
+        bounded = _success(await call(limit=1, order="asc", after=0, before=5))["data"]
+        assert [item["revision_no"] for item in bounded["revisions"]] == [1]
+        assert bounded["next_after"] == 1
+        bounded = _success(await call(limit=2, order="asc", after=bounded["next_after"], before=5))[
+            "data"
+        ]
+        assert [item["revision_no"] for item in bounded["revisions"]] == [2, 3]
+        assert bounded["next_after"] == 3
+        bounded = _success(await call(limit=2, order="asc", after=bounded["next_after"], before=5))[
+            "data"
+        ]
+        assert [item["revision_no"] for item in bounded["revisions"]] == [4]
+        assert bounded["next_after"] is None
+        empty = _success(await call(order="asc", after=2, before=2))["data"]
+        assert empty["revisions"] == []
+        assert empty["next_after"] is None
+
+        newest_window = _success(await call(limit=1, before=4, after=1))["data"]
+        assert [item["revision_no"] for item in newest_window["revisions"]] == [3]
+        assert newest_window["next_before"] == 3
+        older_window = _success(await call(limit=1, before=newest_window["next_before"], after=1))[
+            "data"
+        ]
+        assert [item["revision_no"] for item in older_window["revisions"]] == [2]
+        assert older_window["next_before"] is None
+
+        for arguments, field in (
+            ({"order": "sideways"}, "order"),
+            ({"after": -1}, "after"),
+            ({"before": 0}, "before"),
+            ({"after": 4, "before": 3}, "before"),
+            ({"limit": 0}, "limit"),
+            ({"limit": 101}, "limit"),
+        ):
+            invalid = _error(await call(**arguments), "INVALID_ARGUMENT")
+            assert invalid["error"]["details"]["field"] == field
+
+        assert table_counts() == before
+        archiver = TaskTree.open(db_path, actor="archiver")
+        archiver.branch_archive(branch["id"])
+        archiver.close()
+        archived_before = table_counts()
+        archived = _error(await call(), "ARCHIVED")
+        assert archived["error"]["details"]["node_id"] == leaf["id"]
+        included = _success(await call(include_archived=True))["data"]
+        assert [item["revision_no"] for item in included["revisions"]] == [4, 3, 2, 1]
+        missing = _error(
+            await server.call_tool(
+                "doc_revisions", {"document_id": "00000000-0000-0000-0000-000000000000"}
+            ),
+            "NOT_FOUND",
+        )
+        assert missing["error"]["details"]["entity"] == "document"
+        _error(
+            await server.call_tool("doc_revisions", {"document_id": "not-a-document"}),
+            "INVALID_ARGUMENT",
+        )
+        _error(
+            await server.call_tool(
+                "doc_revisions",
+                {"document_id": document_id, "order": 1},
+            ),
+            "INVALID_ARGUMENT",
+        )
+        assert table_counts() == archived_before
+
+    _run(scenario())
+
+
 def test_m3_discovery_archive_source_drift_and_idempotency_through_mcp(tmp_path: Path) -> None:
     workspace, root_id = _init_workspace(tmp_path)
 
@@ -1283,7 +1451,48 @@ def test_real_stdio_subprocess_handshake_and_calls(tmp_path: Path) -> None:
                 "leaf_add",
                 {"parent_id": branch_id, "title": "Linked to needs_review"},
             )
-            assert _success(leaf)["data"]["status"] == "open"
+            leaf_data = _success(leaf)["data"]
+            assert leaf_data["status"] == "open"
+
+            document = await session.call_tool(
+                "doc_create",
+                {
+                    "node_id": leaf_data["id"],
+                    "title": "Revision replay over stdio",
+                    "content": "STDIO-BODY-MUST-NOT-LEAK",
+                },
+            )
+            document_id = _success(document)["data"]["document"]["id"]
+            revised = await session.call_tool(
+                "doc_revise",
+                {
+                    "document_id": document_id,
+                    "base_revision": 1,
+                    "title": "Revision replay over stdio v2",
+                    "content": "STDIO-BODY-MUST-NOT-LEAK-v2",
+                },
+            )
+            assert _success(revised)["data"]["revision"]["revision_no"] == 2
+            first_revision = await session.call_tool(
+                "doc_revisions",
+                {"document_id": document_id, "limit": 1, "order": "asc"},
+            )
+            first_revision_payload = _success(first_revision)["data"]
+            assert [item["revision_no"] for item in first_revision_payload["revisions"]] == [1]
+            assert first_revision_payload["next_after"] == 1
+            assert "STDIO-BODY-MUST-NOT-LEAK" not in first_revision.content[0].text
+            second_revision = await session.call_tool(
+                "doc_revisions",
+                {
+                    "document_id": document_id,
+                    "limit": 1,
+                    "order": "asc",
+                    "after": first_revision_payload["next_after"],
+                },
+            )
+            second_revision_payload = _success(second_revision)["data"]
+            assert [item["revision_no"] for item in second_revision_payload["revisions"]] == [2]
+            assert second_revision_payload["next_after"] is None
 
             invalid_type = await session.call_tool(
                 "tree_overview", {"limit": "not-an-integer-secret"}

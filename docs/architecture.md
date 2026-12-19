@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），MCP 工具面保持，共 21 个工具，schema v3 与写路径不变 |
-| 更新日期 | 2026-12-19 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（第 6.31 节），共 22 个工具；schema v3 与写路径不变 |
+| 更新日期 | 2026-12-20 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
@@ -365,19 +365,21 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 
 ### 6.16 终端只读修订目录（v0.12.0，仅 CLI）
 
+- 历史边界：以下为 `v0.12.0` 的初始切片；`v0.26.0` 已扩展方向与下界（第 6.30 节），`v0.27.0` 补上只读 MCP 入口（第 6.31 节）。当前工具面为 22 个。
 - `task-tree revisions <document_id> [path]` 是只读领域查询 `TaskTree.doc_revisions` 的终端适配层。它接受 `--limit`（默认 20，1–100）、`--before N`（修订号严格小于 N，N≥1）与 `--include-archived`；未知文档返回 `NOT_FOUND`，归档分支中的文档默认返回 `ARCHIVED`，显式允许时才可读取，非法参数返回 `INVALID_ARGUMENT`。
 - 领域查询在只读事务内读取文档身份与最新修订号，再按 `revision_no DESC` 读取至多 `limit+1` 条修订元数据，多出的一条只用于判断 `has_more`，不出现于结果。成功返回 `document`、`latest_revision`、`revisions`、`limit`、`next_before`；有下一页时 `next_before` 是当前页最后一条的修订号，下一页只取更早的修订。查询字段限定为 Revision ID、修订号、标题、内容 SHA-256、备注、创建者与创建时间，不读取或返回正文，也不打开正文文件。
 - 人读输出 CLI 版本、工作区、文档身份、最新修订号与有限的修订元数据行；无正文，只有 `next_before` 非空时提示下一页。`--json` 增加 `command="revisions"`、`version`、解析后的 `workspace`；错误沿用信封和退出码 1。缺库返回 `NOT_FOUND` 而不初始化；已有库通过普通 `TaskTree.open` 执行既有迁移检查，并非 `doctor` 式连接。它不创建或修改修订、不认领、不写任务或事件，不是新的 MCP 工具，也不改变写入期间的分页快照语义。
 
 ## 7. MCP 工具面（已实装）
 
-入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 21 个（17 个 P0 + 3 个 M3 开发版工具 + `v0.5.0` 的 `leaf_list`）。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
+入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 22 个（17 个 P0 + 3 个 M3 开发版工具 + `v0.5.0` 的 `leaf_list` + `v0.27.0` 的 `doc_revisions`）。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
 
 | 类别 | 工具 | 已实装作用与要点 |
 | --- | --- | --- |
 | 读取 | `tree_overview` | 项目身份、schema 版本、骨架与叶子状态计数；节点带活动认领摘要（仅 actor/expires_at）；`max_depth` 1–10（默认 2）、`limit` 1–500（默认 100）、`cursor`。 |
 | 读取 | `node_get` | 节点元数据、有效状态、认领摘要（仅 actor/expires_at）与子节点/文档/产出/沉淀分页列表；不含文档正文。 |
 | 读取 | `doc_get` | 读取最新或指定修订的标题、正文、哈希与元数据；归档节点文档默认拒绝，可显式 `include_archived`。 |
+| 读取 | `doc_revisions` | 只读修订目录元数据：`document_id`、`limit`（默认 20，1–100）、严格排他 `before`/`after`、`order`（`desc` 默认或 `asc`）与 `include_archived`；按方向返回 `next_before`/`next_after`，元数据含标题与内容 SHA-256，不读取或返回正文、正文片段，不写任何状态。 |
 | 读取 | `search` | 只读检索节点、当前文档修订、产出与沉淀摘要；返回有界片段、定位信息与分页游标，默认隐藏归档子树。 |
 | 读取 | `leaf_list` | 只读叶子工作队列：按 `effective_status`、当前有效认领人 `claimed_by`、分支子树 `branch_id` 以 AND 组合筛选；按创建顺序分页，返回有效状态、归档标记与活动认领摘要，默认隐藏归档子树且不返回凭据。 |
 | 结构 | `branch_add` | 在主干或分支下添加子分支。 |
@@ -607,3 +609,9 @@ SQL 的 `SELECT` 始终包含 `payload_json` 供认领事件提取叶子引用�
 ## 6.30 v0.26.0 文档修订正序回放与定向续读
 
 `TaskTree.doc_revisions` 原先把修订号严格上界与倒序分页直接绑定，无法从旧到新阅读，也无法用下界定向切片。现在新增 `after: int | None = None` 与 `order: str = "desc"`，在读取事务前校验原始值：`order` 必须为字符串 `asc`/`desc`，`after` 必须为整数且不小于 0（拒绝 bool），`before` 仍是不小于 1 的整数；`after > before` 返回 `INVALID_ARGUMENT`，相等产生合法空窗。SQL 在原文档、分支归档可见性与严格上界之外追加 `revision_no > ?`，排序采用白名单 `ASC`/`DESC`，随后按原 `limit + 1` 流式算法确定完整页与剩余。响应仍只返回元数据，新增顶层 `order` 与 `next_after`（仅 `asc` 且有更多匹配时为末条修订号），`next_before` 保持仅 `desc` 且有更多匹配时非空。CLI `revisions` 新增 `--after`/`--order`，透传领域结果并显示方向与对应游标；正序末页的 `null` 游标不应清除调用方已保存的最高修订号。它不改 `doc`/`doc_get` 的正文与归档边界，不新增 MCP 工具（仍 21 个）、表、schema v3、迁移、事件或写路径。证据见[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)。
+
+## 6.31 v0.27.0 MCP 修订目录
+
+`TaskTree.doc_revisions` 已支持定向分页，但此前只有 CLI `revisions` 能调用；MCP 客户端必须经终端子进程或改用带正文的 `doc_get`。`v0.27.0` 在 `TaskTreeMCPServer._register_tools()` 注册第 22 个只读工具 `doc_revisions`，直接委托同一领域方法，不复制 SQL、不新增领域参数、表、事件或写路径。输入为必填 `document_id` 与可选 `limit`（1–100，默认 20）、`before`、`after`、`order`（`desc` 默认或 `asc`）、`include_archived`（默认 `false`）；Pydantic 边界与领域校验保持单一真源，非法参数、未知文档、归档拒绝仍走既有结构化错误信封。
+
+成功结果直接复用领域字典：`document`、`latest_revision`、`revisions`、`limit`、`next_before`、`next_after`、`order`、`include_archived`。每项只有修订 ID、修订号、标题、内容 SHA-256、备注、创建者与创建时间；正文从未通过该工具返回，工具说明也提醒需要正文时用 `doc_get`。归档分支及归档文档默认拒绝，显式 `include_archived=true` 才返回同一元数据。正序页用 `next_after`、倒序页用 `next_before`；末页 `null` 不是清除消费者已保存的最高修订号。它是只读生成式工具，不放宽归档或正文边界；`mcp_server.py` 仍只是薄适配层。证据见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)。

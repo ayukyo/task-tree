@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.26.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.26.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.26.0" task-tree`。
+版本命令应输出 `task-tree 0.27.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -155,7 +155,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.26.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **21 个 MCP 工具**，schema 为 v3。`task-tree revisions` 现在支持 `--order asc` 从最早修订开始回放，并新增修订号严格排他边界 `--after`（与既有 `--before` 一起使用）。响应顶层回显 `order`，正序还有下一页时给出 `next_after`；倒序的 `next_before` 保持兼容。消费者应保存已返回的最高修订号作为检查点，末页游标为 `null` 不等于清空检查点。这是可选的只读增强：默认最新优先输出保持兼容，不新增 MCP 工具、不改变 schema v3 或写路径。
+**v0.27.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **22 个 MCP 工具**，schema 为 v3。新增只读 MCP 工具 `doc_revisions`，按文档 ID 读取修订元数据，支持 `limit`、严格排他边界 `before`/`after`、方向 `order`（`desc` 默认或 `asc`）与 `include_archived`。返回的修订元数据包括修订号、标题、内容 SHA-256、备注与创建信息，不读取或返回正文、正文片段。它保留 CLI 的方向化游标与归档边界。本次只扩展读取面：领域与 CLI 行为、schema 和写路径均不变。
 
 近期已完成审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.26.0`** 为文档修订增加正序回放与定向续读。`doc_revisions` 与 `task-tree revisions` 新增 `order`/`--order`（仅 `desc` 默认或 `asc`）和严格修订号下界 `after`/`--after`，与既有 `before` 组成有界切片；响应回显 `order` 并新增 `next_after`，保留倒序 `next_before`。归档可见性、正文读取边界、字段白名单、只读事务和写路径不变，无新事件、MCP 工具（仍 21 个）、表、schema v3 或迁移。本版验证见[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)；更早版本见各自记录。
+> 当前实现进度：**`v0.27.0`** 为 MCP 增加只读修订目录。第 22 个 MCP 工具 `doc_revisions` 薄适配既有领域查询，支持 `document_id`、`limit`（默认 20，1–100）、严格排他 `before`/`after`、`order`（`desc` 默认或 `asc`）与 `include_archived`（默认 `false`）；返回含标题和内容 SHA-256 的修订元数据，不读取或返回正文、正文片段。方向化续页游标、归档拒绝、合法空窗与只读事务沿用领域；领域、CLI、表、schema v3、数据库和写路径不变。本版验证见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)；更早版本见各自记录。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,18 +14,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.26.0` 文档修订回放版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **300** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **310** 个用例（含 MCP stdio 协议测试）；Ruff、格式检查通过。`v0.25.0` 的 308/298、`v0.24.0` 的 303/293、`v0.23.0` 的 302/292、`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273、`v0.18.0` 的 253/263 及更早数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.27.0` MCP 修订目录版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **300** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **311** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff、格式检查通过。更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.26.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.26.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)）：
+当前可从 `v0.27.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.27.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.26.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.26.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.27.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-20 `v0.26.0` 的本地回归，当前测试共 **310 个用例**（`pytest` 收集口径；WSL2 完整套件 310 passed，Windows 排除 `tests/test_mcp.py` 后 300 passed）。本版增加两个文档修订目录契约用例，覆盖默认倒序兼容、正序完整回放、`after=0`、固定上界切片、末页游标、严格参数校验（方向、下界、反向边界）、CLI JSON/人读输出以及读取前后业务数据不变；`v0.25.0` 的 308/298、`v0.24.0` 的 303/293、`v0.23.0` 的 302/292、`v0.22.0` 的 301/291、`v0.21.0` 的 281/291、`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273 及更早数字保留在对应证据中。当前测试文件覆盖如下：
+截至 2026-12-20 `v0.27.0` 的本地回归，当前测试共 **311 个用例**（`pytest` 收集口径；WSL2 完整套件 311 passed，Windows 排除 `tests/test_mcp.py` 后 300 passed）。本版在既有 MCP 场景中增加工具注册、只读注解、元数据白名单、正文不泄漏、正序/倒序边界、归档与业务表快照契约，并扩展真实 stdio 子进程覆盖写入修订后的 MCP 正序续读；`v0.26.0` 的 310/300 及更早数字保留在对应证据中。当前测试文件覆盖如下：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -120,7 +120,7 @@ uv tool run ruff format --check .
 | `tests/test_cli_show.py` | CLI `show` 终端只读节点上下文：主干/叶子字段与文档元数据、活动认领仅显示 actor 与到期时间、归档默认隐藏与 `--include-archived` 显式包含、四节上限与游标及人读/JSON 输出、环境变量路径、缺库不初始化、错误信封与只读不改业务数据 |
 | `tests/test_cli_error_hints.py` | CLI 领域错误呈现：可重复枚举选项（`leaves --status`/`search --type`）误填逗号时的人读与 JSON 可操作 hint、原错误码/消息/details 保留、自由文本标签排除，以及通用参数校验不被误分类 |
 | `tests/test_cli_doc.py` | CLI `doc` 终端只读文档正文：最新与指定历史修订、完整正文/元数据/SHA-256/可选备注、归档默认拒绝与 `--include-archived` 显式包含、未知文档/非法 ID/修订号错误信封、环境变量路径、缺库不初始化与只读不改业务数据 |
-| `tests/test_mcp.py` | 21 个工具的注册与 schema（含搜索、归档/恢复、叶子工作队列）、逐工具的只读/幂等/破坏性注解映射与关键说明、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
+| `tests/test_mcp.py` | 22 个工具的注册与 schema（含搜索、归档/恢复、叶子工作队列、修订目录）、逐工具的只读/幂等/破坏性注解映射与关键说明、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
 | `tests/test_leaf_list.py` | `leaf_list` 的有效状态/认领读取时派生、actor 精确过滤、分支自身与后代范围、AND 过滤、稳定创建顺序与分页、归档默认隐藏与显式包含、错误码与凭据不泄漏 |
 | `tests/test_docs_contract.py` | `AGENTS.md`、README、docs 入口的当前稳定版与本包版本一致；登记的 MCP 工具数与 `_register_tools` 实际注册的 `@server.tool(name=...)` 数量一致且无重复；架构与开发说明的 `event_list` 当前签名含时间窗与增量下界参数；发布收尾的共享主干摘要保鲜约定存在于 AGENTS、CONTRIBUTING、开发说明与开发计划，AGENTS 明示 `doc_revise`、`base_revision`、保留旧修订与不回改发布标签；不导入 MCP SDK，不锁历史发布测试计数或细节。 |
 | `tests/test_m3_features.py` | 搜索的中文/Unicode 命中、类型、分支子树范围（含直属和更深后代、不含兄弟）、有界片段、归档过滤与分页；归档隐藏/恢复边界、有效认领拒绝与事务回滚；休眠阈值与全子树活动汇总；来源更新提示；幂等重放/冲突/并发重试/失败不占键/凭据失效后的重放/记录不可改删；v2→v3 向前迁移与 v3 新高版本拒绝 |
@@ -308,8 +308,9 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 
 ## 9. 文档与实现状态
 
-- 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、21 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.26.0`：文档修订正序回放与定向续读，详见第 21 节；本地与发布证据见[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)。
+- 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、22 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
+- 当前版本 `0.27.0`：MCP 修订目录，详见第 22 节；本地与发布证据见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)。
+- 历史版本 `0.26.0`：文档修订正序回放与定向续读，详见第 21 节；证据见[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)。
 - 历史版本 `0.25.0`：终端领域错误可操作提示，详见第 20 节；证据见[v0.25.0 发布验证记录](evidence/v0.25.0-release-verification.md)。
 - 历史版本 `0.24.0`：终端分页人读续读指引，详见第 19 节；证据见[v0.24.0 发布验证记录](evidence/v0.24.0-release-verification.md)。
 - 历史版本 `0.22.0`：`event_list`/`history` 审计正序回放，详见第 17 节；证据见[v0.22.0 发布验证记录](evidence/v0.22.0-release-verification.md)。
@@ -394,3 +395,11 @@ SQL 在已有 `WHERE project_id = ?` 后按 AND 追加 `created_at >= ?`（有�
 ## 21. v0.26.0 文档修订正序回放与定向续读
 
 `TaskTree.doc_revisions` 与 `task-tree revisions` 增加可选 `order`/`--order` 和 `after`/`--after`。`order` 必须是字符串 `desc`（默认、最新优先）或 `asc`（最早优先）；`after` 是不小于 `0` 的整数，与既有 `before`（不小于 `1`）均为严格修订号边界并先于分页组合，`after > before` 拒绝而相等为合法空窗。SQL 使用参数化下界与方向白名单，归档默认隐藏、显式包含、正文不返回与元数据白名单不变。响应回显 `order` 并新增 `next_after`（仅 `asc` 且有下一页）；倒序 `next_before` 保持，末页游标 `null` 不代表清空调用方的最高已读修订号检查点。人读输出显示方向与对应续读参数；JSON 字段与 CLI 错误信封保持约定。先扩展 `tests/test_cli_revisions.py` 覆盖方向、边界、完整回放、固定上界、末页、非法参数与只读快照，实现后定向回归通过。完整本地回归与发布事实见[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)。
+
+## 22. v0.27.0 MCP 修订目录
+
+`doc_revisions` 是第 22 个 MCP 工具，在 `TaskTreeMCPServer._register_tools()` 注册并只读委托 `TaskTree.doc_revisions`。工具参数为必填 `document_id`，以及 `limit`（1–100，默认 20）、`before`、`after`、`order`（仅字符串 `desc` 默认或 `asc`）、`include_archived`（默认 `false`）；Pydantic 负责传输边界，领域是排序、排他边界、反向边界、未知文档与归档拒绝的单一真源。它只读生成式注释不改变 ToolAnnotations，无写入参数、表、schema、事件或领域改动。
+
+返回的 `document`、`latest_revision`、`revisions`、`limit`、`next_before`、`next_after`、`order` 与 `include_archived` 来自同一领域结果。每项修订字段限定为 `id`、`revision_no`、`title`、`content_sha256`、`note`、`created_by`、`created_at`；不读取或返回正文、正文片段。标题和内容哈希仍是元数据，不能把“不返回正文”误写成“不返回标题/哈希”。倒序默认用 `next_before`；正序用 `next_after`；末页 `null` 应保留已读最高修订号。归档默认拒绝，显式允许才返回同一元数据。`tests/test_mcp.py` 的进程内场景覆盖注册/参数/注解、双方向、固定切片、空窗、无匹配、归档、非法参数、元数据白名单、无正文泄漏与业务表只读快照；真实 stdio 场景在写入 v1/v2 后经 MCP 正序分页并确认正文不出现。`tests/test_skill.py` 同步工具计数与参数说明。
+
+完整本地回归、构建冒烟、发布、安装与宿主验证事实见[v0.27.0 发布验证记录](evidence/v0.27.0-release-verification.md)。

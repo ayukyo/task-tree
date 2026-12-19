@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.33.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.34.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.33.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.33.0" task-tree`.
+The version command should print `task-tree 0.34.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.34.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -156,7 +156,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.33.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **23 MCP tools**; schema is v3. `node_get` now includes an ordered `ancestors` path from the root to the direct parent, so a caller holding only a leaf id can see which branches contain it without walking parents one request at a time. Each ancestor carries only its id, kind, title, and own archive marker. `doc_get` can locate and read one historical revision from its immutable UUID, without first knowing its document, using the same archived-document boundary and response shape; the terminal offers `task-tree revision` for the same read. Opaque pagination cursors for `tree_overview`, `leaf_list`, `search`, and each `node_get` section remain bound to the query context that produced them; overview cursors also bind their render options. Changing context requires starting from the first page. Revision and event pages use explicit revision/sequence bounds. The read-only `event_list` MCP tool exposes sanitized audit metadata only; claim events never reveal raw claim ids or fences. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
+**v0.34.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **23 MCP tools**; schema is v3. `node_get` returns an ordered `ancestors` path from the root to the direct parent. Each ancestor carries its id, kind, title, own archive marker, and `summary_document`: metadata for the current `summary` document revision, or `null` when there is none. A caller holding only a leaf id can select the nearest shared context by metadata, then request its body explicitly with `doc_get`; material documents are not selected and bodies are never inlined. Archived ancestors can still report metadata, while reading their bodies remains gated by archive state. CLI `show` also prints one metadata-only summary line per matching ancestor. `doc_get` can locate and read one historical revision from its immutable UUID. Opaque pagination cursors remain bound to their producing query and render contexts; revision and event pages use explicit bounds. The read-only `event_list` MCP tool exposes sanitized audit metadata only. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

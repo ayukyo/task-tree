@@ -14,6 +14,12 @@ def _seed_show_workspace(workspace, db_path) -> tuple[TaskTree, dict]:
     initialized = TaskTree.initialize(workspace, actor="owner", project_name="CLI Show")
     root_id = initialized["project"]["root_node_id"]
     tree = TaskTree.open(db_path, actor="owner")
+    root_summary = tree.doc_create(
+        root_id,
+        title="CLI Show summary",
+        content="root summary body",
+        role="summary",
+    )["document"]
     branch = tree.branch_add(
         root_id,
         title="Context branch",
@@ -52,6 +58,7 @@ def _seed_show_workspace(workspace, db_path) -> tuple[TaskTree, dict]:
     tree.branch_archive(archived["id"])
     return tree, {
         "root_id": root_id,
+        "root_summary": root_summary,
         "branch": branch,
         "document": document["document"],
         "revision": revised["revision"],
@@ -86,6 +93,11 @@ def test_show_json_mirrors_node_get_sections_and_is_read_only(workspace, db_path
             "Context branch",
         ]
         assert all(item["kind"] == "branch" for item in leaf_payload["ancestors"])
+        assert leaf_payload["ancestors"][0]["summary_document"]["id"] == data["root_summary"]["id"]
+        assert leaf_payload["ancestors"][0]["summary_document"]["role"] == "summary"
+        assert leaf_payload["ancestors"][0]["summary_document"]["current_revision"] == 1
+        assert "content" not in leaf_payload["ancestors"][0]["summary_document"]
+        assert leaf_payload["ancestors"][1]["summary_document"] is None
         assert leaf_payload["effective_status"] == "in_progress"
         assert leaf_payload["active_claim"] == {
             "actor": "owner",
@@ -335,6 +347,11 @@ def test_show_human_output_and_workspace_environment(workspace, db_path, monkeyp
         f"Ancestors: [branch] CLI Show ({data['root_id']}) > "
         f"[branch] Context branch ({data['branch']['id']})"
     ) in output
+    assert (
+        f"Ancestor summary: [branch] CLI Show ({data['root_id']}) -> "
+        f"CLI Show summary ({data['root_summary']['id']}), revision 1"
+    ) in output
+    assert "root summary body" not in output
     assert f"Active claim: owner until {data['claim']['expires_at']}" in output
     assert "Outputs: 1 shown" in output
     assert f"- [note] Context output ({data['output']['id']})" in output
@@ -347,6 +364,11 @@ def test_show_human_output_and_workspace_environment(workspace, db_path, monkeyp
     branch_output = capsys.readouterr().out
     assert "Node: [branch] Context branch" in branch_output
     assert f"Ancestors: [branch] CLI Show ({data['root_id']})" in branch_output
+    assert (
+        f"Ancestor summary: [branch] CLI Show ({data['root_id']}) -> "
+        f"CLI Show summary ({data['root_summary']['id']}), revision 1"
+    ) in branch_output
+    assert "root summary body" not in branch_output
     assert "Brief:" in branch_output
     assert "Read this branch before working." in branch_output
     assert "Children: 1 shown" in branch_output

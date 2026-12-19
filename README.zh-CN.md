@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.33.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.34.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.33.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.33.0" task-tree`。
+版本命令应输出 `task-tree 0.34.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.34.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -156,7 +156,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.33.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **23 个 MCP 工具**，schema 为 v3。`node_get` 现返回从根到直接父节点的有序 `ancestors` 路径；调用方只持有叶子 ID 时，也能知道它位于哪些分支之下，不必逐级请求父节点。每个祖先只带 id、kind、title 与自身归档标记。`doc_get` 可直接用不可变修订 UUID 定位并读取一条历史修订，不必先知道所属文档，归档门禁与响应形状不变；终端可用 `task-tree revision` 完成同样的读取。`tree_overview`、`leaf_list`、`search` 与 `node_get` 各分节的不透明续页游标仍绑定产生它的查询上下文，概览游标还绑定渲染选项；改变上下文需从头分页。修订与事件页使用显式修订号/序号边界。只读 MCP 工具 `event_list` 仅返回脱敏审计元数据，认领事件绝不暴露原始认领 ID 或 fence。各版本的完整范围与边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
+**v0.34.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **23 个 MCP 工具**，schema 为 v3。`node_get` 返回从根到直接父节点的有序 `ancestors` 路径；每个祖先带 id、kind、title、自身归档标记与 `summary_document`：当前 `summary` 文档最新修订的元数据，无摘要为 `null`。只持有叶子 ID 的调用方也能按元数据找到最近的共享资料，再显式 `doc_get` 读取正文；不会把 `material` 文档当摘要，也不内联正文。归档祖先仍可报告元数据，正文读取仍受归档门禁保护。CLI `show` 还为每个有摘要的祖先打印一行仅含元数据的摘要提示。`doc_get` 仍支持不可变修订 UUID 直读；不透明续页游标绑定查询与渲染上下文，修订与事件页使用显式边界；只读 `event_list` 仅返回脱敏审计元数据。各版本范围与未验证边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

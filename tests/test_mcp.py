@@ -791,12 +791,14 @@ def test_all_tools_workflow_guards_and_persistence(tmp_path: Path) -> None:
                 "kind": "branch",
                 "title": "MCP test",
                 "archived_at": None,
+                "summary_document": None,
             },
             {
                 "id": plan["id"],
                 "kind": "branch",
                 "title": "Plan",
                 "archived_at": None,
+                "summary_document": None,
             },
         ]
         assert leaf_detail["active_claim"]["actor"] == "alice"
@@ -1977,5 +1979,42 @@ def test_tree_overview_focus_header_and_cursor_binding_through_mcp(tmp_path: Pat
         )["data"]
         assert len(resumed["nodes"]) == 2
         assert resumed["nodes"][0]["id"] != focused["nodes"][0]["id"]
+
+    _run(scenario())
+
+
+def test_node_get_ancestors_include_summary_pointer_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        root_summary = _success(
+            await call(
+                "doc_create",
+                node_id=root_id,
+                title="Shared root guide",
+                content="Read this shared context first.",
+                role="summary",
+            )
+        )["data"]["document"]
+        branch = _success(await call("branch_add", parent_id=root_id, title="Branch"))["data"]
+        leaf = _success(await call("leaf_add", parent_id=branch["id"], title="Leaf"))["data"]
+
+        detail = _success(await call("node_get", node_id=leaf["id"]))["data"]
+        assert [item["id"] for item in detail["ancestors"]] == [root_id, branch["id"]]
+        pointer = detail["ancestors"][0]["summary_document"]
+        assert pointer["id"] == root_summary["id"]
+        assert pointer["role"] == "summary"
+        assert pointer["title"] == "Shared root guide"
+        assert pointer["current_revision"] == 1
+        assert "content" not in pointer
+        assert detail["ancestors"][1]["summary_document"] is None
+
+        document = _success(await call("doc_get", document_id=pointer["id"]))["data"]
+        assert document["revision"]["content"] == "Read this shared context first."
 
     _run(scenario())

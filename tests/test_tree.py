@@ -82,14 +82,86 @@ def test_node_get_returns_root_to_parent_ancestors(tree, root_id):
     detail = tree.node_get(leaf["id"])
     assert detail["node"]["parent_id"] == nested["id"]
     assert detail["ancestors"] == [
-        {"id": root_id, "kind": "branch", "title": "Test project", "archived_at": None},
-        {"id": branch["id"], "kind": "branch", "title": "Context branch", "archived_at": None},
-        {"id": nested["id"], "kind": "branch", "title": "Nested branch", "archived_at": None},
+        {
+            "id": root_id,
+            "kind": "branch",
+            "title": "Test project",
+            "archived_at": None,
+            "summary_document": None,
+        },
+        {
+            "id": branch["id"],
+            "kind": "branch",
+            "title": "Context branch",
+            "archived_at": None,
+            "summary_document": None,
+        },
+        {
+            "id": nested["id"],
+            "kind": "branch",
+            "title": "Nested branch",
+            "archived_at": None,
+            "summary_document": None,
+        },
     ]
+
+
+def test_node_get_ancestors_include_current_summary_metadata_without_body(tree, root_id):
+    root_document = tree.doc_create(
+        root_id,
+        title="Root guidance draft",
+        content="First root body",
+        role="summary",
+    )["document"]
+    tree.doc_revise(
+        root_document["id"],
+        base_revision=1,
+        title="Root guidance",
+        content="Current root body",
+    )
+    branch = tree.branch_add(root_id, title="Context branch")
+    branch_document = tree.doc_create(
+        branch["id"],
+        title="Branch guide",
+        content="Branch body",
+        role="summary",
+    )["document"]
+    nested = tree.branch_add(branch["id"], title="Nested branch")
+    tree.doc_create(
+        nested["id"],
+        title="Nested material only",
+        content="This is not a summary.",
+        role="material",
+    )
+    leaf = tree.leaf_add(nested["id"], title="Nested leaf")
+
+    ancestors = tree.node_get(leaf["id"])["ancestors"]
+    assert [item["id"] for item in ancestors] == [root_id, branch["id"], nested["id"]]
+    assert all(
+        set(item) == {"id", "kind", "title", "archived_at", "summary_document"}
+        for item in ancestors
+    )
+    root_metadata = tree.node_get(root_id)["documents"]["items"][0]
+    branch_metadata = tree.node_get(branch["id"])["documents"]["items"][0]
+    assert ancestors[0]["summary_document"] == root_metadata
+    assert ancestors[0]["summary_document"]["id"] == root_document["id"]
+    assert ancestors[0]["summary_document"]["title"] == "Root guidance"
+    assert ancestors[0]["summary_document"]["current_revision"] == 2
+    assert "content" not in ancestors[0]["summary_document"]
+    assert ancestors[1]["summary_document"] == branch_metadata
+    assert ancestors[1]["summary_document"]["id"] == branch_document["id"]
+    assert ancestors[1]["summary_document"]["current_revision"] == 1
+    assert ancestors[2]["summary_document"] is None
 
 
 def test_node_get_ancestors_report_archive_only_on_archived_branch(tree, root_id):
     branch = tree.branch_add(root_id, title="Archived ancestor")
+    summary = tree.doc_create(
+        branch["id"],
+        title="Archived guide",
+        content="Only readable with include_archived.",
+        role="summary",
+    )["document"]
     nested = tree.branch_add(branch["id"], title="Nested branch")
     leaf = tree.leaf_add(nested["id"], title="Leaf below archive")
     archived = tree.branch_archive(branch["id"])
@@ -105,6 +177,14 @@ def test_node_get_ancestors_report_archive_only_on_archived_branch(tree, root_id
         archived["archived_at"],
         None,
     ]
+    assert ancestors[0]["summary_document"] is None
+    assert ancestors[1]["summary_document"]["id"] == summary["id"]
+    assert ancestors[2]["summary_document"] is None
+    with pytest.raises(TaskTreeError) as doc_exc:
+        tree.doc_get(summary["id"])
+    assert doc_exc.value.code == ErrorCode.ARCHIVED
+    readable = tree.doc_get(summary["id"], include_archived=True)
+    assert readable["revision"]["content"] == "Only readable with include_archived."
 
 
 def test_overview_depth_and_node_limit_pagination(tree, root_id):

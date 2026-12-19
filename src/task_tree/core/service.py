@@ -603,11 +603,47 @@ class TaskTree:
                 SELECT p.id, p.parent_id, p.kind, p.title, p.archived_at, chain.depth + 1
                 FROM nodes p JOIN chain ON p.id = chain.parent_id
             )
-            SELECT id, kind, title, archived_at FROM chain ORDER BY depth DESC
+            SELECT c.id AS ancestor_id, c.kind AS ancestor_kind,
+                   c.title AS ancestor_title, c.archived_at AS ancestor_archived_at,
+                   d.id, d.node_id, d.role, d.created_by, d.created_at,
+                   r.revision_no, r.title, r.content_sha256,
+                   r.created_at AS revision_created_at
+            FROM chain c
+            LEFT JOIN documents d ON d.node_id = c.id AND d.role = 'summary'
+            LEFT JOIN document_revisions r ON r.document_id = d.id
+                 AND r.revision_no = (
+                     SELECT MAX(revision_no) FROM document_revisions WHERE document_id = d.id
+                 )
+            ORDER BY c.depth DESC
             """,
             (parent_id,),
         ).fetchall()
-        return [dict(row) for row in rows]
+        return [
+            {
+                "id": row["ancestor_id"],
+                "kind": row["ancestor_kind"],
+                "title": row["ancestor_title"],
+                "archived_at": row["ancestor_archived_at"],
+                "summary_document": (
+                    None if row["id"] is None else TaskTree._document_metadata(row)
+                ),
+            }
+            for row in rows
+        ]
+
+    @staticmethod
+    def _document_metadata(document: Any) -> dict[str, Any]:
+        return {
+            "id": document["id"],
+            "node_id": document["node_id"],
+            "role": document["role"],
+            "title": document["title"],
+            "current_revision": document["revision_no"],
+            "content_sha256": document["content_sha256"],
+            "created_by": document["created_by"],
+            "created_at": document["created_at"],
+            "revision_created_at": document["revision_created_at"],
+        }
 
     def _require_branch(self, conn: Any, node_id: str, now: str) -> Any:
         row = self._node_row(conn, node_id, now)
@@ -1274,20 +1310,7 @@ class TaskTree:
                 (node_key, d_limit + 1, d_offset),
             ).fetchall()
             d_more = len(doc_rows) > d_limit
-            documents = [
-                {
-                    "id": doc["id"],
-                    "node_id": doc["node_id"],
-                    "role": doc["role"],
-                    "title": doc["title"],
-                    "current_revision": doc["revision_no"],
-                    "content_sha256": doc["content_sha256"],
-                    "created_by": doc["created_by"],
-                    "created_at": doc["created_at"],
-                    "revision_created_at": doc["revision_created_at"],
-                }
-                for doc in doc_rows[:d_limit]
-            ]
+            documents = [self._document_metadata(doc) for doc in doc_rows[:d_limit]]
 
             output_rows = conn.execute(
                 """

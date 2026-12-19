@@ -434,10 +434,12 @@ class TaskTreeMCPServer(MCPServer):
         @server.tool(
             name="node_get",
             description=(
-                "Read one node's metadata, ordered root-to-parent ancestor summaries, "
+                "Read one node's metadata, ordered root-to-parent ancestor briefs, "
+                "each with current summary-document metadata or null, "
                 "effective status, active claim summary, and "
                 "paginated lists of child nodes, document metadata, outputs and sediments. "
-                "Document bodies are not included; use doc_get. For a leaf created from a "
+                "Document bodies are not included; use doc_get with the returned summary "
+                "document id. For a leaf created from a "
                 "managed document, source_update reports whether the source has newer revisions."
             ),
             annotations=_read_annotations("Get task tree node"),

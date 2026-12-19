@@ -835,6 +835,17 @@ def _print_show(payload: dict[str, object]) -> None:
             for item in ancestors
         )
         print(f"Ancestors: {trail}")
+        for item in ancestors:
+            document = item.get("summary_document")
+            if document is None:
+                continue
+            qualifiers = (
+                [item["kind"], "archived"] if item["archived_at"] is not None else [item["kind"]]
+            )
+            print(
+                f"Ancestor summary: [{'; '.join(qualifiers)}] {item['title']} ({item['id']}) -> "
+                f"{document['title']} ({document['id']}), revision {document['current_revision']}"
+            )
     else:
         print("Ancestors: (none)")
     print(f"Revision: {node['revision']}")

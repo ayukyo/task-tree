@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.34.0] - 2026-12-20
+
+### 新增
+
+- **让祖先路径直接指出当前摘要文档。** `TaskTree.node_get` 的 `ancestors` 每项新增 `summary_document`：祖先若有 `summary` 文档，这里给出该文档最新修订的元数据（`id`、`node_id`、`role`、`title`、`current_revision`、`content_sha256`、创建者与时间）；没有摘要则为 `null`。只拿到叶子 ID 的协作者可以立即找到最近的共享资料入口，再显式调用 `doc_get(document_id=...)`，不必逐节点读取寻找摘要。`material` 文档不会被选中；仅返回当前元数据，不返回正文。
+- 归档祖先仍报告自身 `archived_at` 与摘要元数据，但默认读取摘要正文仍由所属分支的归档门禁拒绝，显式 `include_archived=true` 才可读取。CLI `show` 的 JSON 同步该字段，人读为每个带摘要的祖先追加 `Ancestor summary: ... -> 标题 (文档 ID), revision N`，不打印正文。仍为 23 个 MCP 工具、schema v3，不增表、迁移、写入或消息协议。
+
+### 测试与文档
+
+- 先以失败的领域与 CLI 测试锁定缺失的 `summary_document`，再实现服务、终端和 MCP 说明；随后补齐 MCP 协议层正例。覆盖最新修订标题、material 排除、无摘要为 null、元数据与节点文档列表一致、正文不泄漏、归档祖先仅报告元数据而正文仍受门禁。Windows 非 MCP 326 passed，WSL2 完整 342 passed，Ruff、格式与发布记录见[v0.34.0 发布验证记录](docs/evidence/v0.34.0-release-verification.md)。
+
 ## [0.33.0] - 2026-12-20
 
 ### 新增

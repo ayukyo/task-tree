@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.31.0`** 为树总览不透明续页游标绑定完整渲染上下文：规范化分支焦点或全项目模式、`max_depth`、`include_archived` 与 `dormant_after_days`。同一上下文下调整 `limit` 或使用等价 UUID 写法可继续；改变焦点、深度、归档可见性、休眠阈值，或使用旧版概览/通用游标、跨入口游标会返回 `INVALID_ARGUMENT`、`details.field=cursor`，需从头读取。`leaf_list`、`search` 与 `node_get` 四节继续绑定各自规范化查询范围；修订目录与事件时间线继续用显式修订号/序号边界。仍 23 个 MCP 工具、schema v3，不增表、迁移或写入口。完整验证、分发与宿主边界见[v0.31.0 发布验证记录](evidence/v0.31.0-release-verification.md)；更早版本见各自记录。
+> 当前实现进度：**`v0.32.0`** 让 `doc_get` 与终端 `revision` 可按不可变修订 UUID 定点读取历史正文。沉淀保存的 `source_doc_revision_id` 可直接作为 `revision_id`（CLI 为 `task-tree revision <revision_id> [path]`）定位所属文档并读取当时修订，无需先枚举文档或修订目录；仅给 `document_id` 时仍默认取最新或按 `revision_no` 读取。双 ID 同用时必须匹配，`revision_no` 与 `revision_id` 互斥；未知/非法 ID、错配与归档门禁使用既有结构化错误。仍 23 个 MCP 工具、schema v3，不增表、迁移或写入口。完整验证、分发与宿主边界见[v0.32.0 发布验证记录](evidence/v0.32.0-release-verification.md)；更早版本见各自记录。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,18 +14,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.31.0` 上直接验证过的组合包括：Windows + CPython 3.15.0 的 **319** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、分支焦点树总览、续页游标范围与总览上下文绑定、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **334** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff、格式检查通过。更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.32.0` 上直接验证过的组合包括：Windows + CPython 3.15.0 的 **323** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读及不可变修订 UUID 直读、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、分支焦点树总览、续页游标范围与总览上下文绑定、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **338** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff、格式检查通过。`v0.31.0` 的 319/334 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.31.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.31.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.31.0 发布验证记录](evidence/v0.31.0-release-verification.md)）：
+当前可从 `v0.32.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.32.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.32.0 发布验证记录](evidence/v0.32.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.31.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.32.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.31.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.32.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,14 +100,14 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-20 `v0.31.0` 的本地回归，当前测试共 **334 个用例**（`pytest` 收集口径；WSL2 完整套件 334 passed，Windows 排除 `tests/test_mcp.py` 后 319 passed）。`tests/test_cursor_binding.py` 新增树总览游标绑定规范化焦点或全项目模式以及深度、归档与休眠选项的场景：先以失败测试证明改选项后旧游标仍成功，再完成实现；同上下文调整 `limit` 与等价 UUID 正例保留，改焦点、深度、归档、休眠、跨入口及旧概览/通用游标被拒绝。CLI 与 MCP 回归在实现后补跑并覆盖相同拒绝和正例，不记作先失败。`v0.30.0` 的 333/318 保留在历史证据；该版 `tests/test_cursor_binding.py` 覆盖领域四类查询的同范围续页、规范化等价与跨筛选/查询/分支/节点/分节/归档拒绝及只读快照。`v0.29.0` 引入分支焦点与有界子树的基础场景；`v0.29.1` 增补焦点深度 0、主干 0 拒绝、跨焦点/全项目/旧格式游标拒绝与规范化 UUID 续页，CLI JSON/错误和真实 MCP 同步覆盖：默认主干兼容、分支内相对深度与深度 0 自节点、计数/截断/分页只覆盖焦点子树、缺失/非分支/归档拒绝、显式包含与脱敏只读快照、MCP 注册与真实 stdio、CLI 人读及 JSON 契约。`v0.28.0` 的 313/301 与历史审计多值过滤、脱敏载荷边界、`v0.27.1` 的 312/301 与发布冒烟对账契约、`v0.27.0` 的 311/300 与 MCP 修订目录场景继续保留，`v0.26.0` 的 310/300 及更早数字保留在对应证据中。当前测试文件覆盖如下：
+截至 2026-12-20 `v0.32.0` 的本地回归，当前测试共 **338 个用例**（`pytest` 收集口径；WSL2 完整套件 338 passed，Windows 排除 `tests/test_mcp.py` 后 323 passed）。`v0.32.0` 新增 5 个用例，覆盖按不可变修订 UUID 单读或匹配双 ID 读取、缺选择器/互斥/错配/非法或未知 ID、归档与显式包含、缺库不初始化和只读快照；领域先红后绿，CLI、MCP 与技能契约随后补齐，不记作先失败。`v0.31.0` 的 334/319 保留在历史证据；其 `tests/test_cursor_binding.py` 覆盖树总览游标绑定规范化焦点或全项目模式以及深度、归档与休眠选项，并在实现后补齐 CLI/MCP 回归。`v0.30.0` 的 333/318 同样保留在历史证据；该版 `tests/test_cursor_binding.py` 覆盖领域四类查询的同范围续页、规范化等价与跨筛选/查询/分支/节点/分节/归档拒绝及只读快照。`v0.29.0` 引入分支焦点与有界子树的基础场景；`v0.29.1` 增补焦点深度 0、主干 0 拒绝、跨焦点/全项目/旧格式游标拒绝与规范化 UUID 续页，CLI JSON/错误和真实 MCP 同步覆盖：默认主干兼容、分支内相对深度与深度 0 自节点、计数/截断/分页只覆盖焦点子树、缺失/非分支/归档拒绝、显式包含与脱敏只读快照、MCP 注册与真实 stdio、CLI 人读及 JSON 契约。`v0.28.0` 的 313/301 与历史审计多值过滤、脱敏载荷边界、`v0.27.1` 的 312/301 与发布冒烟对账契约、`v0.27.0` 的 311/300 与 MCP 修订目录场景继续保留，`v0.26.0` 的 310/300 及更早数字保留在对应证据中。当前测试文件覆盖如下：
 
 | 文件 | 关注点 |
 | --- | --- |
 | `tests/test_workspace.py` | 初始化幂等、主干、事件、重开持久化、v1→v2 迁移、参数校验、过高 schema 拒绝打开 |
 | `tests/test_package_metadata.py` | PEP 639 SPDX 许可证表达式、显式许可证文件、Hatchling 版本下限与仓库许可证文本 |
 | `tests/test_tree.py` | 分支/叶子创建与编辑 CAS、阻塞/解除/重开、列表分页/裁剪、升格、输入边界 |
-| `tests/test_documents.py` | 文档创建、修订 CAS、历史读取、摘要唯一约束、角色与来源校验 |
+| `tests/test_documents.py` | 文档创建、修订 CAS、历史读取、修订 UUID 直读及选择器互斥/错配/归档/只读边界、摘要唯一约束、角色与来源校验 |
 | `tests/test_claims.py` | 认领、租约边界、续租/释放/完成/放弃、过期接手、fence 失效矩阵 |
 | `tests/test_outputs_sediments.py` | 交付产出、沉淀来源校验、权限/状态门禁、升格后的来源保持 |
 | `tests/test_invariants.py` | 追加写事件、不可变表触发器、失败 CAS 不破坏状态 |
@@ -119,7 +119,7 @@ uv tool run ruff format --check .
 | `tests/test_cli_search.py` | CLI `search` 终端只读知识检索：节点/文档/产出/沉淀四类命中与所属节点、Unicode 大小写不敏感、归档默认隐藏与显式包含、类型与分支范围过滤、稳定分页与截断提示、单对象 JSON/有限人读输出与错误信封、空/缺/超长查询与参数校验、缺库不初始化、只读不改业务数据 |
 | `tests/test_cli_show.py` | CLI `show` 终端只读节点上下文：主干/叶子字段与文档元数据、活动认领仅显示 actor 与到期时间、归档默认隐藏与 `--include-archived` 显式包含、四节上限与游标及人读/JSON 输出、环境变量路径、缺库不初始化、错误信封与只读不改业务数据 |
 | `tests/test_cli_error_hints.py` | CLI 领域错误呈现：可重复枚举选项（`leaves --status`/`search --type`）误填逗号时的人读与 JSON 可操作 hint、原错误码/消息/details 保留、自由文本标签排除，以及通用参数校验不被误分类 |
-| `tests/test_cli_doc.py` | CLI `doc` 终端只读文档正文：最新与指定历史修订、完整正文/元数据/SHA-256/可选备注、归档默认拒绝与 `--include-archived` 显式包含、未知文档/非法 ID/修订号错误信封、环境变量路径、缺库不初始化与只读不改业务数据 |
+| `tests/test_cli_doc.py` | CLI `doc`/`revision` 终端只读文档正文：最新与指定历史修订、按不可变修订 UUID 单读或双 ID 校验、完整正文/元数据/SHA-256/可选备注、归档默认拒绝与 `--include-archived` 显式包含、未知文档/修订或非法 ID/错配/修订号错误信封、环境变量路径、缺库不初始化与只读不改业务数据 |
 | `tests/test_mcp.py` | 23 个工具的注册与 schema（含搜索、归档/恢复、叶子工作队列、修订目录、脱敏审计时间线）、逐工具的只读/幂等/破坏性注解映射与关键说明、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
 | `tests/test_leaf_list.py` | `leaf_list` 的有效状态/认领读取时派生、actor 精确过滤、分支自身与后代范围、AND 过滤、稳定创建顺序与分页、归档默认隐藏与显式包含、错误码与凭据不泄漏 |
 | `tests/test_cursor_binding.py` | `v0.31.0` 树总览游标绑定焦点或全项目模式及深度、归档、休眠选项，改上下文、跨入口与旧格式拒绝；并保留 `v0.30.0` 叶子队列、检索、节点四节的查询范围绑定、等价参数和只读快照。`limit` 不属于绑定上下文。 |
@@ -127,7 +127,7 @@ uv tool run ruff format --check .
 | `tests/test_m3_features.py` | 搜索的中文/Unicode 命中、类型、分支子树范围（含直属和更深后代、不含兄弟）、有界片段、归档过滤与分页；归档隐藏/恢复边界、有效认领拒绝与事务回滚；休眠阈值与全子树活动汇总；来源更新提示；幂等重放/冲突/并发重试/失败不占键/凭据失效后的重放/记录不可改删；v2→v3 向前迁移与 v3 新高版本拒绝 |
 | `tests/test_snapshot.py` | JSON 导出摘要与重复导出一致性、全套数据与历史恢复（含活动认领凭证、fence 延续、升格来源、归档状态、旧修订/事件/幂等记录）、恢复后归档边界（归档叶子认领返回 `NOT_CLAIMABLE`、归档父分支下新增叶子返回 `ARCHIVED`）、篡改与非法快照拒绝且不污染目标、非覆盖已有工作区与 CLI 文件写出原子性 |
 | `tests/test_release_contract.py` | 发布/CI 工作流静态契约：第三方 `uses` 固定完整 commit SHA；CI 保留 Ubuntu/Windows × Python 3.10/3.14 与既定测试、Ruff 步骤；发布工作流保留标签/手动触发、只读默认权限、构建与干净环境/`uvx` 冒烟步骤、构建产物上传、受仓库变量保护的 OIDC 发布 job、最小权限且无密码/长期令牌 |
-| `tests/test_skill.py` | `SKILL.md` frontmatter、12000 字节体量预算、相对参考链接、工具参考覆盖全部暴露工具、恢复参考覆盖关键错误码与凭证保密提示，并锁定 `SKILL.md`/工具参考说明只读 CLI `leaves`、`overview`、`search`、`show`、`history` 的命令、参数、JSON 信封与不写边界，含 `history` 的 UTC 时间窗契约 |
+| `tests/test_skill.py` | `SKILL.md` frontmatter、10000 字节体量预算、相对参考链接、工具参考覆盖全部暴露工具、恢复参考覆盖关键错误码与凭证保密提示，并锁定 `SKILL.md`/工具参考说明只读 CLI `overview`、`leaves`、`search`、`show`、`doc`、`revision`、`revisions`、`history` 的命令、参数、JSON 信封与不写边界，含 `history` 的 UTC 时间窗契约 |
 
 ## 4. CLI 用法
 
@@ -170,6 +170,7 @@ Linux / macOS：
 .venv/bin/task-tree show <node-id> ~/work/my-project --json
 .venv/bin/task-tree doc <document-id> ~/work/my-project --revision 1
 .venv/bin/task-tree doc <document-id> ~/work/my-project --json
+.venv/bin/task-tree revision <revision-id> ~/work/my-project --json
 ```
 
 - `init` 在目标工作区创建 `.task-tree/tree.db` 与唯一主干根节点；重复初始化同一工作区幂等返回 `already_initialized: true`，不覆盖数据。省略 `--actor` 时依次读取 `TASK_TREE_ACTOR`、当前登录用户名，最后回退为 `owner`。`--json` 需放在 `init` 子命令之后；失败时输出 `{"ok": false, "error": {...}}` 并返回非零退出码。
@@ -310,7 +311,8 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、23 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.31.0`：树总览续页游标绑定规范化焦点及深度、归档与休眠选项，详见第 28 节；本地、分发与宿主边界见[v0.31.0 发布验证记录](evidence/v0.31.0-release-verification.md)。
+- 当前版本 `0.32.0`：按不可变修订 UUID 直接读取历史正文，`doc_get` 同时支持双 ID 校验，新增只读终端入口 `revision`，详见第 29 节；本地、分发与宿主边界见[v0.32.0 发布验证记录](evidence/v0.32.0-release-verification.md)。
+- 历史版本 `0.31.0`：树总览续页游标绑定规范化焦点及深度、归档与休眠选项，详见第 28 节；本地、分发与宿主边界见[v0.31.0 发布验证记录](evidence/v0.31.0-release-verification.md)。
 - 历史版本 `0.30.0`：列表续页游标绑定规范化查询范围，详见第 27 节；证据见[v0.30.0 发布验证记录](evidence/v0.30.0-release-verification.md)。
 - 历史版本 `0.29.1`：分支焦点总览的深度零与游标绑定契约补丁，详见第 26 节；证据见[v0.29.1 发布验证记录](evidence/v0.29.1-release-verification.md)。
 - 历史版本 `0.27.1`：修复 `v0.27.0` 安装冒烟工具清单遗漏，详见第 23 节；证据见[v0.27.1 发布验证记录](evidence/v0.27.1-release-verification.md)。`0.27.0` 仍为 MCP 修订目录功能的发布标签。
@@ -437,3 +439,9 @@ SQL 在已有 `WHERE project_id = ?` 后按 AND 追加 `created_at >= ?`（有�
 `tree_overview` 的旧概览编码只携带页偏移和规范化分支焦点；调用方改变 `max_depth`、`include_archived` 或 `dormant_after_days` 时，旧偏移仍被接受，可能落到不同节点序列的任意位置。领域现构造包含规范化 `branch_id`（或 `null`）、`max_depth`、`include_archived`、`dormant_after_days` 的上下文，用统一范围编码器写入 `next_cursor`，读页前同时校验范围 `tree_overview` 与完整上下文，失败为 `INVALID_ARGUMENT`、`details.field=cursor`。`limit` 可调整；等价焦点拼写可续页；旧概览游标、旧通用游标和其它视图的游标不再兼收。响应字段、查询与脱敏行为、23 个工具和 schema v3 均不变。
 
 先新增领域用例并实际观察到改深度、归档、休眠后仍错误成功，再更换实现；CLI/MCP 的正反例随后补齐并跑过，不能把这部分写成先红后绿。原有叶子、检索、节点范围绑定继续保留；`doc_revisions` 与 `event_list` 的方向和显式边界不变。完整本地回归、分发、安装、宿主及真实树回填见[v0.31.0 发布验证记录](evidence/v0.31.0-release-verification.md)。
+
+## 29. v0.32.0 按不可变修订 UUID 直读
+
+沉淀保存的 `source_doc_revision_id` 已是不可变修订主键，但此前 `TaskTree.doc_get(document_id, *, revision_no=None, include_archived=False)` 与 MCP/CLI 都要求先持有文档 ID；只拿来源引用回看正文要再枚举修订或猜修订号。现在 `doc_get` 的 `document_id` 可为 `None`，并新增可选 `revision_id`：只给 `revision_id` 时在同一只读事务中定位所属文档与修订号，再复用既有文档、归档、修订与响应查询；两个 UUID 同时给出时必须匹配，否则 `INVALID_ARGUMENT`、`details.field=document_id`。`revision_id` 与 `revision_no` 互斥，并用时以 `details.field=revision_id` 拒绝；两个选择器都缺时指向 `document_id`。非法 UUID 仍按参数错误，未知修订为 `NOT_FOUND`、实体 `document_revision`；归档由所属文档控制，仍须显式 `include_archived=true`。返回保持 `document`、`revision`、`latest_revision`、`is_latest` 与 `include_archived`，不修改正文、元数据或快照。
+
+CLI-only `task-tree revision <revision_id> [path]` 复用同一个 `doc_get(revision_id=...)`，保留 `--include-archived`、`--json` 与既有错误信封；旧 `task-tree doc` 保持兼容。它仍是只读入口，不是新的 MCP 工具；MCP 仍为 23 个工具、schema v3，无新表、迁移或写入口。领域 `tests/test_documents.py` 先新增用例并实际观察到旧签名拒绝 `revision_id` 等失败，再完成实现；CLI `tests/test_cli_doc.py`、MCP `tests/test_mcp.py` 与技能契约在实现后补齐，不记为先红后绿。完整本地回归、分发、安装、宿主及真实树回填见[v0.32.0 发布验证记录](evidence/v0.32.0-release-verification.md)。

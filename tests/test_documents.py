@@ -106,6 +106,73 @@ def test_empty_document_body_and_validation(tree, root_id, db_path):
         assert conn.execute("SELECT COUNT(*) FROM document_revisions").fetchone()[0] == 1
 
 
+def test_doc_get_locates_an_immutable_revision_without_its_document_id(tree, root_id, db_path):
+    created = tree.doc_create(root_id, title="Guide", content="v1 body")
+    document_id = created["document"]["id"]
+    first_id = created["revision"]["id"]
+    revised = tree.doc_revise(
+        document_id,
+        base_revision=1,
+        title="Guide v2",
+        content="v2 body",
+    )
+    latest_id = revised["revision"]["id"]
+    other = tree.doc_create(root_id, title="Other", content="other body")
+    archived_branch = tree.branch_add(root_id, title="Archived source")
+    archived = tree.doc_create(archived_branch["id"], title="Old notes", content="archived")
+    archived_revision_id = archived["revision"]["id"]
+    tree.branch_archive(archived_branch["id"])
+    before = tree.export_snapshot()["data"]
+
+    by_number = tree.doc_get(document_id, revision_no=1)
+    by_id = tree.doc_get(revision_id=first_id)
+    assert by_id == by_number
+    assert by_id["document"]["id"] == document_id
+    assert by_id["revision"]["id"] == first_id
+    assert by_id["revision"]["content"] == "v1 body"
+    assert by_id["latest_revision"] == 2
+    assert by_id["is_latest"] is False
+    assert tree.doc_get(document_id, revision_id=first_id) == by_number
+    assert tree.doc_get(revision_id=latest_id)["is_latest"] is True
+
+    unknown = "00000000-0000-0000-0000-000000000000"
+    missing = expect_error(ErrorCode.NOT_FOUND, tree.doc_get, revision_id=unknown)
+    assert missing.details == {"entity": "document_revision", "id": unknown}
+    missing_scoped = expect_error(
+        ErrorCode.NOT_FOUND, tree.doc_get, document_id, revision_id=unknown
+    )
+    assert missing_scoped.details == {"entity": "document_revision", "id": unknown}
+
+    no_selector = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_get)
+    assert no_selector.details["field"] == "document_id"
+    both = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_get,
+        revision_id=first_id,
+        revision_no=1,
+    )
+    assert both.details["field"] == "revision_id"
+    mismatch = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_get,
+        other["document"]["id"],
+        revision_id=first_id,
+    )
+    assert mismatch.details["field"] == "document_id"
+    for bad in ("", "not-a-revision", 123, True):
+        invalid = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_get, revision_id=bad)
+        assert invalid.details["field"] == "revision_id"
+
+    archived_error = expect_error(
+        ErrorCode.ARCHIVED, tree.doc_get, revision_id=archived_revision_id
+    )
+    assert archived_error.details == {"node_id": archived_branch["id"]}
+    included = tree.doc_get(revision_id=archived_revision_id, include_archived=True)
+    assert included["document"]["id"] == archived["document"]["id"]
+    assert included["revision"]["content"] == "archived"
+    assert tree.export_snapshot()["data"] == before
+
+
 def test_revise_is_append_only_and_optimistic(tree, root_id, db_path, clock):
     created = tree.doc_create(root_id, title="Guide", content="v1 body", note="first")
     doc_id = created["document"]["id"]

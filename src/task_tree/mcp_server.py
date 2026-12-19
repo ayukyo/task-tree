@@ -485,15 +485,40 @@ class TaskTreeMCPServer(MCPServer):
 
         @server.tool(
             name="doc_get",
-            description="Read a document revision's full content and metadata.",
+            description=(
+                "Read a document revision's full content and metadata. Select by document_id "
+                "(latest or revision_no), by immutable revision_id, or by a matching pair."
+            ),
             annotations=_read_annotations("Get document revision"),
             structured_output=False,
         )
         def doc_get(
-            document_id: Annotated[str, Field(description="Document id from node_get.")],
+            document_id: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Document id from node_get; omit when revision_id alone is supplied."
+                    )
+                ),
+            ] = None,
             revision_no: Annotated[
                 int | None,
-                Field(description="Specific revision number; omit for the latest revision."),
+                Field(
+                    description=(
+                        "Specific revision number; omit for the latest revision. "
+                        "Cannot be combined with revision_id."
+                    )
+                ),
+            ] = None,
+            revision_id: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Immutable revision UUID, such as a sediment's source_doc_revision_id. "
+                        "Locates its owning document; when document_id is also supplied they "
+                        "must match. Cannot be combined with revision_no."
+                    )
+                ),
             ] = None,
             include_archived: Annotated[
                 bool, Field(description="Allow reading a document from an archived node.")
@@ -503,6 +528,7 @@ class TaskTreeMCPServer(MCPServer):
                 lambda tree: tree.doc_get(
                     document_id,
                     revision_no=revision_no,
+                    revision_id=revision_id,
                     include_archived=include_archived,
                 )
             )

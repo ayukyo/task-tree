@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.32.0] - 2026-12-20
+
+### 新增
+
+- **让不可变修订 ID 成为可直接读取的入口。** 沉淀只保存 `source_doc_revision_id`，但 `doc_get` 原先必须先知道所属文档，再按编号或最新修订读取；追踪一条历史来源需要先找到节点并枚举修订目录。现在 `TaskTree.doc_get`、MCP `doc_get` 与 CLI 都接受修订 UUID：领域和 MCP 可用 `revision_id` 单独定位所属文档并读取当时正文，也可与匹配的 `document_id` 同用；两者指向不同文档时明确拒绝。`revision_no` 与 `revision_id` 互斥，缺选择器、非法 ID、未知修订沿用结构化 `INVALID_ARGUMENT`/`NOT_FOUND`，归档门禁仍按所属文档执行。
+- 新增 CLI-only `task-tree revision <revision_id> [path]`，人读标题与 JSON `command="revision"` 明确区分入口；现有 `task-tree doc`、按修订号读取、返回的 `document`/`revision`/`latest_revision`/`is_latest`、排序分页、快照格式与只读事务不变。仍为 23 个 MCP 工具、schema v3，不新增表、迁移、写入口或修订内容修改能力。
+
+### 测试与文档
+
+- 领域、CLI 与 MCP 回归覆盖按 ID 单独读取、匹配双选择器、最新/历史修订、编号互斥、错配、未知/非法 ID、归档默认拒绝/显式包含、缺库不初始化及读取前后快照不变。领域先红后绿，CLI 与 MCP 回归随后补齐。完整命令、边界与发布记录见[v0.32.0 发布验证记录](docs/evidence/v0.32.0-release-verification.md)。
+
 ## [0.31.0] - 2026-12-20
 
 ### 新增

@@ -43,6 +43,7 @@ def _seed_doc_workspace(workspace, db_path) -> tuple[TaskTree, dict]:
         "second_revision": revised["revision"],
         "archived": archived,
         "archived_document": archived_doc["document"],
+        "archived_revision": archived_doc["revision"],
     }
 
 
@@ -186,3 +187,86 @@ def test_doc_human_output_and_workspace_environment(workspace, db_path, monkeypa
         "Content:\nfirst revision body\nsecond line of the first revision\n"
     )
     assert "最新正文" not in earlier_output
+
+
+def test_revision_reads_by_immutable_id_in_json_and_human_output(
+    workspace, db_path, monkeypatch, capsys
+):
+    tree, data = _seed_doc_workspace(workspace, db_path)
+    before = tree.export_snapshot()["data"]
+    tree.close()
+    revision_id = data["first_revision"]["id"]
+
+    assert main(["revision", revision_id, str(workspace), "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["command"] == "revision"
+    assert payload["version"] == __version__
+    assert payload["workspace"] == str(workspace.resolve())
+    assert payload["document"] == data["document"]
+    assert payload["revision"] == {
+        **data["first_revision"],
+        "content": "first revision body\nsecond line of the first revision",
+    }
+    assert payload["latest_revision"] == 2
+    assert payload["is_latest"] is False
+
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(workspace))
+    assert main(["revision", revision_id]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    output = captured.out
+    assert output.splitlines()[0] == f"task-tree revision {__version__}"
+    assert f"Workspace: {workspace.resolve()}" in output
+    assert f"Document: {data['document']['id']}" in output
+    assert f"Node: {data['branch']['id']}" in output
+    assert "Role: material" in output
+    assert "Revision: 1 of 2 (not latest)" in output
+    assert f"Revision ID: {revision_id}" in output
+    assert "Title: Working guide" in output
+    assert "Note:\n  initial note" in output
+    assert output.endswith("Content:\nfirst revision body\nsecond line of the first revision\n")
+    assert "最新正文" not in output
+
+    reopened = TaskTree.open(db_path, actor="owner")
+    try:
+        assert reopened.export_snapshot()["data"] == before
+    finally:
+        reopened.close()
+
+
+def test_revision_reports_archives_missing_ids_and_workspace(workspace, db_path, capsys):
+    tree, data = _seed_doc_workspace(workspace, db_path)
+    tree.close()
+    archived = data["archived_revision"]["id"]
+
+    assert main(["revision", archived, str(workspace), "--json"]) == 1
+    archived_error = _json(capsys)
+    assert archived_error["ok"] is False
+    assert archived_error["error"]["code"] == "ARCHIVED"
+    assert archived_error["error"]["details"] == {"node_id": data["archived"]["id"]}
+
+    assert main(["revision", archived, str(workspace), "--include-archived", "--json"]) == 0
+    included = _json(capsys)
+    assert included["command"] == "revision"
+    assert included["revision"]["content"] == "archived body"
+    assert included["is_latest"] is True
+
+    unknown = "00000000-0000-0000-0000-000000000000"
+    assert main(["revision", unknown, str(workspace), "--json"]) == 1
+    missing = _json(capsys)
+    assert missing["ok"] is False
+    assert missing["error"]["code"] == "NOT_FOUND"
+    assert missing["error"]["details"] == {"entity": "document_revision", "id": unknown}
+
+    assert main(["revision", "not-a-revision", str(workspace), "--json"]) == 1
+    invalid = _json(capsys)
+    assert invalid["ok"] is False
+    assert invalid["error"]["code"] == "INVALID_ARGUMENT"
+    assert invalid["error"]["details"]["field"] == "revision_id"
+
+    empty = workspace.parent / "missing-revision-workspace"
+    assert main(["revision", unknown, str(empty), "--json"]) == 1
+    no_workspace = _json(capsys)
+    assert no_workspace["ok"] is False
+    assert no_workspace["error"]["code"] == "NOT_FOUND"
+    assert not (empty / ".task-tree").exists()

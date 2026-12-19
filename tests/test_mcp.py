@@ -102,7 +102,7 @@ EXPECTED_PARAMETERS = {
         "sediments_cursor",
         "include_archived",
     },
-    "doc_get": {"document_id", "revision_no", "include_archived"},
+    "doc_get": {"document_id", "revision_no", "revision_id", "include_archived"},
     "doc_revisions": {
         "document_id",
         "limit",
@@ -173,7 +173,7 @@ EXPECTED_REQUIRED = {
     "tree_overview": [],
     "leaf_list": [],
     "node_get": ["node_id"],
-    "doc_get": ["document_id"],
+    "doc_get": [],
     "doc_revisions": ["document_id"],
     "event_list": [],
     "branch_add": ["parent_id", "title"],
@@ -703,6 +703,33 @@ def test_all_tools_workflow_guards_and_persistence(tmp_path: Path) -> None:
         assert latest["revision"]["content"] == "# Design\n\nVersion two body."
         original = _success(await call("doc_get", document_id=document_id, revision_no=1))["data"]
         assert original["revision"]["content"] == "# Design\n\nVersion one body."
+        by_immutable_id = _success(await call("doc_get", revision_id=first_revision_id))["data"]
+        assert by_immutable_id == original
+        assert by_immutable_id["revision"]["id"] == first_revision_id
+        assert by_immutable_id["is_latest"] is False
+        scoped = _success(
+            await call("doc_get", document_id=document_id, revision_id=first_revision_id)
+        )["data"]
+        assert scoped == original
+        latest_by_id = _success(await call("doc_get", revision_id=revised["revision"]["id"]))[
+            "data"
+        ]
+        assert latest_by_id["document"]["id"] == document_id
+        assert latest_by_id["revision"]["revision_no"] == 2
+        assert latest_by_id["is_latest"] is True
+        _error(await call("doc_get"), "INVALID_ARGUMENT")
+        _error(
+            await call("doc_get", revision_id=first_revision_id, revision_no=1),
+            "INVALID_ARGUMENT",
+        )
+        missing = _error(
+            await call("doc_get", revision_id="00000000-0000-0000-0000-000000000000"),
+            "NOT_FOUND",
+        )
+        assert missing["error"]["details"] == {
+            "entity": "document_revision",
+            "id": "00000000-0000-0000-0000-000000000000",
+        }
 
         conflict = await call(
             "doc_revise",

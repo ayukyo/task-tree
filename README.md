@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.31.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.32.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.31.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.31.0" task-tree`.
+The version command should print `task-tree 0.32.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.32.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -142,6 +142,7 @@ The CLI is useful for checking the tree without opening an agent session. Add `-
 | `task-tree leaves [path] --status open --status blocked` | Show the work queue. Repeat `--status` to match several states. |
 | `task-tree show <node-id> [path]` | Show one node's status, children, document metadata, outputs, and sediments. |
 | `task-tree doc <document-id> [path] [--revision N]` | Read a document revision, newest by default. |
+| `task-tree revision <revision-id> [path]` | Read a historical revision directly from its immutable UUID without first locating its document. |
 | `task-tree revisions <document-id> [path]` | List a document's revision metadata without bodies. Add `--order asc` and revision bounds to replay oldest first. |
 | `task-tree search "release" [path] --branch <branch-id> --type document` | Search nodes, documents, outputs, and sediments. Repeat `--type` to combine kinds; `--branch` limits results to that branch subtree. |
 | `task-tree history [path] --type leaf.claimed --actor alice` | Read the audit timeline. `--type` and `--actor` accept repeated values. |
@@ -155,7 +156,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.31.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **23 MCP tools**; schema is v3. Opaque pagination cursors for `tree_overview`, `leaf_list`, `search`, and each `node_get` section are bound to the query context that produced them. Overview cursors bind the normalized branch focus plus `max_depth`, `include_archived`, and `dormant_after_days`; other list cursors bind their normalized filters or target. Repeating the same context with another `limit` is allowed; changing it or reusing another view's cursor returns `INVALID_ARGUMENT` and requires starting from the first page. Revision and event pages use explicit revision/sequence bounds. The read-only `event_list` MCP tool exposes sanitized audit metadata only; claim events never reveal raw claim ids or fences. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
+**v0.32.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **23 MCP tools**; schema is v3. `doc_get` can locate and read one historical revision from its immutable UUID, without first knowing its document, using the same archived-document boundary and response shape; the terminal offers `task-tree revision` for the same read. Opaque pagination cursors for `tree_overview`, `leaf_list`, `search`, and each `node_get` section remain bound to the query context that produced them; overview cursors also bind their render options. Changing context requires starting from the first page. Revision and event pages use explicit revision/sequence bounds. The read-only `event_list` MCP tool exposes sanitized audit metadata only; claim events never reveal raw claim ids or fences. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

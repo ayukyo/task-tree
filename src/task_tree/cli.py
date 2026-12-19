@@ -454,6 +454,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     doc.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
 
+    revision = sub.add_parser(
+        "revision",
+        help="Read one immutable document revision by UUID, without its document id.",
+    )
+    revision.add_argument(
+        "revision_id",
+        help="Immutable revision UUID, such as a sediment's source_doc_revision_id.",
+    )
+    revision.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    revision.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow reading a revision whose document belongs to an archived branch.",
+    )
+    revision.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
+
     revisions = sub.add_parser(
         "revisions",
         help="List one document's revision metadata, newest or oldest first, without content bodies.",
@@ -887,7 +910,7 @@ def _print_doc(payload: dict[str, object]) -> None:
     revision = payload["revision"]
     latest = payload["latest_revision"]
     state = "latest" if payload["is_latest"] else "not latest"
-    print(f"task-tree doc {__version__}")
+    print(f"task-tree {payload['command']} {__version__}")
     print(f"Workspace: {payload['workspace']}")
     print(f"Document: {document['id']}")
     print(f"Node: {document['node_id']}")
@@ -1170,6 +1193,35 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         payload = {
             "command": "doc",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_doc(payload)
+        return 0
+    if args.command == "revision":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.doc_get(
+                    revision_id=args.revision_id,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            _report_error(exc, json_mode=args.json)
+            return 1
+        payload = {
+            "command": "revision",
             "version": __version__,
             "workspace": str(Path(configured).expanduser().resolve()),
             **result,

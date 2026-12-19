@@ -287,6 +287,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.30.0` 为 `leaf_list`、`search` 和 `node_get` 各分节的不透明续页游标绑定规范化查询范围，保留 `limit` 可调、等价参数规范化与同视图稳定续页；改筛选、查询、节点或分节须从头读取。领域、CLI 与真实 MCP 协议回归通过；不增工具、写入口、表或迁移，仍 23 工具、schema v3。完整命令、失败尝试、分发、安装、宿主兼容性与真实树回填边界见[v0.30.0 发布验证记录](evidence/v0.30.0-release-verification.md)。
 
+### v0.32.0 按不可变修订 ID 读取历史正文（2026-12-20）
+
+`v0.32.0` 让 `TaskTree.doc_get`、MCP `doc_get` 与终端 `revision` 接受不可变修订 UUID。`revision_id` 可单独定位所属文档并读取当时修订；与 `document_id` 同用时须匹配，`revision_no` 与 `revision_id` 互斥；归档门禁、响应形状、旧按文档读取与只读性质保持，仍 23 个 MCP 工具、schema v3，不增写入口。完整源码基线、失败尝试、验证范围、分发、安装、宿主与真实树回填见[v0.32.0 发布验证记录](evidence/v0.32.0-release-verification.md)。
+
 ### v0.31.0 树总览续页上下文绑定（2026-12-20）
 
 `v0.31.0` 将 `tree_overview` 的续页游标绑定到规范化分支焦点或全项目模式以及 `max_depth`、`include_archived`、`dormant_after_days`。同一上下文可调整 `limit` 与等价 UUID 拼写；改深度、归档可见性、休眠阈值或跨入口/旧格式游标被拒绝。领域先红后绿，CLI 与 MCP 随后补齐回归；不增工具、写入口、表或迁移，仍 23 工具、schema v3。完整命令、分发、安装、宿主与真实树回填见[v0.31.0 发布验证记录](evidence/v0.31.0-release-verification.md)。

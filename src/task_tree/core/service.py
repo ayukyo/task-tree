@@ -1354,17 +1354,59 @@ class TaskTree:
 
     def doc_get(
         self,
-        document_id: str,
+        document_id: str | None = None,
         *,
         revision_no: int | None = None,
+        revision_id: str | None = None,
         include_archived: bool = False,
     ) -> dict[str, Any]:
-        doc_key = _require_id(document_id, "document_id")
+        """Read a document revision by document or immutable revision id.
+
+        A revision UUID alone locates its owning document. Supplying both ids
+        asserts that the revision belongs to that document. Revision numbers
+        and immutable revision ids are alternative selectors, never combined.
+        """
+
+        doc_key = _require_id(document_id, "document_id") if document_id is not None else None
+        revision_key = _require_id(revision_id, "revision_id") if revision_id is not None else None
+        if doc_key is None and revision_key is None:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "Either document_id or revision_id is required.",
+                details={"field": "document_id"},
+            )
         if revision_no is not None:
             revision_no = require_int(revision_no, "revision_no", minimum=1)
+        if revision_no is not None and revision_key is not None:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "revision_no and revision_id cannot be combined.",
+                details={"field": "revision_id"},
+            )
         include_archived = require_bool(include_archived, "include_archived")
 
         with self.db.read_tx() as conn:
+            requested: int | None = revision_no
+            if revision_key is not None:
+                owner = conn.execute(
+                    "SELECT document_id, revision_no FROM document_revisions WHERE id = ?",
+                    (revision_key,),
+                ).fetchone()
+                if owner is None:
+                    raise TaskTreeError(
+                        ErrorCode.NOT_FOUND,
+                        "Document revision was not found.",
+                        details={"entity": "document_revision", "id": revision_key},
+                    )
+                if doc_key is not None and doc_key != owner["document_id"]:
+                    raise TaskTreeError(
+                        ErrorCode.INVALID_ARGUMENT,
+                        "document_id and revision_id refer to different documents.",
+                        details={"field": "document_id"},
+                    )
+                doc_key = owner["document_id"]
+                requested = int(owner["revision_no"])
+            assert doc_key is not None
             doc = conn.execute(
                 "SELECT id, node_id, role, created_by, created_at FROM documents WHERE id = ?",
                 (doc_key,),
@@ -1387,7 +1429,8 @@ class TaskTree:
                     (doc_key,),
                 ).fetchone()[0]
             )
-            requested = latest if revision_no is None else revision_no
+            if requested is None:
+                requested = latest
             revision = conn.execute(
                 """
                 SELECT id, revision_no, title, content, content_sha256, note, created_by, created_at

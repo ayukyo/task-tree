@@ -227,6 +227,20 @@ def test_skill_documents_terminal_doc_reader() -> None:
     assert "不初始化" in tools
 
 
+def test_skill_documents_immutable_revision_lookup() -> None:
+    skill = SKILL.read_text(encoding="utf-8")
+    tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
+    assert "task-tree revision" in skill
+    assert "task-tree revision" in tools
+    assert "source_doc_revision_id" in skill
+    assert "revision_id" in tools
+    assert "互斥" in tools
+    assert "不是 MCP 工具" in tools
+    assert "不认领" in tools
+    assert "不初始化" in tools
+    assert 'command="revision"' in tools
+
+
 def test_skill_documents_terminal_revision_listing() -> None:
     skill = SKILL.read_text(encoding="utf-8")
     tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")

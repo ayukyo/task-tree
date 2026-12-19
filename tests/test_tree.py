@@ -60,6 +60,53 @@ def test_hierarchy_overview_bfs_counts_and_child_summary(tree, root_id, clock):
     assert detail["active_claim"] is None
 
 
+def test_node_get_returns_root_to_parent_ancestors(tree, root_id):
+    branch = tree.branch_add(root_id, title="Context branch")
+    nested = tree.branch_add(branch["id"], title="Nested branch")
+    leaf = tree.leaf_add(nested["id"], title="Nested leaf")
+
+    root_detail = tree.node_get(root_id)
+    assert root_detail["ancestors"] == []
+    assert set(root_detail) == {
+        "node",
+        "effective_status",
+        "active_claim",
+        "source_update",
+        "ancestors",
+        "children",
+        "documents",
+        "outputs",
+        "sediments",
+    }
+
+    detail = tree.node_get(leaf["id"])
+    assert detail["node"]["parent_id"] == nested["id"]
+    assert detail["ancestors"] == [
+        {"id": root_id, "kind": "branch", "title": "Test project", "archived_at": None},
+        {"id": branch["id"], "kind": "branch", "title": "Context branch", "archived_at": None},
+        {"id": nested["id"], "kind": "branch", "title": "Nested branch", "archived_at": None},
+    ]
+
+
+def test_node_get_ancestors_report_archive_only_on_archived_branch(tree, root_id):
+    branch = tree.branch_add(root_id, title="Archived ancestor")
+    nested = tree.branch_add(branch["id"], title="Nested branch")
+    leaf = tree.leaf_add(nested["id"], title="Leaf below archive")
+    archived = tree.branch_archive(branch["id"])
+
+    with pytest.raises(TaskTreeError) as exc_info:
+        tree.node_get(leaf["id"])
+    assert exc_info.value.code == ErrorCode.ARCHIVED
+
+    ancestors = tree.node_get(leaf["id"], include_archived=True)["ancestors"]
+    assert [item["id"] for item in ancestors] == [root_id, branch["id"], nested["id"]]
+    assert [item["archived_at"] for item in ancestors] == [
+        None,
+        archived["archived_at"],
+        None,
+    ]
+
+
 def test_overview_depth_and_node_limit_pagination(tree, root_id):
     plan = tree.branch_add(root_id, title="Plan")
     leaf_b = tree.leaf_add(root_id, title="B")

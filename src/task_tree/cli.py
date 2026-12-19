@@ -827,6 +827,16 @@ def _print_show(payload: dict[str, object]) -> None:
     print(f"Node: [{'; '.join(qualifiers)}] {node['title']}")
     print(f"ID: {node['id']}")
     print(f"Parent: {node['parent_id'] if node['parent_id'] is not None else '(trunk)'}")
+    ancestors = payload["ancestors"]
+    if ancestors:
+        trail = " > ".join(
+            f"[{'; '.join([item['kind'], 'archived'] if item['archived_at'] is not None else [item['kind']])}] "
+            f"{item['title']} ({item['id']})"
+            for item in ancestors
+        )
+        print(f"Ancestors: {trail}")
+    else:
+        print("Ancestors: (none)")
     print(f"Revision: {node['revision']}")
     if node["archived_at"] is not None:
         print(f"Archived at: {node['archived_at']}")

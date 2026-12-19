@@ -77,6 +77,15 @@ def test_show_json_mirrors_node_get_sections_and_is_read_only(workspace, db_path
         assert leaf_payload["node"]["id"] == data["leaf"]["id"]
         assert leaf_payload["node"]["kind"] == "leaf"
         assert leaf_payload["node"]["title"] == "Context leaf"
+        assert [item["id"] for item in leaf_payload["ancestors"]] == [
+            data["root_id"],
+            data["branch"]["id"],
+        ]
+        assert [item["title"] for item in leaf_payload["ancestors"]] == [
+            "CLI Show",
+            "Context branch",
+        ]
+        assert all(item["kind"] == "branch" for item in leaf_payload["ancestors"])
         assert leaf_payload["effective_status"] == "in_progress"
         assert leaf_payload["active_claim"] == {
             "actor": "owner",
@@ -322,6 +331,10 @@ def test_show_human_output_and_workspace_environment(workspace, db_path, monkeyp
     assert output.splitlines()[0] == f"task-tree show {__version__}"
     assert f"Workspace: {workspace.resolve()}" in output
     assert "Node: [leaf; in_progress] Context leaf" in output
+    assert (
+        f"Ancestors: [branch] CLI Show ({data['root_id']}) > "
+        f"[branch] Context branch ({data['branch']['id']})"
+    ) in output
     assert f"Active claim: owner until {data['claim']['expires_at']}" in output
     assert "Outputs: 1 shown" in output
     assert f"- [note] Context output ({data['output']['id']})" in output
@@ -333,6 +346,7 @@ def test_show_human_output_and_workspace_environment(workspace, db_path, monkeyp
     assert main(["show", data["branch"]["id"]]) == 0
     branch_output = capsys.readouterr().out
     assert "Node: [branch] Context branch" in branch_output
+    assert f"Ancestors: [branch] CLI Show ({data['root_id']})" in branch_output
     assert "Brief:" in branch_output
     assert "Read this branch before working." in branch_output
     assert "Children: 1 shown" in branch_output
@@ -348,6 +362,7 @@ def test_show_human_output_and_workspace_environment(workspace, db_path, monkeyp
     assert main(["show", data["archived"]["id"], "--include-archived"]) == 0
     archived_output = capsys.readouterr().out
     assert "archived" in archived_output
+    assert f"Ancestors: [branch] CLI Show ({data['root_id']})" in archived_output
     assert "Archived context leaf" in archived_output
 
 

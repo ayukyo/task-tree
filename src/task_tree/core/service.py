@@ -591,6 +591,24 @@ class TaskTree:
         ).fetchone()
         return row is not None
 
+    @staticmethod
+    def _ancestor_briefs(conn: Any, parent_id: str | None) -> list[dict[str, Any]]:
+        if parent_id is None:
+            return []
+        rows = conn.execute(
+            """
+            WITH RECURSIVE chain(id, parent_id, kind, title, archived_at, depth) AS (
+                SELECT id, parent_id, kind, title, archived_at, 0 FROM nodes WHERE id = ?
+                UNION ALL
+                SELECT p.id, p.parent_id, p.kind, p.title, p.archived_at, chain.depth + 1
+                FROM nodes p JOIN chain ON p.id = chain.parent_id
+            )
+            SELECT id, kind, title, archived_at FROM chain ORDER BY depth DESC
+            """,
+            (parent_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
     def _require_branch(self, conn: Any, node_id: str, now: str) -> Any:
         row = self._node_row(conn, node_id, now)
         if row["kind"] != "branch":
@@ -1197,6 +1215,7 @@ class TaskTree:
         with self.db.read_tx() as conn:
             _, now = self._now_pair()
             row = self._node_row(conn, node_key, now)
+            ancestors = self._ancestor_briefs(conn, row["parent_id"])
             if not include_archived and self._is_archived(conn, node_key):
                 raise TaskTreeError(
                     ErrorCode.ARCHIVED,
@@ -1319,6 +1338,7 @@ class TaskTree:
 
             return {
                 "node": self._node_dict(row),
+                "ancestors": ancestors,
                 "effective_status": row["effective_status"],
                 "active_claim": active_claim,
                 "source_update": source_update,

@@ -785,6 +785,20 @@ def test_all_tools_workflow_guards_and_persistence(tmp_path: Path) -> None:
 
         leaf_detail = _success(await call("node_get", node_id=leaf_id))["data"]
         assert leaf_detail["effective_status"] == "in_progress"
+        assert leaf_detail["ancestors"] == [
+            {
+                "id": root_id,
+                "kind": "branch",
+                "title": "MCP test",
+                "archived_at": None,
+            },
+            {
+                "id": plan["id"],
+                "kind": "branch",
+                "title": "Plan",
+                "archived_at": None,
+            },
+        ]
         assert leaf_detail["active_claim"]["actor"] == "alice"
         assert "claim_id" not in leaf_detail["active_claim"]
         assert "fence" not in leaf_detail["active_claim"]

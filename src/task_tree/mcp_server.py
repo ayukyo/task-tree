@@ -434,7 +434,8 @@ class TaskTreeMCPServer(MCPServer):
         @server.tool(
             name="node_get",
             description=(
-                "Read one node's metadata, effective status, active claim summary, and "
+                "Read one node's metadata, ordered root-to-parent ancestor summaries, "
+                "effective status, active claim summary, and "
                 "paginated lists of child nodes, document metadata, outputs and sediments. "
                 "Document bodies are not included; use doc_get. For a leaf created from a "
                 "managed document, source_update reports whether the source has newer revisions."

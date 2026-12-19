@@ -287,6 +287,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.30.0` 为 `leaf_list`、`search` 和 `node_get` 各分节的不透明续页游标绑定规范化查询范围，保留 `limit` 可调、等价参数规范化与同视图稳定续页；改筛选、查询、节点或分节须从头读取。领域、CLI 与真实 MCP 协议回归通过；不增工具、写入口、表或迁移，仍 23 工具、schema v3。完整命令、失败尝试、分发、安装、宿主兼容性与真实树回填边界见[v0.30.0 发布验证记录](evidence/v0.30.0-release-verification.md)。
 
+### v0.33.0 节点祖先路径（2026-12-20）
+
+`v0.33.0` 让 `TaskTree.node_get`、MCP `node_get` 与终端 `show` 同时返回顶层 `ancestors`，按根到直接父节点排序；每项仅含 `id`、`kind`、`title` 与自身 `archived_at`。根为空数组，目标自身不在路径中，摘要不展开文档或认领；归档门禁、四节分页与旧字段保持，仍 23 个 MCP 工具、schema v3，不增表、迁移或写入口。领域与 CLI 回归在实现后通过，随后补齐 MCP 与技能契约，没有把语法错误或预期错误包装成有效红测。完整验证、发布安装、真实宿主读取和真实树回填见[v0.33.0 发布验证记录](evidence/v0.33.0-release-verification.md)。
+
 ### v0.32.0 按不可变修订 ID 读取历史正文（2026-12-20）
 
 `v0.32.0` 让 `TaskTree.doc_get`、MCP `doc_get` 与终端 `revision` 接受不可变修订 UUID。`revision_id` 可单独定位所属文档并读取当时修订；与 `document_id` 同用时须匹配，`revision_no` 与 `revision_id` 互斥；归档门禁、响应形状、旧按文档读取与只读性质保持，仍 23 个 MCP 工具、schema v3，不增写入口。完整源码基线、失败尝试、验证范围、分发、安装、宿主与真实树回填见[v0.32.0 发布验证记录](evidence/v0.32.0-release-verification.md)。

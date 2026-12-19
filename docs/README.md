@@ -112,6 +112,7 @@
 | [v0.30.0-release-verification.md](evidence/v0.30.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.30.0` 把 `leaf_list`、`search` 与 `node_get` 分节游标绑定到规范化查询范围，记录先红后绿的领域回归、Windows/WSL 结果、发布安装、宿主与真实树回填。 |
 | [v0.31.0-release-verification.md](evidence/v0.31.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.31.0` 把 `tree_overview` 续页游标绑定到焦点、深度、归档与休眠上下文；记录领域先红后绿、CLI/MCP 回归、分发安装、宿主与真实树回填。 |
 | [v0.32.0-release-verification.md](evidence/v0.32.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.32.0` 支持按不可变修订 UUID 直接读取历史正文；记录领域先红后绿、CLI/MCP 回归、分发安装、宿主与真实树回填。 |
+| [v0.33.0-release-verification.md](evidence/v0.33.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.33.0` 在节点读取中返回祖先路径；记录回归、分发安装、真实宿主定点读取与真实树回填。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | 各已发布版本的变更、测试、边界与已知限制。 |
 
 ## 维护约定

@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.21.0] - 2026-12-19
+
+### 新增
+
+- **审计历史支持按序号增量续读。** 领域 `TaskTree.event_list` 新增可选 `after_seq`，CLI `task-tree history` 新增 `--after SEQ`，仅返回序号严格大于下界的事件。`0` 可用于全量扫描；与 `--before`、类型、actor、实体和时间条件按 AND 在分页前组合；反向边界返回 `INVALID_ARGUMENT`，相等为合法空窗。`filters` 兼容追加 `after_seq` 或 `null`。向更早分页时保持同一下界，读完新事件切片后调用方再推进游标；`next_before` 只用于翻页。无新增 MCP 工具（仍 21 个）、表、schema 变更（仍 v3）、事件或写路径。
+- **契约测试与同步文档。** 领域与 CLI 测试覆盖严格下界、`0`、等值空窗、反向与类型校验、跨页复用与组合筛选、不写事件和凭据不泄露；同步技能参考、入口文档、需求、架构与开发说明。详见[v0.21.0 发布验证记录](docs/evidence/v0.21.0-release-verification.md)。
+
 ## [0.20.0] - 2026-12-19
 
 ### 新增

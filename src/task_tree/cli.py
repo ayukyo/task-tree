@@ -449,6 +449,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show only events with a lower sequence number, for the next page.",
     )
     history.add_argument(
+        "--after",
+        dest="after_seq",
+        type=int,
+        default=None,
+        help=(
+            "Show only events with a higher sequence number (minimum 0), for incremental "
+            "reads. Combine with --before to page through the selected slice."
+        ),
+    )
+    history.add_argument(
         "--type",
         dest="event_type",
         action="append",
@@ -833,6 +843,8 @@ def _print_history(payload: dict[str, object]) -> None:
         selected.append(f"since={filters['since']}")
     if filters["until"] is not None:
         selected.append(f"until={filters['until']}")
+    if filters["after_seq"] is not None:
+        selected.append(f"after_seq={filters['after_seq']}")
     if selected:
         print("Filters: " + ", ".join(selected))
     print(f"Events: {len(events)} shown (newest first, metadata only, payloads omitted)")
@@ -1111,6 +1123,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = tree.event_list(
                     limit=args.limit,
                     before_seq=args.before_seq,
+                    after_seq=args.after_seq,
                     event_type=event_type,
                     actor=actor,
                     event_types=event_types,

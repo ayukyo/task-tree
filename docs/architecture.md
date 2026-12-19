@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`0.1.0` 交付 17 个工具；`v0.2.0` 交付搜索、归档/恢复、休眠/来源提示、幂等键与快照导出/导入，工具面 20 个、schema v3；`v0.3.0` 交付 M4 分发与安装验证；`v0.4.0` 增加只读 `active_claim`；`v0.4.1` 校准工具安全注解；`v0.5.0` 新增只读 `leaf_list`；`v0.6.0` 新增只读 CLI 诊断 `doctor`；`v0.7.0` 新增 CLI 终端工作队列 `leaves`；`v0.7.1` 补齐宿主可见技能文档；`v0.8.0` 新增 CLI 终端只读树总览 `overview`；`v0.9.0` 新增 CLI 终端只读知识检索 `search`；`v0.9.1` 修复技能参考成功响应示例版本漂移并补契约测试；`v0.10.0` 新增 CLI 终端只读节点上下文 `show`（第 6.14 节）；`v0.11.0` 新增 CLI 终端只读文档正文 `doc`（第 6.15 节）；`v0.12.0` 新增 CLI 终端只读修订目录 `revisions`（第 6.16 节）；`v0.13.0` 为领域/MCP/CLI 搜索增加可选类型分面（第 6.7、6.13 节）；`v0.14.0` 为 `leaf_list`/`leaves` 增加多状态筛选；`v0.15.0` 新增终端只读审计时间线 `history`；`v0.16.0` 修复历史审计多值过滤；`v0.16.1` 校准文档语义；`v0.16.2` 按 PEP 639 发布包许可证元数据（第 6.20 节）；`v0.18.0` 为领域/MCP/CLI 搜索增加可选分支子树范围过滤（第 6.7、6.21 节）；`v0.19.0` 为只读审计历史增加实体过滤（第 6.22 节）；`v0.19.1` 将技能的错误恢复矩阵和快照命令细节迁到按需参考（第 6.23 节）；`v0.20.0` 为只读审计历史增加可选时间窗（第 6.24 节），MCP 工具面保持，共 21 个工具，schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗；`v0.21.0` 为同一只读历史增加增量续读下界 `after_seq`/`--after`（第 6.25 节），MCP 工具面保持，共 21 个工具，schema v3 与写路径不变 |
 | 更新日期 | 2026-12-19 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -553,6 +553,7 @@ TaskTree.event_list(
     entity_id=None,
     since=None,
     until=None,
+    after_seq=None,
 )
 ```
 
@@ -581,3 +582,7 @@ SQL 的 `SELECT` 始终包含 `payload_json` 供认领事件提取叶子引用�
 ## 6.24 v0.20.0 只读审计时间窗
 
 `TaskTree.event_list(..., since: str | None = None, until: str | None = None)` 在读取前校验两端：仅接受单个带显式 UTC 偏移的 ISO 8601 时间戳（字符串 1–64 字符、单行），由既有 `format_time` 归一成 UTC、毫秒精度、`Z` 后缀的存储比较格式；超过毫秒的精度截断。SQL 在同一 `WHERE project_id = ?` 下追加 `created_at >= ?` / `created_at < ?`；下界含、上界不含，省略端不设界，`since > until` 在打开读取事务前返回 `INVALID_ARGUMENT`（`field=until`），相等窗口合法且不命中记录。序号、类型、actor 与时间窗先在 SQL 过滤；流式认领事件规范化后的实体过滤、完整页判定与 `next_before` 不变。响应白名单与 `filters` 保留旧键，追加规范化的 `since`/`until` 字符串或 `null`。CLI `history` 的 `--since`/`--until` 直接透传；MCP 仍为 21 个工具，没有新增表、字段、事件、任务写入或凭据披露，打开已有数据库仍做正常迁移检查。证据见[v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md)。
+
+## 6.25 v0.21.0 增量审计续读
+
+`TaskTree.event_list(..., after_seq: int | None = None)` 是只读历史的严格增量下界。参数必须为非负整数（最小 `0`，拒绝布尔、负数与非整数），在 SQL 与 `before_seq`、类型、actor、时间窗按 AND 追加 `seq > ?`；`after_seq == before_seq` 合法且不命中，反向组合在打开读取事务前返回 `INVALID_ARGUMENT`（`field=before_seq`）。先过滤再分页、脱敏认领事件规范化后的实体过滤、完整页判定和 `next_before` 保持。`filters` 兼容追加 `after_seq` 整数或 `null`；调用方在更早分页时复用同一个下界，读完新事件切片后才推进到本批最大序号。CLI `history --after SEQ` 直接透传并显示当前下界；MCP 仍 21 个工具，无新表、字段、事件、写入或凭据披露，打开已有数据库仍做正常迁移检查。证据见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)。

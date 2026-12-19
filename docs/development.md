@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.20.0`** 为只读审计历史增加可选时间窗。领域 `TaskTree.event_list` 与 CLI `task-tree history` 新增 `since`/`until`（CLI 为 `--since`/`--until`）；只接受带显式 UTC 偏移的 ISO 8601 时间戳，归一成 UTC 毫秒精度 `Z` 字符串，下界含、上界不含。时间条件与类型、actor 在 SQL 按 AND 组合，脱敏实体过滤与分页沿用；`filters` 追加规范化边界。不新增事件、MCP 工具（仍 21 个）、表、schema v3 或写路径。本版验证见[v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md)；`v0.19.1` 的技能按需加载、`v0.19.0` 的实体过滤、`v0.18.0` 的分支范围搜索与更早版本的边界见各自历史记录。
+> 当前实现进度：**`v0.21.0`** 为只读审计历史增加按序号增量续读。领域 `TaskTree.event_list` 与 CLI `task-tree history` 新增 `after_seq`/`--after SEQ`，只返回序号严格大于下界的事件（最小 `0`），可与 `before_seq`、类型、actor、实体及时间条件在分页前按 AND 组合。反向与非法边界返回 `INVALID_ARGUMENT`，相等为合法空窗；`filters` 追加 `after_seq` 或 `null`，续页保持同一下界。不新增事件、MCP 工具（仍 21 个）、表、schema v3 或写路径。本版验证见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)；`v0.20.0` 的只读时间窗、更早版本与历史边界见各自记录。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,18 +14,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.20.0` 只读审计时间窗版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **274** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、类型分面与分支范围、节点上下文、文档阅读、修订目录、历史审计及多值/实体/时间窗筛选、包元数据、SKILL 契约、文档治理契约、M3 测试与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **284** 个用例（含 MCP stdio 协议测试）；Ruff、格式与锁一致性检查通过。`v0.19.1` 的 265/275、`v0.19.0` 的 263/273、`v0.18.0` 的 253/263、`v0.16.2` 的 246/256、`v0.16.1` 文档补丁的 243/253、`v0.16.0` 发布时的 240/250 及更早数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.21.0` 增量审计续读版本上直接验证过的组合包括：Windows + CPython 3.15.0 的 **281** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点上下文、文档阅读、修订目录、历史审计及多值/实体/时间窗与增量续读、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **291** 个用例（含 MCP stdio 协议测试）；Ruff、格式与锁一致性检查通过。`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273、`v0.18.0` 的 253/263 及更早数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.20.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.20.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md)）：
+当前可从 `v0.21.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.21.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.20.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.21.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.20.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.21.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-19 `v0.20.0` 的本地回归，当前测试共 **284 个用例**（`pytest` 收集口径；WSL2 完整套件 284 passed，Windows 排除 `tests/test_mcp.py` 后 274 passed）。本版增加 `history` 时间窗的领域、CLI 与技能文档契约测试；`v0.19.1` 的 265/275、`v0.19.0` 的 263/273、`v0.18.0` 的 253/263、`v0.16.2` 的 256/246 及更早数字保留在对应证据中。当前测试文件覆盖如下：
+截至 2026-12-19 `v0.21.0` 的本地回归，当前测试共 **291 个用例**（`pytest` 收集口径；WSL2 完整套件 291 passed，Windows 排除 `tests/test_mcp.py` 后 281 passed）。本版增加 `history --after` 的严格下界、参数校验、反向窗口、组合分页与 CLI 契约测试；`v0.20.0` 的 274/284、`v0.19.1` 的 265/275、`v0.19.0` 的 263/273 及更早数字保留在对应证据中。当前测试文件覆盖如下：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -121,7 +121,7 @@ uv tool run ruff format --check .
 | `tests/test_cli_doc.py` | CLI `doc` 终端只读文档正文：最新与指定历史修订、完整正文/元数据/SHA-256/可选备注、归档默认拒绝与 `--include-archived` 显式包含、未知文档/非法 ID/修订号错误信封、环境变量路径、缺库不初始化与只读不改业务数据 |
 | `tests/test_mcp.py` | 21 个工具的注册与 schema（含搜索、归档/恢复、叶子工作队列）、逐工具的只读/幂等/破坏性注解映射与关键说明、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
 | `tests/test_leaf_list.py` | `leaf_list` 的有效状态/认领读取时派生、actor 精确过滤、分支自身与后代范围、AND 过滤、稳定创建顺序与分页、归档默认隐藏与显式包含、错误码与凭据不泄漏 |
-| `tests/test_docs_contract.py` | `AGENTS.md`、README、docs 入口的当前稳定版与本包版本一致；登记的 MCP 工具数与 `_register_tools` 实际注册的 `@server.tool(name=...)` 数量一致且无重复；架构与开发说明的 `event_list` 当前签名含时间窗参数；发布收尾的共享主干摘要保鲜约定存在于 AGENTS、CONTRIBUTING、开发说明与开发计划，AGENTS 明示 `doc_revise`、`base_revision`、保留旧修订与不回改发布标签；不导入 MCP SDK，不锁历史发布测试计数或细节。 |
+| `tests/test_docs_contract.py` | `AGENTS.md`、README、docs 入口的当前稳定版与本包版本一致；登记的 MCP 工具数与 `_register_tools` 实际注册的 `@server.tool(name=...)` 数量一致且无重复；架构与开发说明的 `event_list` 当前签名含时间窗与增量下界参数；发布收尾的共享主干摘要保鲜约定存在于 AGENTS、CONTRIBUTING、开发说明与开发计划，AGENTS 明示 `doc_revise`、`base_revision`、保留旧修订与不回改发布标签；不导入 MCP SDK，不锁历史发布测试计数或细节。 |
 | `tests/test_m3_features.py` | 搜索的中文/Unicode 命中、类型、分支子树范围（含直属和更深后代、不含兄弟）、有界片段、归档过滤与分页；归档隐藏/恢复边界、有效认领拒绝与事务回滚；休眠阈值与全子树活动汇总；来源更新提示；幂等重放/冲突/并发重试/失败不占键/凭据失效后的重放/记录不可改删；v2→v3 向前迁移与 v3 新高版本拒绝 |
 | `tests/test_snapshot.py` | JSON 导出摘要与重复导出一致性、全套数据与历史恢复（含活动认领凭证、fence 延续、升格来源、归档状态、旧修订/事件/幂等记录）、恢复后归档边界（归档叶子认领返回 `NOT_CLAIMABLE`、归档父分支下新增叶子返回 `ARCHIVED`）、篡改与非法快照拒绝且不污染目标、非覆盖已有工作区与 CLI 文件写出原子性 |
 | `tests/test_release_contract.py` | 发布/CI 工作流静态契约：第三方 `uses` 固定完整 commit SHA；CI 保留 Ubuntu/Windows × Python 3.10/3.14 与既定测试、Ruff 步骤；发布工作流保留标签/手动触发、只读默认权限、构建与干净环境/`uvx` 冒烟步骤、构建产物上传、受仓库变量保护的 OIDC 发布 job、最小权限且无密码/长期令牌 |
@@ -308,7 +308,8 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、21 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.20.0`：`event_list`/`history` 只读时间窗，详见第 15 节；本地与发布证据见[v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md)。
+- 当前版本 `0.21.0`：`event_list`/`history` 增量审计续读，详见第 16 节；本地与发布证据见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)。
+- 历史版本 `0.20.0`：`event_list`/`history` 只读时间窗，详见第 15 节；证据见[v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md)。
 - 历史版本 `0.19.1`：技能文档按需加载补丁。常驻 `SKILL.md` 为 9,876 个 UTF-8 字节，低于收紧后的 10,000 字节预算；逐错误码恢复矩阵与快照命令细节保留在按需参考，安全边界、核心协议与停写红线仍在主文。仅文档、版本元数据与契约测试变化；历史证据见[v0.19.1 发布验证记录](evidence/v0.19.1-release-verification.md)。
 - 历史版本 `0.19.0`：领域 `TaskTree.event_list` 与 CLI `history` 增加可选实体类型/UUID 过滤；按脱敏后的实体字段匹配并与事件类型/actor 条件取交集，流式过滤后分页；归档边界、响应白名单、凭据隐藏、schema v3、21 个 MCP 工具与写路径不变。证据见[v0.19.0 发布验证记录](evidence/v0.19.0-release-verification.md)。
 - 历史版本 `0.18.0`：领域 `TaskTree.search` 增加可选 `branch_id`，MCP `search` 同名参数与 CLI `--branch` 透传；只命中分支自身及后代，有类型过滤时取交集，均在分页前；证据见[v0.18.0 发布验证记录](evidence/v0.18.0-release-verification.md)。
@@ -354,3 +355,9 @@ TaskTree.event_list(self, *, limit=20, before_seq=None, event_type=None, actor=N
 SQL 在已有 `WHERE project_id = ?` 后按 AND 追加 `created_at >= ?`（有下界时）与 `created_at < ?`（有上界时），故起点包含、终点不包含；省略一端不设界。时间、序号、类型与 actor 在 SQL 读取时收窄；认领事件到叶子的规范化和实体精确过滤继续流式执行，收满页后再遇见匹配才标记 `has_more` 并返回页尾 `seq` 作为 `next_before`。时间窗不是服务端游标状态：续页必须继续传同一组过滤条件。结果新增 `filters.since` 与 `filters.until`（规范化字符串，未指定为 `null`）；事件响应字段、脱敏、缺库不初始化与已有库迁移检查不变。
 
 领域与 CLI 对等测试覆盖偏移归一、边界毫秒（起含止不含）、单边窗口、空窗、反向窗口、畸形与无时区输入、越界精度截断、与类型/actor/实体 OR/AND 维度及分页、归档事件和凭据隐藏；技能参考契约固定 `--since`/`--until` 文档。MCP 仍 21 个工具、schema 仍 v3、无表/事件/写路径变更。测试先行、最终回归、发布与宿主验证事实见[v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md)。
+
+## 16. v0.21.0 增量审计续读
+
+`TaskTree.event_list` 在当前签名末尾增加 `after_seq=None`；CLI `task-tree history` 增加 `--after SEQ`。参数必须为最小 `0` 的非负整数，拒绝布尔与非整数；SQL 在既有 `WHERE project_id = ?` 后按 AND 追加 `seq > ?`，与 `before_seq`、类型、actor、时间窗一起先过滤再分页。`after_seq == before_seq` 是合法空窗口，`after_seq > before_seq` 以 `field=before_seq` 返回 `INVALID_ARGUMENT`。认领事件规范化后的实体过滤、完整页判定与 `next_before` 不变；续页保持同一下界，读完新事件切片后才由调用方把游标推进到本批最大序号。`filters` 兼容追加 `after_seq` 或 `null`。
+
+领域与 CLI 测试覆盖严格下界、`0` 全量、单边、相等空窗、反向与类型校验、`after_seq` + `before_seq` 跨页时复用下界、与 actor/type/entity/time 的组合筛选、只读不写事件及凭据隐藏；技能参考契约固定 `--after` 文档。MCP 仍 21 个工具、schema 仍 v3、无表/事件/写路径变更。测试先行、最终回归、发布与宿主验证事实见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)。

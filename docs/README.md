@@ -2,7 +2,7 @@
 
 > 语言 / Language：**简体中文** | [English README](../README.md)
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.20.0` 为只读审计时间窗（2026-12-19）**：领域 `event_list` 与 CLI `history` 新增可选 `since`/`until`（`--since`/`--until`），要求带显式 UTC 偏移的 ISO 8601，起点含、终点不含，先过滤再分页；不新增事件、MCP 工具面为 21 个工具、schema v3 或写路径。**`v0.19.1`（历史版本）** 将技能错误恢复与快照命令细节迁到按需参考；**`v0.19.0`** 为审计历史增加实体过滤。历史发布说明、兼容性与证据见下表和对应版本记录；PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.21.0` 为增量审计续读（2026-12-19）**：领域 `event_list` 与 CLI `history` 新增可选 `after_seq`/`--after SEQ`，只返回序号严格大于下界的事件；`0` 合法，续页保持同一下界，读完新切片再推进到本批最大序号，先过滤再分页；不新增事件、MCP 工具面为 21 个工具、schema v3 或写路径。**`v0.20.0`（历史版本）** 增加只读审计时间窗；**`v0.19.1`** 将技能错误恢复与快照命令细节迁到按需参考；**`v0.19.0`** 为审计历史增加实体过滤。历史发布说明、兼容性与证据见下表和对应版本记录；PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 
@@ -42,7 +42,9 @@
 34. [v0.18.0 发布验证记录](evidence/v0.18.0-release-verification.md) —— 分支范围搜索的测试先行、本地回归、标签产物、CI/Release 与宿主同步验证。
 35. [v0.19.0 发布验证记录](evidence/v0.19.0-release-verification.md) —— 审计历史实体过滤的测试先行、本地回归、标签产物、CI/Release 与宿主同步验证。
 36. [v0.19.1 发布验证记录](evidence/v0.19.1-release-verification.md) —— 常驻技能瘦身的契约先红后绿、本地回归、标签产物、CI/Release 与宿主同步验证。
-37. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+37. [v0.20.0 发布验证记录](evidence/v0.20.0-release-verification.md) —— 只读审计时间窗的测试先行、本地回归、标签产物、CI/Release 与宿主同步验证。
+38. [v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md) —— 增量审计续读的测试先行、本地回归、标签产物、CI/Release 与宿主同步验证。
+39. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -50,11 +52,11 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.18.0` 的读写增强、审计筛选与包元数据已实装，`v0.19.0` 审计历史实体过滤与 `v0.19.1` 技能文档瘦身已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
+| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.18.0` 的读写增强、审计筛选与包元数据已实装，`v0.19.0` 实体过滤、`v0.19.1` 技能文档瘦身至 `v0.21.0` 增量审计续读已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
 | [architecture.md](architecture.md) | 实现说明 v0.9；schema v3 与 21 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索类型分面与分支范围/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端视图、审计时间线、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v0.9；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.18.0` 与 `v0.19.0`/`v0.19.1` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [compat.md](compat.md) | 实测与未验证矩阵；含 v0.5.0–v0.19.1 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
-| [development.md](development.md) | 随 `0.19.1` 技能按需加载补丁同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
+| [development-plan.md](development-plan.md) | 草案 v0.9；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.18.0` 与 `v0.19.0` 至 `v0.21.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [compat.md](compat.md) | 实测与未验证矩阵；含 v0.5.0–v0.20.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
+| [development.md](development.md) | 随 `0.21.0` 增量审计续读同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
 | [v0.2.0-selfhost-and-host-retest.md](evidence/v0.2.0-selfhost-and-host-retest.md) | 已完成的复测证据摘要 | 2026-12-17 两个 Codex 独立会话自举、Cursor 配额阻断、CI 与证据文件哈希；不包含原始日志。 |
 | [v0.3.0-distribution-verification.md](evidence/v0.3.0-distribution-verification.md) | 已完成的本地与远端验证摘要 | 2026-12-17 发布工作流、132/123 自动化、干净 venv 与 `uvx` 冒烟、PyPI 未启用状态与证据哈希。 |
@@ -83,7 +85,9 @@
 | [v0.15.0-release-verification.md](evidence/v0.15.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-18 `v0.15.0` 终端只读审计时间线 `history` 的测试先行、本地回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与只读验证；不扩大宿主支持边界。 |
 | [v0.16.1-doc-truth-verification.md](evidence/v0.16.1-doc-truth-verification.md) | 文档校准与契约测试记录 | 2026-12-18 `v0.16.1` 对齐当前文档和安装标签、澄清事件历史 SQL 读取与响应脱敏边界、清理重复说明、先红后绿的回归与双宿主只读验证；不改运行时行为。 |
 | [v0.16.2-release-verification.md](evidence/v0.16.2-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-19 `v0.16.2` 按 PEP 639 发布 SPDX 许可证元数据的测试先行、本地回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与只读验证；不扩大运行时或宿主支持边界。 |
-| [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0`、`0.4.1`、`0.5.0`、`0.6.0`、`0.7.0`、`0.7.1`、`0.8.0`、`0.9.0`、`0.9.1`、`0.10.0`、`0.11.0`、`0.12.0`、`0.13.0`、`0.14.0`、`0.15.0`、`0.16.0`、`0.16.1`、`0.16.2` 发布记录、开发过程与已知限制。 |
+| [v0.20.0-release-verification.md](evidence/v0.20.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-19 `v0.20.0` 只读审计时间窗的契约先红后绿、回归、标签产物、CI/Release、宿主同步与真实树回填。 |
+| [v0.21.0-release-verification.md](evidence/v0.21.0-release-verification.md) | 本地验证记录；发布与宿主步骤待验证 | 2026-12-19 `v0.21.0` 增量审计续读的契约先红后绿与本地回归；远端、安装与真实树回填以证据后续补记和实际记录为准。 |
+| [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0`、`0.4.1`、`0.5.0`、`0.6.0`、`0.7.0`、`0.7.1`、`0.8.0`、`0.9.0`、`0.9.1`、`0.10.0`、`0.11.0`、`0.12.0`、`0.13.0`、`0.14.0`、`0.15.0`、`0.16.0`、`0.16.1`、`0.16.2`、`0.18.0`、`0.19.0`、`0.19.1`、`0.20.0`、`0.21.0` 发布记录、开发过程与已知限制。 |
 
 ## 维护约定
 

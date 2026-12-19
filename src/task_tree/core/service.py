@@ -1269,6 +1269,7 @@ class TaskTree:
         *,
         limit: int = DEFAULT_EVENT_LIST_LIMIT,
         before_seq: int | None = None,
+        after_seq: int | None = None,
         event_type: str | None = None,
         actor: str | None = None,
         event_types: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
@@ -1284,14 +1285,23 @@ class TaskTree:
         entity ids and payloads, so only their leaf id is exposed under the
         sanitized ``leaf`` entity type. Entity filters match those displayed
         values, not raw claim ids. ``since`` is inclusive and ``until`` is
-        exclusive after both bounds are normalized to UTC milliseconds. This
-        read never creates an event.
+        exclusive after both bounds are normalized to UTC milliseconds.
+        ``after_seq`` is an exclusive lower sequence bound (minimum 0); combine
+        it with ``before_seq`` to page backward through a bounded new-event
+        slice. This read never creates an event.
         """
 
         page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_LIST_LIMIT)
         before = (
             require_int(before_seq, "before_seq", minimum=1) if before_seq is not None else None
         )
+        after = require_int(after_seq, "after_seq", minimum=0) if after_seq is not None else None
+        if after is not None and before is not None and after > before:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "after_seq must not be greater than before_seq.",
+                details={"field": "before_seq"},
+            )
         if event_type is not None and event_types is not None:
             raise TaskTreeError(
                 ErrorCode.INVALID_ARGUMENT,
@@ -1364,6 +1374,9 @@ class TaskTree:
             if before is not None:
                 query += " AND seq < ?"
                 parameters.append(before)
+            if after is not None:
+                query += " AND seq > ?"
+                parameters.append(after)
             if selected_types:
                 query += f" AND type IN ({', '.join('?' for _ in selected_types)})"
                 parameters.extend(selected_types)
@@ -1423,6 +1436,7 @@ class TaskTree:
                     "entity_id": entity_id_value,
                     "since": since_value,
                     "until": until_value,
+                    "after_seq": after,
                 },
                 "next_before": events[-1]["seq"] if has_more else None,
             }

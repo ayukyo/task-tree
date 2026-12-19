@@ -7,7 +7,7 @@
 成功：
 
 ```json
-{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.18.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
+{"ok": true, "data": {}, "meta": {"server": "task-tree", "version": "0.19.0", "actor": "alice", "temporary_actor": false, "schema_version": 3}}
 ```
 
 失败（MCP 结果为 `isError: true`，仍带同样的 JSON 结构）：
@@ -51,7 +51,7 @@
 要发现一篇文档有哪些修订而不读取整篇正文，运行 `task-tree revisions <document_id> [path]`。它复用只读领域查询 `doc_revisions`，返回文档身份与最新修订号，以及按修订号从新到旧排列的元数据页（Revision ID、修订号、标题、创建者/时间、正文 SHA-256 与可选 Note）；不返回正文，需后用 `doc --revision N` 阅读。默认拒绝归档分支里的文档，显式传 `--include-archived` 才可读取；省略路径时读 `TASK_TREE_WORKSPACE` 或当前目录，缺库返回 `NOT_FOUND` 且不初始化。可选参数：`--limit LIMIT`（默认 20，1–100）、`--before N`（只列出修订号严格小于 N 的页，N 至少为 1）、`--include-archived`、`--json`。有下一页时领域结果给 `next_before`，将它传给下一次 `--before`；它不修改或创建修订、不认领、不写任务或事件。`--json` 增加 `command`、`version`、`workspace`，保留 `document`、`latest_revision`、`revisions`、`limit`、`next_before`。它是 CLI 适配层，不是 MCP 工具，也不替代 `doc_get` 阅读正文。
 
 
-要审计工作区何时由谁留下过事件，运行 `task-tree history [path]`。它复用只读领域查询 `event_list`，按事件序号从新到旧列出 `seq`、事件类型、`actor`（声称的操作者标签）、实体类型/ID 与创建时间，不返回事件载荷或任务正文。可选参数：`--limit LIMIT`（默认 20，1–100）、`--before SEQ`（只取严格更早的事件）、`--type TYPE`（可重复，按精确事件名过滤，如 `leaf.claimed`、`output.created`；类型须为非空单行且≤64字符）、`--actor ACTOR`（精确匹配事件标签，可重复；非空单行且≤128字符），以及 `--json`。同一选项的多个值按 OR 匹配（如两个 `--type` 命中任一类型），类型与 actor 两维按 AND 组合；多个值先去重，过滤先于分页，`next_before` 用于读取下一页。旧单值参数与 JSON 的 `filters.type`/`filters.actor` 保持兼容，`filters.types`/`filters.actors` 始终为规范化数组（重复值只保留一次；领域 `event_types`/`actors` 集合输入按字典序规范化，CLI 保留传入顺序）。不校验类型是否当前已知，合法但不存在的事件名返回空页；单值与多值并用、空集合、非列表或非字符串、空/超长/多行标签或非法序号返回 `INVALID_ARGUMENT`。为减少凭据披露，认领类事件只把实体规范化为对应叶子引用（`entity_type=leaf`、叶子的 `entity_id`），可用 `show <leaf_id>` 查看当前状态；输出白名单不包含 `claim_id`、fence 或 `payload_json` 原文。它不认证 actor、不证明实时在线，不认领、不写事件或任务；已归档实体的历史事件仍可见，缺库返回 `NOT_FOUND` 且不初始化。打开已有数据库时仍执行正常迁移检查，不是 `doctor` 式只读连接。`--json` 单对象含 `command`、`version`、`workspace` 与 `events`、`limit`、`next_before`；它是 CLI 适配层，不是 MCP 工具，也不替代 `tree_overview` 的当前状态或 `show` 的当前认领摘要。
+要审计工作区何时由谁留下过事件，运行 `task-tree history [path]`。它复用只读领域查询 `event_list`，按事件序号从新到旧列出 `seq`、事件类型、`actor`（声称的操作者标签）、实体类型/ID 与创建时间，不返回事件载荷或任务正文。可选参数：`--limit LIMIT`（默认 20，1–100）、`--before SEQ`（只取严格更早的事件）、`--type TYPE`（可重复，按精确事件名过滤，如 `leaf.claimed`、`output.created`；类型须为非空单行且≤64字符）、`--actor ACTOR`（精确匹配事件标签，可重复；非空单行且≤128字符）、`--entity-type TYPE`（实体类型，非空单行且≤64字符）、`--entity-id UUID`（实体 ID，必须为合法 UUID，规范化为小写；可单独使用），以及 `--json`。同一选项的多个值按 OR 匹配（如两个 `--type` 命中任一类型），类型、actor 与实体维度按 AND 组合；多个值先去重，过滤先于分页，`next_before` 用于读取下一页。实体过滤匹配输出中已脱敏的类型与 UUID；认领事件规范化为 `leaf`/叶子 UUID，不能用原始 `claim_id` 匹配。旧单值参数与 JSON 的 `filters.type`/`filters.actor` 保持兼容，`filters.types`/`filters.actors` 始终为规范化数组（重复值只保留一次；领域 `event_types`/`actors` 集合输入按字典序规范化，CLI 保留传入顺序）；`filters.entity_type`/`filters.entity_id` 无过滤时为 `null`。不校验类型是否当前已知，合法但不存在的事件名或实体返回空页；单值与多值并用、空集合、非列表或非字符串、空/超长/多行标签、非法 UUID 或序号返回 `INVALID_ARGUMENT`。为减少凭据披露，认领类事件只把实体规范化为对应叶子引用（`entity_type=leaf`、叶子的 `entity_id`），可用 `show <leaf_id>` 查看当前状态；输出白名单不包含 `claim_id`、fence 或 `payload_json` 原文。它不认证 actor、不证明实时在线，不认领、不写事件或任务；已归档实体的历史事件仍可见，缺库返回 `NOT_FOUND` 且不初始化。打开已有数据库时仍执行正常迁移检查，不是 `doctor` 式只读连接。`--json` 单对象含 `command`、`version`、`workspace` 与 `events`、`limit`、`next_before`；它是 CLI 适配层，不是 MCP 工具，也不替代 `tree_overview` 的当前状态或 `show` 的当前认领摘要。
 
 ## 建树与编辑
 

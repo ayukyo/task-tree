@@ -246,3 +246,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.16.2 标准包许可证元数据（2026-12-19）
 
 `v0.16.2` 只升级打包元数据，不改运行时行为、MCP 工具（仍 21 个）、schema v3、写路径或宿主支持边界。`pyproject.toml` 采用 PEP 639：`license = "Apache-2.0"`、显式 `license-files = ["LICENSE"]`、Hatchling 下限 `>=1.26`，移除旧式许可证表和重复 classifier；新契约测试先红后绿，并检查 wheel 的 SPDX 元数据与 sdist 的许可证文件。自动化覆盖 WSL2 完整套件与 Windows 非 MCP 套件；标签构建、隔离安装、本机 Claude Code/Codex 用户级同步与真实只读回查以[v0.16.2 发布验证记录](evidence/v0.16.2-release-verification.md)为准。不据此扩大跨会话、宿主触发或写路径声明。
+
+### v0.19.0 审计历史实体过滤（2026-12-19）
+
+`v0.19.0` 为只读 `event_list` 与 CLI `history` 增加按脱敏实体类型/UUID 的精确过滤，不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。领域、CLI、归档和参数校验先红后绿；标签、远端 CI/Release、本机宿主安装与真实只读验证见[v0.19.0 发布验证记录](evidence/v0.19.0-release-verification.md)。

@@ -1252,12 +1252,15 @@ class TaskTree:
         actor: str | None = None,
         event_types: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
         actors: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
     ) -> dict[str, Any]:
         """List newest-first audit envelopes without exposing event payloads.
 
         Actor labels are self-asserted. Claim events carry credential-shaped
         entity ids and payloads, so only their leaf id is exposed under the
-        sanitized ``leaf`` entity type. This read never creates an event.
+        sanitized ``leaf`` entity type. Entity filters match those displayed
+        values, not raw claim ids. This read never creates an event.
         """
 
         page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_LIST_LIMIT)
@@ -1305,6 +1308,17 @@ class TaskTree:
                 field="actors",
                 max_length=MAX_ACTOR_LENGTH,
             )
+        entity_type_value = (
+            None
+            if entity_type is None
+            else require_text(
+                entity_type,
+                "entity_type",
+                max_length=MAX_EVENT_TYPE_LENGTH,
+                single_line=True,
+            )
+        )
+        entity_id_value = None if entity_id is None else _require_id(entity_id, "entity_id")
 
         with self.db.read_tx() as conn:
             project = self._project(conn)
@@ -1323,30 +1337,36 @@ class TaskTree:
             if selected_actors:
                 query += f" AND actor IN ({', '.join('?' for _ in selected_actors)})"
                 parameters.extend(selected_actors)
-            query += " ORDER BY seq DESC LIMIT ?"
-            parameters.append(page_limit + 1)
-            rows = conn.execute(query, parameters).fetchall()
-            has_more = len(rows) > page_limit
+            query += " ORDER BY seq DESC"
+            rows = conn.execute(query, parameters)
             events: list[dict[str, Any]] = []
-            for row in rows[:page_limit]:
-                entity_type = row["entity_type"]
-                entity_id = row["entity_id"]
-                if entity_type == "claim":
-                    entity_type = "leaf"
-                    entity_id = None
+            has_more = False
+            for row in rows:
+                displayed_type = row["entity_type"]
+                displayed_id = row["entity_id"]
+                if displayed_type == "claim":
+                    displayed_type = "leaf"
+                    displayed_id = None
                     try:
                         payload = json.loads(row["payload_json"])
                     except (TypeError, ValueError):
                         payload = None
                     if isinstance(payload, dict) and isinstance(payload.get("leaf_id"), str):
-                        entity_id = payload["leaf_id"]
+                        displayed_id = payload["leaf_id"]
+                if entity_type_value is not None and displayed_type != entity_type_value:
+                    continue
+                if entity_id_value is not None and displayed_id != entity_id_value:
+                    continue
+                if len(events) == page_limit:
+                    has_more = True
+                    break
                 events.append(
                     {
                         "seq": row["seq"],
                         "type": row["type"],
                         "actor": row["actor"],
-                        "entity_type": entity_type,
-                        "entity_id": entity_id,
+                        "entity_type": displayed_type,
+                        "entity_id": displayed_id,
                         "created_at": row["created_at"],
                     }
                 )
@@ -1360,6 +1380,8 @@ class TaskTree:
                     "actor": actor_value,
                     "types": list(selected_types),
                     "actors": list(selected_actors),
+                    "entity_type": entity_type_value,
+                    "entity_id": entity_id_value,
                 },
                 "next_before": events[-1]["seq"] if has_more else None,
             }

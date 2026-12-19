@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.19.0] - 2026-12-19
+
+### 新增
+
+- **终端审计历史可以按实体追查。** 领域 `TaskTree.event_list` 新增可选 `entity_type`/`entity_id`，CLI `task-tree history` 新增 `--entity-type`/`--entity-id`。过滤按响应中已脱敏的类型和 UUID 精确匹配，与既有类型、actor 过滤按 AND 组合，先过滤再按 `seq DESC` 分页。认领事件只显示其规范化的 `leaf`/叶子 UUID，不能用原始 `claim_id` 匹配；`entity_id` 必须是合法 UUID。`filters` 兼容追加两个键；MCP 仍 21 个工具，schema 仍为 v3，不增加写路径或事件。
+- **先失败后通过的契约测试与文档。** 领域、CLI、归档历史与参数错误覆盖，同步技能和设计文档。详见[v0.19.0 发布验证记录](docs/evidence/v0.19.0-release-verification.md)。
+
 ## [0.18.0] - 2026-12-19
 
 ### 新增

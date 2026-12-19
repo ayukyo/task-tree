@@ -2,7 +2,7 @@
 
 > 语言 / Language：**简体中文** | [English README](../README.md)
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.18.0` 增加搜索的分支范围过滤**：领域 `TaskTree.search`、MCP `search` 与 CLI `--branch` 可用 `branch_id` 限定到一个分支及其全部后代，先按范围、类型与归档过滤，再分页；归档分支需显式包含，且不扩到兄弟分支。它仍是只读既有搜索接口，MCP 工具面为 21 个，schema 仍为 v3，写路径未改。**`v0.16.2`（历史版本）** 按 PEP 639 发布 SPDX 许可证元数据；**更早的 `v0.16.0`** 修复终端只读审计时间线 `history` 的多值筛选。历史发布说明、兼容性与证据见下表和对应版本记录；PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.19.0` 为只读审计历史增加实体过滤**：领域 `TaskTree.event_list` 与 CLI `history` 可按脱敏实体类型和 UUID 精确过滤，并与事件类型、发起者条件组合，先过滤后分页；认领事件只显示叶子引用，不匹配原始凭据。MCP 工具面为 21 个，schema 仍为 v3，写路径未改。**`v0.18.0`（历史版本）** 增加搜索的分支范围过滤；**更早的 `v0.16.2`** 按 PEP 639 发布 SPDX 许可证元数据。历史发布说明、兼容性与证据见下表和对应版本记录；PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 
@@ -40,7 +40,8 @@
 32. [v0.16.1 文档校准记录](evidence/v0.16.1-doc-truth-verification.md) —— 当前文档校准到 `v0.16.0` 实现、事件历史载荷读取边界澄清、入口重复清理与文档契约先红后绿；不改运行时行为。
 33. [v0.16.2 发布验证记录](evidence/v0.16.2-release-verification.md) —— 包元数据契约测试先红后绿、标签产物、CI/Release、隔离安装与双宿主只读验证。
 34. [v0.18.0 发布验证记录](evidence/v0.18.0-release-verification.md) —— 分支范围搜索的测试先行、本地回归、标签产物、CI/Release 与宿主同步验证。
-35. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+35. [v0.19.0 发布验证记录](evidence/v0.19.0-release-verification.md) —— 审计历史实体过滤的测试先行、本地回归、标签产物、CI/Release 与宿主同步验证。
+36. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -48,11 +49,11 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.16.2` 的读写增强、审计筛选与包元数据已实装，`v0.18.0` 搜索分支范围过滤已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
+| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.18.0` 的读写增强、审计筛选与包元数据已实装，`v0.19.0` 审计历史实体过滤已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
 | [architecture.md](architecture.md) | 实现说明 v0.9；schema v3 与 21 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索类型分面与分支范围/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端视图、审计时间线、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v0.9；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.16.2` 与 `v0.18.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [compat.md](compat.md) | 实测与未验证矩阵；含 v0.5.0–v0.18.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
-| [development.md](development.md) | 随 `0.18.0` 搜索分支范围过滤同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
+| [development-plan.md](development-plan.md) | 草案 v0.9；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.18.0` 与 `v0.19.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [compat.md](compat.md) | 实测与未验证矩阵；含 v0.5.0–v0.19.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
+| [development.md](development.md) | 随 `0.19.0` 审计历史实体过滤同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
 | [v0.2.0-selfhost-and-host-retest.md](evidence/v0.2.0-selfhost-and-host-retest.md) | 已完成的复测证据摘要 | 2026-12-17 两个 Codex 独立会话自举、Cursor 配额阻断、CI 与证据文件哈希；不包含原始日志。 |
 | [v0.3.0-distribution-verification.md](evidence/v0.3.0-distribution-verification.md) | 已完成的本地与远端验证摘要 | 2026-12-17 发布工作流、132/123 自动化、干净 venv 与 `uvx` 冒烟、PyPI 未启用状态与证据哈希。 |

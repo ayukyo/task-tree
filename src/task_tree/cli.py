@@ -466,6 +466,19 @@ def build_parser() -> argparse.ArgumentParser:
         help=("Exact self-asserted actor label to show. Repeat --actor to match several actors."),
     )
     history.add_argument(
+        "--entity-type",
+        default=None,
+        help="Exact sanitized entity type to show (for example leaf, node, or output).",
+    )
+    history.add_argument(
+        "--entity-id",
+        default=None,
+        help=(
+            "Exact UUID shown as the event entity id after sanitization. "
+            "Raw claim credentials are not matched."
+        ),
+    )
+    history.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
     return parser
@@ -794,6 +807,10 @@ def _print_history(payload: dict[str, object]) -> None:
         selected.append(f"actor={filter_actors[0]}")
     elif filter_actors:
         selected.append(f"actors={','.join(filter_actors)}")
+    if filters["entity_type"] is not None:
+        selected.append(f"entity_type={filters['entity_type']}")
+    if filters["entity_id"] is not None:
+        selected.append(f"entity_id={filters['entity_id']}")
     if selected:
         print("Filters: " + ", ".join(selected))
     print(f"Events: {len(events)} shown (newest first, metadata only, payloads omitted)")
@@ -1076,6 +1093,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     actor=actor,
                     event_types=event_types,
                     actors=actors,
+                    entity_type=args.entity_type,
+                    entity_id=args.entity_id,
                 )
         except TaskTreeError as exc:
             if args.json:

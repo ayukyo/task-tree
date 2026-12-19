@@ -278,3 +278,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.25.0 终端领域错误可操作提示（2026-12-20）
 
 `v0.25.0` 为 `leaves --status` 与 `search --type` 的非法枚举值提供逐值重复选项的 `hint:`，人读与 `--json` 一致；保留原错误码、消息与 `details`，其他错误沿用领域 hint（若有）。`history` 的类型与 actor 是自由文本标签，不纳入枚举提示，逗号也不会被静默拆分。它不改领域/MCP 校验、退出码、输出与分页语义、21 个 MCP 工具、schema v3 或写路径。本地回归与实际发布、安装、宿主验证边界以[v0.25.0 发布验证记录](evidence/v0.25.0-release-verification.md)为准。
+
+### v0.26.0 文档修订正序回放与定向续读（2026-12-20）
+
+`v0.26.0` 在既有只读 `doc_revisions` 与 `task-tree revisions` 上增加 `order`/`--order`（仅字符串 `desc` 默认或 `asc`）及严格修订号下界 `after`/`--after`，与 `before` 形成合法空窗或双向切片。响应回显 `order` 并新增 `next_after`；倒序 `next_before` 保持，末页游标 `null` 不表示清除调用方检查点。归档可见性、正文读取边界、作者/时间/摘要输出、错误码结构、21 个 MCP 工具、schema v3、只读语义和写路径不变。本地回归与实际发布、安装、宿主验证边界以[v0.26.0 发布验证记录](evidence/v0.26.0-release-verification.md)为准。

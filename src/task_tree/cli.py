@@ -435,7 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     revisions = sub.add_parser(
         "revisions",
-        help="List one document's revision metadata, newest first, without content bodies.",
+        help="List one document's revision metadata, newest or oldest first, without content bodies.",
     )
     revisions.add_argument("document_id", help="Document id from task-tree show.")
     revisions.add_argument(
@@ -458,6 +458,24 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Show only revisions older than this revision number, for the next page.",
+    )
+    revisions.add_argument(
+        "--after",
+        type=int,
+        default=None,
+        help=(
+            "Show only revisions newer than this revision number (minimum 0). "
+            "Combine with --before to page through the selected slice."
+        ),
+    )
+    revisions.add_argument(
+        "--order",
+        default="desc",
+        metavar="{desc,asc}",
+        help=(
+            "Revision order: desc lists newest first (default); asc lists oldest first "
+            "for forward replay with --after."
+        ),
     )
     revisions.add_argument(
         "--include-archived",
@@ -874,7 +892,9 @@ def _print_revisions(payload: dict[str, object]) -> None:
     print(f"Role: {document['role']}")
     print(f"Recorded by {document['created_by']} at {document['created_at']}")
     print(f"Latest revision: {payload['latest_revision']}")
-    print(f"Revisions: {len(revisions)} shown (newest first, metadata only)")
+    order = payload["order"]
+    direction = "oldest first" if order == "asc" else "newest first"
+    print(f"Revisions: {len(revisions)} shown ({direction}, metadata only)")
     for revision in revisions:
         print(f"- r{revision['revision_no']}: {revision['title']}")
         print(f"  Revision ID: {revision['id']}")
@@ -885,6 +905,11 @@ def _print_revisions(payload: dict[str, object]) -> None:
             _print_indented_block(revision["note"], indent="    ")
     if payload["next_before"] is not None:
         print(f"Next page: --before {payload['next_before']} (reuse the other options)")
+    if payload["next_after"] is not None:
+        print(
+            f"Next page: --after {payload['next_after']} --order asc "
+            "(reuse the other options and bounds)"
+        )
 
 
 def _print_history(payload: dict[str, object]) -> None:
@@ -1145,6 +1170,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     args.document_id,
                     limit=args.limit,
                     before=args.before,
+                    after=args.after,
+                    order=args.order,
                     include_archived=args.include_archived,
                 )
         except TaskTreeError as exc:

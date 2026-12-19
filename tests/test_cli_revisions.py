@@ -67,6 +67,8 @@ def test_doc_revisions_lists_metadata_newest_first_and_paginates(workspace, db_p
         assert first["latest_revision"] == 3
         assert first["limit"] == 2
         assert first["next_before"] == 2
+        assert first["next_after"] is None
+        assert first["order"] == "desc"
         assert [item["revision_no"] for item in first["revisions"]] == [3, 2]
         assert [item["id"] for item in first["revisions"]] == [
             data["revisions"][2]["id"],
@@ -85,6 +87,7 @@ def test_doc_revisions_lists_metadata_newest_first_and_paginates(workspace, db_p
         second = tree.doc_revisions(document_id, limit=2, before=first["next_before"])
         assert second["latest_revision"] == 3
         assert second["next_before"] is None
+        assert second["next_after"] is None
         assert [item["revision_no"] for item in second["revisions"]] == [1]
         assert second["revisions"][0]["id"] == data["revisions"][0]["id"]
         assert second["revisions"][0]["title"] == "Team guide"
@@ -119,6 +122,12 @@ def test_doc_revisions_archived_missing_and_invalid_arguments(workspace, db_path
             ({"limit": 0}, "limit"),
             ({"limit": 101}, "limit"),
             ({"before": 0}, "before"),
+            ({"after": -1}, "after"),
+            ({"after": 3, "before": 2}, "before"),
+            ({"order": None}, "order"),
+            ({"order": 1}, "order"),
+            ({"order": "ASC"}, "order"),
+            ({"order": "newest"}, "order"),
         ):
             with pytest.raises(TaskTreeError) as invalid:
                 tree.doc_revisions(data["document_id"], **kwargs)
@@ -129,6 +138,57 @@ def test_doc_revisions_archived_missing_and_invalid_arguments(workspace, db_path
             tree.doc_revisions("not-a-document")
         assert bad_id.value.code == ErrorCode.INVALID_ARGUMENT
         assert bad_id.value.details == {"field": "document_id"}
+    finally:
+        tree.close()
+
+
+def test_doc_revisions_ascending_replay_and_bounded_slices(workspace, db_path):
+    tree, data = _seed_revision_workspace(workspace, db_path)
+    try:
+        before = tree.export_snapshot()["data"]
+        document_id = data["document_id"]
+
+        first = tree.doc_revisions(document_id, limit=2, order="asc")
+        assert first["order"] == "asc"
+        assert first["latest_revision"] == 3
+        assert [item["revision_no"] for item in first["revisions"]] == [1, 2]
+        assert first["next_before"] is None
+        assert first["next_after"] == 2
+        assert "BODY-" not in json.dumps(first)
+
+        last = tree.doc_revisions(document_id, limit=2, order="asc", after=first["next_after"])
+        assert [item["revision_no"] for item in last["revisions"]] == [3]
+        assert last["next_before"] is None
+        assert last["next_after"] is None
+        assert last["revisions"][-1]["revision_no"] == 3
+        assert tree.doc_revisions(document_id, after=0, order="asc")["revisions"] == [
+            item for item in tree.doc_revisions(document_id, order="asc")["revisions"]
+        ]
+        assert tree.doc_revisions(document_id, after=3, order="asc")["revisions"] == []
+        assert tree.doc_revisions(document_id, after=2, before=2, order="asc")["revisions"] == []
+
+        # An upper bound stays fixed while --after advances through the selected slice.
+        window = tree.doc_revisions(document_id, order="asc", after=0, before=3, limit=1)
+        assert [item["revision_no"] for item in window["revisions"]] == [1]
+        assert window["next_after"] == 1
+        window_tail = tree.doc_revisions(
+            document_id, order="asc", after=window["next_after"], before=3, limit=1
+        )
+        assert [item["revision_no"] for item in window_tail["revisions"]] == [2]
+        assert window_tail["next_before"] is None
+        assert window_tail["next_after"] is None
+
+        # The default descending order also accepts both bounds without changing its cursor.
+        newest = tree.doc_revisions(document_id, order="desc", after=1, before=4, limit=1)
+        assert [item["revision_no"] for item in newest["revisions"]] == [3]
+        assert newest["next_before"] == 3
+        assert newest["next_after"] is None
+        older = tree.doc_revisions(
+            document_id, order="desc", after=1, before=newest["next_before"], limit=1
+        )
+        assert [item["revision_no"] for item in older["revisions"]] == [2]
+        assert older["next_before"] is None
+        assert tree.export_snapshot()["data"] == before
     finally:
         tree.close()
 
@@ -148,6 +208,8 @@ def test_revisions_cli_json_mirrors_page_and_exposes_no_content(workspace, db_pa
         assert first["latest_revision"] == 3
         assert first["limit"] == 2
         assert first["next_before"] == 2
+        assert first["next_after"] is None
+        assert first["order"] == "desc"
         assert [item["revision_no"] for item in first["revisions"]] == [3, 2]
         assert all("content" not in item for item in first["revisions"])
         assert "BODY-" not in json.dumps(first)
@@ -170,10 +232,93 @@ def test_revisions_cli_json_mirrors_page_and_exposes_no_content(workspace, db_pa
         second = _json(capsys)
         assert second["latest_revision"] == 3
         assert second["next_before"] is None
+        assert second["next_after"] is None
         assert [item["revision_no"] for item in second["revisions"]] == [1]
         assert tree.export_snapshot()["data"] == before
     finally:
         tree.close()
+
+
+def test_revisions_cli_ascending_json_human_and_invalid_order(workspace, db_path, capsys):
+    tree, data = _seed_revision_workspace(workspace, db_path)
+    tree.close()
+    document_id = data["document_id"]
+
+    assert (
+        main(
+            [
+                "revisions",
+                document_id,
+                str(workspace),
+                "--limit",
+                "2",
+                "--order",
+                "asc",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first = _json(capsys)
+    assert first["order"] == "asc"
+    assert [item["revision_no"] for item in first["revisions"]] == [1, 2]
+    assert first["next_before"] is None
+    assert first["next_after"] == 2
+    assert "BODY-" not in json.dumps(first)
+
+    assert (
+        main(
+            [
+                "revisions",
+                document_id,
+                str(workspace),
+                "--limit",
+                "2",
+                "--order",
+                "asc",
+                "--after",
+                str(first["next_after"]),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    last = _json(capsys)
+    assert [item["revision_no"] for item in last["revisions"]] == [3]
+    assert last["next_before"] is None
+    assert last["next_after"] is None
+
+    assert (
+        main(
+            [
+                "revisions",
+                document_id,
+                str(workspace),
+                "--limit",
+                "1",
+                "--order",
+                "asc",
+                "--after",
+                "0",
+                "--before",
+                "3",
+            ]
+        )
+        == 0
+    )
+    human = capsys.readouterr()
+    assert human.err == ""
+    assert "Revisions: 1 shown (oldest first, metadata only)" in human.out
+    assert "Next page: --after 1 --order asc (reuse the other options and bounds)" in human.out
+    assert "Next page: --before" not in human.out
+    assert "- r2:" not in human.out
+    assert "BODY-" not in human.out
+
+    assert main(["revisions", document_id, str(workspace), "--order", "newest", "--json"]) == 1
+    invalid = _json(capsys)
+    assert invalid["ok"] is False
+    assert invalid["error"]["code"] == "INVALID_ARGUMENT"
+    assert invalid["error"]["details"] == {"field": "order"}
 
 
 def test_revisions_cli_human_output_errors_and_missing_workspace(

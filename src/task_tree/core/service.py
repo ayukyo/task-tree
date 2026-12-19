@@ -1210,13 +1210,39 @@ class TaskTree:
         *,
         limit: int = DEFAULT_REVISION_LIST_LIMIT,
         before: int | None = None,
+        after: int | None = None,
+        order: str = "desc",
         include_archived: bool = False,
     ) -> dict[str, Any]:
-        """List document revision metadata, newest first, without content bodies."""
+        """List document revision metadata without content bodies.
+
+        ``order`` is ``desc`` (newest-first default) or ``asc`` (oldest-first
+        replay). ``before`` and ``after`` are exclusive revision-number bounds;
+        combine them to page through a bounded slice. An ascending page with
+        more matches exposes its last returned revision as ``next_after``. This
+        read never creates a revision or an event.
+        """
 
         doc_key = _require_id(document_id, "document_id")
         page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_LIST_LIMIT)
+        if not isinstance(order, str) or order not in {"asc", "desc"}:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "order must be 'asc' or 'desc'.",
+                details={"field": "order"},
+            )
         before_revision = require_int(before, "before", minimum=1) if before is not None else None
+        after_revision = require_int(after, "after", minimum=0) if after is not None else None
+        if (
+            before_revision is not None
+            and after_revision is not None
+            and after_revision > before_revision
+        ):
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "after must not be greater than before.",
+                details={"field": "before"},
+            )
         include_archived = require_bool(include_archived, "include_archived")
 
         with self.db.read_tx() as conn:
@@ -1251,7 +1277,10 @@ class TaskTree:
             if before_revision is not None:
                 query += " AND revision_no < ?"
                 parameters.append(before_revision)
-            query += " ORDER BY revision_no DESC LIMIT ?"
+            if after_revision is not None:
+                query += " AND revision_no > ?"
+                parameters.append(after_revision)
+            query += f" ORDER BY revision_no {'ASC' if order == 'asc' else 'DESC'} LIMIT ?"
             parameters.append(page_limit + 1)
             rows = [dict(row) for row in conn.execute(query, parameters).fetchall()]
             has_more = len(rows) > page_limit
@@ -1261,7 +1290,9 @@ class TaskTree:
                 "latest_revision": latest,
                 "revisions": page,
                 "limit": page_limit,
-                "next_before": page[-1]["revision_no"] if has_more else None,
+                "order": order,
+                "next_before": page[-1]["revision_no"] if has_more and order == "desc" else None,
+                "next_after": page[-1]["revision_no"] if has_more and order == "asc" else None,
             }
 
     def event_list(

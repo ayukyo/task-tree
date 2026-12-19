@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗；`v0.21.0` 为同一只读历史增加增量续读下界 `after_seq`/`--after`（第 6.25 节），MCP 工具面保持，共 21 个工具，schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界；`v0.22.0` 为同一只读历史增加方向 `order`/`--order` 与 `next_after`（第 6.26 节），MCP 工具面保持，共 21 个工具，schema v3 与写路径不变 |
 | 更新日期 | 2026-12-19 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -554,6 +554,7 @@ TaskTree.event_list(
     since=None,
     until=None,
     after_seq=None,
+    order="desc",
 )
 ```
 
@@ -586,3 +587,7 @@ SQL 的 `SELECT` 始终包含 `payload_json` 供认领事件提取叶子引用�
 ## 6.25 v0.21.0 增量审计续读
 
 `TaskTree.event_list(..., after_seq: int | None = None)` 是只读历史的严格增量下界。参数必须为非负整数（最小 `0`，拒绝布尔、负数与非整数），在 SQL 与 `before_seq`、类型、actor、时间窗按 AND 追加 `seq > ?`；`after_seq == before_seq` 合法且不命中，反向组合在打开读取事务前返回 `INVALID_ARGUMENT`（`field=before_seq`）。先过滤再分页、脱敏认领事件规范化后的实体过滤、完整页判定和 `next_before` 保持。`filters` 兼容追加 `after_seq` 整数或 `null`；调用方在更早分页时复用同一个下界，读完新事件切片后才推进到本批最大序号。CLI `history --after SEQ` 直接透传并显示当前下界；MCP 仍 21 个工具，无新表、字段、事件、写入或凭据披露，打开已有数据库仍做正常迁移检查。证据见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)。
+
+## 6.26 v0.22.0 审计正序回放
+
+`TaskTree.event_list(..., order: str = "desc")` 只改变只读历史的遍历方向。读取事务前严格校验原始值为字符串 `asc` 或 `desc`，其他输入返回 `INVALID_ARGUMENT`（`field=order`）；SQL 仅在原有过滤之后切换白名单 `ORDER BY seq ASC` 或 `DESC`，不把用户输入拼入 SQL。过滤边界、脱敏认领事件到叶子引用、内存中实体过滤和“收满页后再遇到匹配才标记剩余”的流式算法共同工作。响应新增顶层 `order`；`next_before` 只在 `desc` 且 `has_more` 时为页尾 `seq`，`next_after` 只在 `asc` 且 `has_more` 时为页尾 `seq`，否则为 `null`；`filters` 各键保持不变。调用方在正向增量读取时把上批最高序号作为排他下界 `after_seq`，或使用 `next_after` 继续当前切片并复用筛选与边界，不能把末页 `null` 游标当作清空检查点的指令。CLI 透传方向并按响应显示方向；MCP 仍 21 个工具，无表、schema v3 或状态机变化、新事件或写路径。证据见[v0.22.0 发布验证记录](evidence/v0.22.0-release-verification.md)。

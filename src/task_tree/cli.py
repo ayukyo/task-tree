@@ -427,7 +427,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     history = sub.add_parser(
         "history",
-        help="List newest-first audit metadata without event payloads or claim credentials.",
+        help="List audit metadata without event payloads or claim credentials.",
     )
     history.add_argument(
         "path",
@@ -456,6 +456,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Show only events with a higher sequence number (minimum 0), for incremental "
             "reads. Combine with --before to page through the selected slice."
+        ),
+    )
+    history.add_argument(
+        "--order",
+        default="desc",
+        metavar="{desc,asc}",
+        help=(
+            "Sequence order: desc lists newest first (default); asc lists oldest first "
+            "for forward replay with --after."
         ),
     )
     history.add_argument(
@@ -847,13 +856,20 @@ def _print_history(payload: dict[str, object]) -> None:
         selected.append(f"after_seq={filters['after_seq']}")
     if selected:
         print("Filters: " + ", ".join(selected))
-    print(f"Events: {len(events)} shown (newest first, metadata only, payloads omitted)")
+    order = payload["order"]
+    direction = "oldest first" if order == "asc" else "newest first"
+    print(f"Events: {len(events)} shown ({direction}, metadata only, payloads omitted)")
     for event in events:
         print(f"- #{event['seq']} {event['created_at']} {event['type']} by {event['actor']}")
         entity_id = event["entity_id"] if event["entity_id"] is not None else "(unavailable)"
         print(f"  {event['entity_type']} {entity_id}")
     if payload["next_before"] is not None:
-        print(f"Next page: --before {payload['next_before']}")
+        print(f"Next page: --before {payload['next_before']} (reuse the other filters and bounds)")
+    if payload["next_after"] is not None:
+        print(
+            f"Next page: --after {payload['next_after']} --order asc "
+            "(reuse the other filters and bounds)"
+        )
 
 
 def _write_export(output: str, text: str) -> None:
@@ -1132,6 +1148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     entity_id=args.entity_id,
                     since=args.since,
                     until=args.until,
+                    order=args.order,
                 )
         except TaskTreeError as exc:
             if args.json:

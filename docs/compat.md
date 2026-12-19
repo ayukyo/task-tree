@@ -262,3 +262,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 ### v0.21.0 增量审计续读（2026-12-19）
 
 `v0.21.0` 为 `event_list` 与 CLI `history` 增加严格下界 `after_seq`/`--after`，可与既有序号、类型、actor、脱敏实体和时间条件组合，续页保持同一下界；不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。WSL2 完整回归 291 passed、Windows 非 MCP 281 passed，Ruff、格式与锁检查通过；三平台 CI 与 Release 构建冒烟成功，PyPI 作业跳过。WSL 安装版冒烟与 doctor 通过；Claude Code 实际完成用户级技能加载、MCP 版本读取与已安装 CLI 的 `--after` 只读查询。Codex 仅保留配置并同步标签技能，未运行在线会话。详见[v0.21.0 发布验证记录](evidence/v0.21.0-release-verification.md)。
+
+### v0.22.0 审计正序回放（2026-12-19）
+
+`v0.22.0` 为 `event_list` 与 CLI `history` 增加可选方向 `order`/`--order`（字符串 `desc` 默认或 `asc`），并与既有序号边界、类型、actor、脱敏实体和时间条件组合；响应增加顶层 `order` 与仅正序且有更多匹配时的 `next_after`，不新增 MCP 工具（仍 21 个）、表、schema v3、写路径或宿主支持声明。WSL2 完整回归与 Windows 非 MCP 回归、Ruff、格式与锁检查结果以本轮验证记录为准。

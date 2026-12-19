@@ -1051,3 +1051,194 @@ def test_history_cli_after_seq_json_human_pagination_and_errors(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "after_seq must not be greater than before_seq." in captured.err
+
+
+def test_event_list_ascending_order_replays_forward_with_next_after(workspace, db_path, clock):
+    data = _seed_events(workspace, db_path, clock)
+    tree = TaskTree.open(db_path, actor="reader", clock=clock)
+    try:
+        before = tree.export_snapshot()["data"]
+        newest = tree.event_list(limit=2)
+        assert newest["order"] == "desc"
+        assert [item["seq"] for item in newest["events"]] == [8, 7]
+        assert newest["next_before"] == 7
+        assert newest["next_after"] is None
+
+        oldest = tree.event_list(limit=3, order="asc")
+        assert oldest["order"] == "asc"
+        assert [item["seq"] for item in oldest["events"]] == [1, 2, 3]
+        assert oldest["next_before"] is None
+        assert oldest["next_after"] == 3
+        middle = tree.event_list(
+            limit=3,
+            order=oldest["order"],
+            after_seq=oldest["next_after"],
+        )
+        assert [item["seq"] for item in middle["events"]] == [4, 5, 6]
+        assert middle["next_after"] == 6
+        newest_page = tree.event_list(
+            limit=3,
+            order=middle["order"],
+            after_seq=middle["next_after"],
+        )
+        assert [item["seq"] for item in newest_page["events"]] == [7, 8]
+        assert newest_page["next_after"] is None
+        assert newest_page["next_before"] is None
+
+        bounded = tree.event_list(limit=2, order="asc", after_seq=2, before_seq=8)
+        replay = list(bounded["events"])
+        while bounded["next_after"] is not None:
+            bounded = tree.event_list(
+                limit=2,
+                order="asc",
+                after_seq=bounded["next_after"],
+                before_seq=8,
+            )
+            replay.extend(bounded["events"])
+        assert [item["seq"] for item in replay] == [3, 4, 5, 6, 7]
+        assert bounded["next_after"] is None
+        assert tree.event_list(order="asc", after_seq=8, before_seq=8)["events"] == []
+
+        filtered = tree.event_list(
+            limit=1,
+            order="asc",
+            after_seq=2,
+            before_seq=8,
+            actor="writer-a",
+            event_type="leaf.claimed",
+            entity_type="leaf",
+            entity_id=data["leaf_id"],
+        )
+        assert [item["seq"] for item in filtered["events"]] == [4]
+        assert filtered["events"][0]["type"] == "leaf.claimed"
+        assert filtered["next_after"] is None
+        assert data["claim_id"] not in json.dumps(filtered)
+        assert {"claim_id", "fence", "payload_json", "payload"}.isdisjoint(set(_all_keys(filtered)))
+        assert tree.export_snapshot()["data"] == before
+    finally:
+        tree.close()
+
+
+@pytest.mark.parametrize("order", [None, "", "ASC", "ascending", " asc ", True, 1, ["asc"]])
+def test_event_list_rejects_invalid_order(workspace, db_path, clock, order):
+    _seed_events(workspace, db_path, clock)
+    tree = TaskTree.open(db_path, actor="reader", clock=clock)
+    try:
+        with pytest.raises(TaskTreeError) as caught:
+            tree.event_list(order=order)
+        assert caught.value.code == ErrorCode.INVALID_ARGUMENT
+        assert caught.value.details == {"field": "order"}
+    finally:
+        tree.close()
+
+
+def test_history_cli_order_json_human_pagination_and_errors(
+    workspace, db_path, clock, capsys, monkeypatch
+):
+    data = _seed_events(workspace, db_path, clock)
+    monkeypatch.setenv("TASK_TREE_WORKSPACE", str(workspace))
+    assert (
+        main(
+            [
+                "history",
+                "--order",
+                "asc",
+                "--after",
+                "2",
+                "--before",
+                "8",
+                "--limit",
+                "2",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first = _json(capsys)
+    assert first["command"] == "history"
+    assert first["version"] == __version__
+    assert first["order"] == "asc"
+    assert [event["seq"] for event in first["events"]] == [3, 4]
+    assert first["next_after"] == 4
+    assert first["next_before"] is None
+    assert first["filters"] == {
+        "type": None,
+        "actor": None,
+        "types": [],
+        "actors": [],
+        "entity_type": None,
+        "entity_id": None,
+        "since": None,
+        "until": None,
+        "after_seq": 2,
+    }
+    serialized = json.dumps(first)
+    assert data["claim_id"] not in serialized
+    assert "PRIVATE-" not in serialized
+
+    assert (
+        main(
+            [
+                "history",
+                "--order",
+                "asc",
+                "--after",
+                str(first["next_after"]),
+                "--before",
+                "8",
+                "--limit",
+                "2",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second = _json(capsys)
+    assert [event["seq"] for event in second["events"]] == [5, 6]
+    assert second["next_after"] == 6
+    assert second["filters"]["after_seq"] == 4
+
+    assert (
+        main(
+            [
+                "history",
+                "--order",
+                "asc",
+                "--after",
+                str(second["next_after"]),
+                "--before",
+                "8",
+                "--limit",
+                "2",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    last = _json(capsys)
+    assert [event["seq"] for event in last["events"]] == [7]
+    assert last["next_after"] is None
+    assert last["next_before"] is None
+
+    assert main(["history", "--order", "asc", "--limit", "3"]) == 0
+    human = capsys.readouterr().out
+    assert "Events: 3 shown (oldest first, metadata only, payloads omitted)" in human
+    assert "- #1 " in human and "- #2 " in human and "- #3 " in human
+    assert "Next page: --after 3 --order asc" in human
+    assert "Next page: --before" not in human
+    assert data["claim_id"] not in human
+    assert "PRIVATE-" not in human
+
+    assert main(["history", "--limit", "2"]) == 0
+    default_human = capsys.readouterr().out
+    assert "Events: 2 shown (newest first, metadata only, payloads omitted)" in default_human
+    assert "Next page: --before 7" in default_human
+
+    assert main(["history", "--order", "sideways", "--json"]) == 1
+    invalid = _json(capsys)
+    assert invalid["error"]["code"] == "INVALID_ARGUMENT"
+    assert invalid["error"]["details"] == {"field": "order"}
+    assert main(["history", "--order", "sideways"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "order must be 'asc' or 'desc'." in captured.err

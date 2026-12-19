@@ -1278,8 +1278,9 @@ class TaskTree:
         entity_id: str | None = None,
         since: str | None = None,
         until: str | None = None,
+        order: str = "desc",
     ) -> dict[str, Any]:
-        """List newest-first audit envelopes without exposing event payloads.
+        """List ordered audit envelopes without exposing event payloads.
 
         Actor labels are self-asserted. Claim events carry credential-shaped
         entity ids and payloads, so only their leaf id is exposed under the
@@ -1288,10 +1289,19 @@ class TaskTree:
         exclusive after both bounds are normalized to UTC milliseconds.
         ``after_seq`` is an exclusive lower sequence bound (minimum 0); combine
         it with ``before_seq`` to page backward through a bounded new-event
-        slice. This read never creates an event.
+        slice. ``order`` is ``desc`` (the newest-first default) or ``asc``
+        (oldest-first replay). An ascending page with more matches exposes its
+        last returned sequence as ``next_after``. This read never creates an
+        event.
         """
 
         page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_LIST_LIMIT)
+        if not isinstance(order, str) or order not in {"asc", "desc"}:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "order must be 'asc' or 'desc'.",
+                details={"field": "order"},
+            )
         before = (
             require_int(before_seq, "before_seq", minimum=1) if before_seq is not None else None
         )
@@ -1389,7 +1399,8 @@ class TaskTree:
             if until_value is not None:
                 query += " AND created_at < ?"
                 parameters.append(until_value)
-            query += " ORDER BY seq DESC"
+            direction = "ASC" if order == "asc" else "DESC"
+            query += f" ORDER BY seq {direction}"
             rows = conn.execute(query, parameters)
             events: list[dict[str, Any]] = []
             has_more = False
@@ -1427,6 +1438,7 @@ class TaskTree:
                 "schema_version": self.db.schema_version(),
                 "events": events,
                 "limit": page_limit,
+                "order": order,
                 "filters": {
                     "type": event_type_value,
                     "actor": actor_value,
@@ -1438,7 +1450,8 @@ class TaskTree:
                     "until": until_value,
                     "after_seq": after,
                 },
-                "next_before": events[-1]["seq"] if has_more else None,
+                "next_before": events[-1]["seq"] if has_more and order == "desc" else None,
+                "next_after": events[-1]["seq"] if has_more and order == "asc" else None,
             }
 
     # ------------------------------------------------------------------

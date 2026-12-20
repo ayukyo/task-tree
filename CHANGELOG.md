@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.55.0] - 2026-12-21
+
+### Added
+
+- **工作队列可以按规范化标题稳定浏览。** 只读 `leaf_list`、MCP `leaf_list` 与 CLI `leaves --sort` 新增 `title`：先完成状态、认领人、无有效认领、分支、标题片段和归档等 AND 过滤，再按 NFKC→casefold→NFKC 折叠后的码点升序排列，最后计数和分页。并列项保留稳定创建顺序；不使用 locale、拼音或数字自然排序，不按分支层级分组，也不改写返回的原始标题。
+- 原有 `created`（默认）、`updated`、`closed` 排序及其余输入、字段和计数口径不变；`next_cursor` 绑定规范化后的排序名，续页须保留，换排序须从头。CLI 人读在非默认排序时显示 `Filters: sort=title`，JSON/MCP 透传。
+
+### Compatibility
+
+- 这是只读查询参数增量，仍为 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径。领域、MCP schema 与 CLI choices 都只接受既有排序名或 `title`；非法值在计数和分页前拒绝。实现、验证与发布事实见 [v0.55.0 发布验证记录](docs/evidence/v0.55.0-release-verification.md)。
+
 ## [0.54.0] - 2026-12-21
 
 ### Added

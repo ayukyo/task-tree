@@ -354,9 +354,11 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert "whole visible subtree" in leaf_statuses_schema["description"]
     leaf_schema = tools[EXPECTED_TOOL_NAMES.index("leaf_list")].input_schema
     leaf_sort_schema = leaf_schema["properties"]["sort"]
-    assert leaf_sort_schema["enum"] == ["created", "updated", "closed"]
+    assert leaf_sort_schema["enum"] == ["created", "updated", "title", "closed"]
     assert leaf_sort_schema["default"] == "created"
     assert "latest leaf update" in leaf_sort_schema["description"]
+    assert "Unicode code-point order" in leaf_sort_schema["description"]
+    assert "locale, pinyin or numeric-natural" in leaf_sort_schema["description"]
     assert "latest terminal finish" in leaf_sort_schema["description"]
     title_contains_schema = leaf_schema["properties"]["title_contains"]
     assert title_contains_schema["default"] is None
@@ -367,6 +369,7 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert "unexpired" in unclaimed_schema["description"]
     assert "AND-combined" in unclaimed_schema["description"]
     assert "title_contains" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
+    assert "sort='title'" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
     assert "unclaimed=true" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
 
 
@@ -3200,6 +3203,67 @@ def test_leaf_list_title_contains_through_mcp(tmp_path: Path) -> None:
         for invalid in ("", "   "):
             error = _error(await call("leaf_list", title_contains=invalid), "INVALID_ARGUMENT")
             assert error["error"]["details"]["field"] == "title_contains"
+
+    _run(scenario())
+
+
+def test_leaf_list_title_sort_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed") as tree:
+        branch = tree.branch_add(root_id, title="Title sorting queue")
+        zeta = tree.leaf_add(branch["id"], title="zeta")
+        wide_alpha = tree.leaf_add(branch["id"], title="ＡＬＰＨＡ")
+        alpha = tree.leaf_add(branch["id"], title="alpha")
+        punctuation = tree.leaf_add(branch["id"], title="! alpha")
+        numeric = tree.leaf_add(branch["id"], title="10 tasks")
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-title-sort-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        first_page = _success(await call("leaf_list", sort="title", limit=2))["data"]
+        assert first_page["sort"] == "title"
+        assert first_page["total_matches"] == 5
+        assert [item["id"] for item in first_page["leaves"]] == [
+            punctuation["id"],
+            numeric["id"],
+        ]
+        assert first_page["truncated"] is True
+        mismatch = _error(
+            await call("leaf_list", limit=2, cursor=first_page["next_cursor"]),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"]["field"] == "cursor"
+        resumed = _success(
+            await call(
+                "leaf_list",
+                sort="title",
+                limit=3,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert resumed["sort"] == "title"
+        assert [item["id"] for item in resumed["leaves"]] == [
+            wide_alpha["id"],
+            alpha["id"],
+            zeta["id"],
+        ]
+        titles = {item["id"]: item["title"] for item in resumed["leaves"]}
+        assert titles[wide_alpha["id"]] == "ＡＬＰＨＡ"
+        assert titles[alpha["id"]] == "alpha"
+        assert resumed["next_cursor"] is None
+
+        filtered = _success(await call("leaf_list", sort="title", title_contains="ALPHA"))["data"]
+        assert [item["id"] for item in filtered["leaves"]] == [
+            punctuation["id"],
+            wide_alpha["id"],
+            alpha["id"],
+        ]
+        invalid = _error(await call("leaf_list", sort="alphabetical"), "INVALID_ARGUMENT")
+        assert invalid["error"]["details"]["tool"] == "leaf_list"
 
     _run(scenario())
 

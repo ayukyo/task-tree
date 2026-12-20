@@ -280,12 +280,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     leaves.add_argument(
         "--sort",
-        choices=("created", "updated", "closed"),
+        choices=("created", "updated", "title", "closed"),
         default="created",
         help=(
             "Leaf order: created keeps stable creation order (default); updated shows "
-            "the most recently updated leaves first; closed shows the latest terminal "
-            "finishes first and leaves without closed_at last. Ties keep creation order."
+            "the most recently updated leaves first; title orders ascending by the "
+            "Unicode code-point order of NFKC→casefold→NFKC folded leaf titles without "
+            "locale, pinyin or numeric-natural ordering; closed shows the latest "
+            "terminal finishes first and leaves without closed_at last. Ties keep "
+            "creation order."
         ),
     )
     leaves.add_argument(

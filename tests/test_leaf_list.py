@@ -1015,3 +1015,122 @@ def test_leaf_list_title_contains_canonical_fold_and_strict_lines(
 
     with sqlite3.connect(db_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
+
+
+def test_leaf_list_title_sort_folds_titles_stably_paginates_and_binds_cursor(
+    tree: TaskTree, root_id: str, db_path
+) -> None:
+    first_branch = tree.branch_add(root_id, title="Title sorting queue")
+    zeta = tree.leaf_add(first_branch["id"], title="zeta")
+    wide_alpha = tree.leaf_add(first_branch["id"], title="ＡＬＰＨＡ")
+    alpha = tree.leaf_add(first_branch["id"], title="alpha")
+    leading_punct = tree.leaf_add(first_branch["id"], title="! alpha")
+    beta = tree.leaf_add(first_branch["id"], title="Beta")
+    numeric_ten = tree.leaf_add(first_branch["id"], title="10 tasks")
+    numeric_two = tree.leaf_add(first_branch["id"], title="2 tasks")
+    chinese = tree.leaf_add(first_branch["id"], title="任务")
+    other_branch = tree.branch_add(root_id, title="ZZZ parent title is not sorted")
+    aardvark = tree.leaf_add(other_branch["id"], title="aardvark done")
+    done_claim = tree.leaf_claim(aardvark["id"])
+    tree.leaf_finish(
+        aardvark["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    # Activity updates one leaf's updated_at, but must not move it by title.
+    tree.leaf_claim(zeta["id"])
+    with sqlite3.connect(db_path) as conn:
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    ordered = [
+        leading_punct["id"],
+        numeric_ten["id"],
+        numeric_two["id"],
+        aardvark["id"],
+        wide_alpha["id"],
+        alpha["id"],
+        beta["id"],
+        zeta["id"],
+        chinese["id"],
+    ]
+    listed = tree.leaf_list(sort="title")
+    assert _ids(listed) == ordered
+    assert listed["sort"] == "title"
+    assert listed["total_matches"] == len(ordered)
+    by_id = {item["id"]: item for item in listed["leaves"]}
+    assert by_id[wide_alpha["id"]]["title"] == "ＡＬＰＨＡ"
+    assert by_id[alpha["id"]]["title"] == "alpha"
+    assert by_id[leading_punct["id"]]["title"] == "! alpha"
+    assert by_id[zeta["id"]]["active_claim"] is not None
+    assert by_id[aardvark["id"]]["effective_status"] == "done"
+    assert "claim_id" not in json.dumps(listed)
+    assert '"fence"' not in json.dumps(listed)
+
+    # Filtering happens before sorting; no field of the parent branch is used.
+    assert _ids(tree.leaf_list(sort="title", branch_id=first_branch["id"])) == (
+        ordered[:3] + ordered[4:]
+    )
+    assert _ids(tree.leaf_list(sort="title", status="open")) == [
+        leading_punct["id"],
+        numeric_ten["id"],
+        numeric_two["id"],
+        wide_alpha["id"],
+        alpha["id"],
+        beta["id"],
+        chinese["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="title", unclaimed=True)) == [
+        leading_punct["id"],
+        numeric_ten["id"],
+        numeric_two["id"],
+        aardvark["id"],
+        wide_alpha["id"],
+        alpha["id"],
+        beta["id"],
+        chinese["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="title", title_contains="ALPHA")) == [
+        leading_punct["id"],
+        wide_alpha["id"],
+        alpha["id"],
+    ]
+
+    first_page = tree.leaf_list(sort="title", limit=3)
+    assert _ids(first_page) == ordered[:3]
+    assert first_page["sort"] == "title"
+    assert first_page["total_matches"] == len(ordered)
+    assert first_page["truncated"] is True
+    second_page = tree.leaf_list(sort="title", limit=3, cursor=first_page["next_cursor"])
+    assert _ids(second_page) == ordered[3:6]
+    assert second_page["total_matches"] == len(ordered)
+    assert second_page["truncated"] is True
+    third_page = tree.leaf_list(sort="title", limit=3, cursor=second_page["next_cursor"])
+    assert _ids(third_page) == ordered[6:]
+    assert third_page["total_matches"] == len(ordered)
+    assert third_page["truncated"] is False
+    assert third_page["next_cursor"] is None
+
+    for other_sort in ("created", "updated", "closed"):
+        mismatch = _expect_error(
+            lambda selected=other_sort: tree.leaf_list(
+                sort=selected, cursor=first_page["next_cursor"]
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+    initial_created = tree.leaf_list(limit=1)
+    reverse_mismatch = _expect_error(
+        lambda: tree.leaf_list(sort="title", cursor=initial_created["next_cursor"]),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert reverse_mismatch.details == {"field": "cursor"}
+    for invalid_sort in ("alphabetical", "TITLE", "title ", "locale", []):
+        bad = _expect_error(
+            lambda value=invalid_sort: tree.leaf_list(sort=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "sort"}
+
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count

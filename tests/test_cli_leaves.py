@@ -695,3 +695,93 @@ def test_leaves_unclaimed_json_human_cursor_and_read_only(workspace, db_path, ca
     assert mismatch["error"]["details"] == {"field": "cursor"}
 
     assert _database_counts(db_path) == before_counts
+
+
+def test_leaves_title_sort_json_human_errors_and_cursor(workspace, db_path, capsys):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="Title sort CLI")
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner") as tree:
+        branch = tree.branch_add(root_id, title="Title sorting queue")
+        zeta = tree.leaf_add(branch["id"], title="zeta")
+        wide_alpha = tree.leaf_add(branch["id"], title="ＡＬＰＨＡ")
+        alpha = tree.leaf_add(branch["id"], title="alpha")
+        punctuation = tree.leaf_add(branch["id"], title="! alpha")
+        beta = tree.leaf_add(branch["id"], title="Beta")
+        numeric = tree.leaf_add(branch["id"], title="10 tasks")
+
+    expected = [
+        punctuation["id"],
+        numeric["id"],
+        wide_alpha["id"],
+        alpha["id"],
+        beta["id"],
+        zeta["id"],
+    ]
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    default_payload = _json(capsys)
+    assert default_payload["sort"] == "created"
+    assert [leaf["id"] for leaf in default_payload["leaves"]] == [
+        zeta["id"],
+        wide_alpha["id"],
+        alpha["id"],
+        punctuation["id"],
+        beta["id"],
+        numeric["id"],
+    ]
+
+    assert main(["leaves", str(workspace), "--sort", "title", "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["sort"] == "title"
+    assert payload["total_matches"] == 6
+    assert [leaf["id"] for leaf in payload["leaves"]] == expected
+    titles = {leaf["id"]: leaf["title"] for leaf in payload["leaves"]}
+    assert titles[wide_alpha["id"]] == "ＡＬＰＨＡ"
+    assert titles[alpha["id"]] == "alpha"
+
+    assert main(["leaves", str(workspace), "--sort", "title"]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert "Filters: sort=title" in human
+    lines = [line.strip() for line in human.splitlines()]
+    positions = [
+        lines.index(title)
+        for title in ("! alpha", "10 tasks", "ＡＬＰＨＡ", "alpha", "Beta", "zeta")
+    ]
+    assert positions == sorted(positions)
+
+    assert main(["leaves", str(workspace), "--sort", "title", "--limit", "2", "--json"]) == 0
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == expected[:2]
+    assert first_page["sort"] == "title"
+    assert first_page["total_matches"] == 6
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert main(["leaves", str(workspace), "--limit", "2", "--cursor", cursor, "--json"]) == 1
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--limit",
+                "4",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second_page = _json(capsys)
+    assert [leaf["id"] for leaf in second_page["leaves"]] == expected[2:]
+    assert second_page["sort"] == "title"
+    assert second_page["next_cursor"] is None
+
+    with pytest.raises(SystemExit) as caught:
+        main(["leaves", str(workspace), "--sort", "alphabetical"])
+    assert caught.value.code == 2

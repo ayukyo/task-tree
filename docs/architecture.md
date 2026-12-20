@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 至 `v0.51.0` 的增量见 §6，其中 `v0.51.0` 的叶子工作队列直接父分支标题见第 6.55 节；`v0.52.0` 为只读树总览顶层增加整棵所选范围可见子树叶子状态汇总 `scope_leaf_status_counts`（第 6.56 节）；`v0.53.0` 为叶子工作队列增加基于叶自身标题的 NFKC→casefold→NFKC 连续片段筛选 `title_contains`（第 6.57 节）；`v0.54.0` 为工作队列增加按当前有效租约的无有效认领筛选 `unclaimed`（第 6.58 节），共 29 个工具；schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 至 `v0.51.0` 的增量见 §6，其中 `v0.51.0` 的叶子工作队列直接父分支标题见第 6.55 节；`v0.52.0` 为只读树总览顶层增加整棵所选范围可见子树叶子状态汇总 `scope_leaf_status_counts`（第 6.56 节）；`v0.53.0` 为叶子工作队列增加基于叶自身标题的 NFKC→casefold→NFKC 连续片段筛选 `title_contains`（第 6.57 节）；`v0.54.0` 为工作队列增加按当前有效租约的无有效认领筛选 `unclaimed`（第 6.58 节）；`v0.55.0` 为工作队列增加规范化标题升序排序 `sort=title`（第 6.59 节），共 29 个工具；schema v3 与写路径不变 |
 | 更新日期 | 2026-12-21 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -335,7 +335,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 ### 6.11 终端工作队列视图（v0.7.0，仅 CLI）
 
 - `task-tree leaves [path]` 是第 6.9 节 `leaf_list` 的终端适配层，不重复实现状态派生或过滤：状态、认领人、分支子树、归档边界与稳定分页均来自同一领域调用。默认人读输出仅显示有限行：项目与 schema、筛选条件、已显示/总匹配数、每个叶子的 ID、有效状态、归档标记、当前有效认领人/到期时间、标题，存在阻塞时再显示原因；被截断时给出 `next cursor`。
-- `--json` 输出机器可读对象：`command="leaves"`、CLI `version`、解析后的 `workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`sort`、`truncated`、`next_cursor`；领域参数错误沿用 `{"ok": false, "error": {...}}` 信封与退出码 1。`--status`、`--claimed-by`、`--branch`、`--include-archived` 与 `leaf_list` 同义，`--sort {created,updated,closed}` 默认 `created`：`updated` 按叶自身更新时间降序，`closed` 把当前终态且有派生完成时间的叶按完成时间降序置前、其余按创建顺序列后，并列和后一组保留创建顺序；`--limit` 默认 50、范围 1–200。`path` 省略时读取 `TASK_TREE_WORKSPACE`，再回退当前目录。
+- `--json` 输出机器可读对象：`command="leaves"`、CLI `version`、解析后的 `workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`sort`、`truncated`、`next_cursor`；领域参数错误沿用 `{"ok": false, "error": {...}}` 信封与退出码 1。`--status`、`--claimed-by`、`--branch`、`--include-archived` 与 `leaf_list` 同义，`--sort {created,updated,title,closed}` 默认 `created`：`updated` 按叶自身更新时间降序，`title` 在全部过滤后按叶自身标题经 NFKC→casefold→NFKC 折叠的 Unicode 码点稳定升序、等价并列保留创建顺序，`closed` 把当前终态且有派生完成时间的叶按完成时间降序置前、其余按创建顺序列后，并列和后一组保留创建顺序；`--limit` 默认 50、范围 1–200。`path` 省略时读取 `TASK_TREE_WORKSPACE`，再回退当前目录。
 - 它打开已有数据库时会走正常迁移检查，目录或数据库不存在时返回 `NOT_FOUND` 而不初始化；命令只查询，不认领、不续租、不追加任务或事件。它不提供 `--claim`/`--finish` 等写操作，也不是 `doctor` 的全只读连接；并发写入期间的跨页结果与 `leaf_list` 一样不保证同一快照，输出与 JSON 均不包含 `claim_id`/fence。
 
 ### 6.12 终端只读树总览（v0.8.0，仅 CLI）
@@ -802,3 +802,9 @@ CLI `leaves` 人读在每个叶标题下一行追加 `branch: <parent_title>`，
 `TaskTree.leaf_list` 新增可选关键字参数 `unclaimed: bool = False`；MCP `leaf_list` 透传同名布尔参数，CLI `leaves` 用 `--unclaimed`（不出现时为 `False`）。领域先以公开布尔校验拒绝非布尔值（`INVALID_ARGUMENT`，`details.field="unclaimed"`）。它读取与 `active_claim` 相同的当前有效认领口径：已有租约未过期且未释放的叶为已认领，不返回；从未认领、租约过期或显式释放的叶没有当前有效认领，在 `true` 时返回。它不查历史认领事件、不删除过期凭证，也不把认领过当成永久占用。`false`/省略只是不启用这个筛选，并不要求叶有认领。
 
 该条件与状态、多状态、当前认领人、分支、标题及归档门禁按 AND 组合，在排序分页前应用。`filters.unclaimed` 始终回显布尔值（省略为 `false`）；光标上下文绑定该值，续页须保留，改变才拒绝旧游标。CLI 人读仅在启用时显示 `unclaimed=true`，JSON/MCP 透传；返回的 `leaves` 项、`active_claim` 展现、总数、排序、归档和其他筛选口径不变。它是只读参数增量，不新增表、迁移、事件或写入入口，仍 29 个 MCP 工具、schema v3。实现、回归、分发和宿主事实见 `docs/evidence/v0.54.0-release-verification.md`。
+
+## 6.59 v0.55.0 叶子工作队列规范化标题排序
+
+`TaskTree.leaf_list` 的 `sort` 新增允许值 `title`；MCP `leaf_list` 的 `sort` 枚举与说明同步，CLI `leaves --sort` 增加 `title`，JSON 与 MCP 透传规范化值。它沿用既有读取快照、AND 过滤、计数、分页和游标绑定：状态、多状态、当前认领人、无有效认领、分支、标题片段与归档先缩小匹配集合，`title` 再按叶自身标题经 NFKC→casefold→NFKC 折叠后的 Python 码点升序稳定排序，最后切片。折叠等价的并列项保留创建顺序；不使用 locale、拼音或数字自然排序，不按分支层级分组，也不以父分支标题或 `brief` 参与排序，返回的 `title` 保持数据库原文。
+
+默认 `created` 与 `updated`、`closed` 的规则不变。仅 `title` 新增，响应 `sort` 回显规范化值，CLI 非默认时人读显示 `Filters: sort=title`；`next_cursor` 绑定排序名，续页须保留，换排序或旧游标被拒。非法排序值在领域、MCP schema 与 CLI choices 层拒绝。这是只读查询增量，仍 29 个 MCP 工具、schema v3，无新表、迁移、事件或写入入口。实现、回归、分发和宿主事实见 `docs/evidence/v0.55.0-release-verification.md`。

@@ -413,6 +413,10 @@ class TaskTreeMCPServer(MCPServer):
                 "plus parent_title with the direct parent branch's current title for queue context, "
                 "with stable creation-order pagination by default; sort='updated' orders filtered "
                 "leaves by their latest update, descending, preserving creation order for ties. "
+                "sort='title' orders filtered leaves ascending by Unicode code-point order of "
+                "each leaf title folded with NFKC, casefold and a final NFKC; equal folded keys "
+                "preserve creation order, titles are not trimmed, and ordering is not locale-aware, "
+                "pinyin-based or numeric-natural. Original titles are returned. "
                 "sort='closed' puts terminal leaves with closed_at first by latest finish, "
                 "descending, then leaves without closed_at; ties, and the trailing group, preserve "
                 "creation order. "
@@ -498,12 +502,15 @@ class TaskTreeMCPServer(MCPServer):
                 bool, Field(description="Include archived leaves and leaves in archived subtrees.")
             ] = False,
             sort: Annotated[
-                Literal["created", "updated", "closed"],
+                Literal["created", "updated", "title", "closed"],
                 Field(
                     description=(
                         "Leaf order: created keeps stable creation order (default); updated sorts "
                         "filtered leaves by latest leaf update, descending, with creation order for ties; "
-                        "closed puts terminal leaves first by latest terminal finish, descending, "
+                        "title orders filtered leaves ascending by Unicode code-point order of "
+                        "their own titles folded with NFKC→casefold→NFKC, without trimming or "
+                        "locale, pinyin or numeric-natural ordering, preserving creation order "
+                        "for equal folded keys; closed puts terminal leaves first by latest terminal finish, descending, "
                         "then leaves without closed_at; ties, and the trailing group, preserve "
                         "creation order."
                     )

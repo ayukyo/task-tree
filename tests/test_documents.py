@@ -1224,8 +1224,8 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
     assert page["total_lines"] == len(lines)
     assert page["total_headings"] == 9
     assert page["headings"] == [
-        {"line_no": 1, "level": 1, "title": "Intro"},
-        {"line_no": 3, "level": 2, "title": "Scope"},
+        {"line_no": 1, "level": 1, "title": "Intro", "section_end_line": 19},
+        {"line_no": 3, "level": 2, "title": "Scope", "section_end_line": 14},
     ]
     assert page["returned_headings"] == 2
     assert page["omitted_headings"] == 7
@@ -1241,11 +1241,17 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
     assert tail["revision"] == first["revision"]
     assert tail["total_headings"] == 7
     assert [heading["line_no"] for heading in tail["headings"]] == [7, 15]
-    assert tail["headings"][0] == {"line_no": 7, "level": 3, "title": "Third level"}
+    assert tail["headings"][0] == {
+        "line_no": 7,
+        "level": 3,
+        "title": "Third level",
+        "section_end_line": 14,
+    }
     assert tail["headings"][1] == {
         "line_no": 15,
         "level": 2,
         "title": "Closing \\# kept",
+        "section_end_line": 15,
     }
     assert tail["returned_headings"] == 2
     assert tail["omitted_headings"] == 5
@@ -1255,15 +1261,35 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
     final = tree.doc_outline(document_id, revision_no=1, start_line=16, limit=10)
     assert final["total_headings"] == 5
     assert [heading["line_no"] for heading in final["headings"]] == [16, 17, 18, 19, 20]
-    assert final["headings"][0] == {"line_no": 16, "level": 2, "title": "Empty"}
-    assert final["headings"][1] == {"line_no": 17, "level": 3, "title": ""}
+    assert final["headings"][0] == {
+        "line_no": 16,
+        "level": 2,
+        "title": "Empty",
+        "section_end_line": 17,
+    }
+    assert final["headings"][1] == {
+        "line_no": 17,
+        "level": 3,
+        "title": "",
+        "section_end_line": 17,
+    }
     bounded = final["headings"][2]
     assert bounded["level"] == 2
     assert len(bounded["title"]) == 200
     assert bounded["title"].startswith("long long")
     assert bounded["title"].endswith("\u2026")
-    assert final["headings"][3] == {"line_no": 19, "level": 2, "title": "\u4e2d\u6587\u6807\u9898"}
-    assert final["headings"][4] == {"line_no": 20, "level": 1, "title": "Setext"}
+    assert final["headings"][3] == {
+        "line_no": 19,
+        "level": 2,
+        "title": "\u4e2d\u6587\u6807\u9898",
+        "section_end_line": 19,
+    }
+    assert final["headings"][4] == {
+        "line_no": 20,
+        "level": 1,
+        "title": "Setext",
+        "section_end_line": 21,
+    }
     assert final["returned_headings"] == 5
     assert final["omitted_headings"] == 0
     assert final["has_more"] is False
@@ -1274,8 +1300,8 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
     assert latest["latest_revision"] == 2
     assert latest["is_latest"] is True
     assert latest["headings"] == [
-        {"line_no": 1, "level": 1, "title": "Latest"},
-        {"line_no": 3, "level": 2, "title": "Second"},
+        {"line_no": 1, "level": 1, "title": "Latest", "section_end_line": 3},
+        {"line_no": 3, "level": 2, "title": "Second", "section_end_line": 3},
     ]
 
 
@@ -1326,19 +1352,46 @@ def test_doc_outline_reads_setext_headings_as_bounded_source_line_previews(tree,
 
     outline = tree.doc_outline(document_id, limit=100)
     assert outline["headings"] == [
-        {"line_no": 1, "level": 1, "title": "Primary title"},
-        {"line_no": 4, "level": 2, "title": "Secondary *emphasized* title"},
-        {"line_no": 9, "level": 1, "title": "== leading equals stay in the title"},
-        {"line_no": 32, "level": 1, "title": "ATX wins"},
-        {"line_no": 34, "level": 2, "title": "Underlined #title with hash"},
-        {"line_no": 36, "level": 1, "title": long_title[:199] + "\u2026"},
+        {"line_no": 1, "level": 1, "title": "Primary title", "section_end_line": 8},
+        {
+            "line_no": 4,
+            "level": 2,
+            "title": "Secondary *emphasized* title",
+            "section_end_line": 8,
+        },
+        {
+            "line_no": 9,
+            "level": 1,
+            "title": "== leading equals stay in the title",
+            "section_end_line": 31,
+        },
+        {"line_no": 32, "level": 1, "title": "ATX wins", "section_end_line": 35},
+        {
+            "line_no": 34,
+            "level": 2,
+            "title": "Underlined #title with hash",
+            "section_end_line": 35,
+        },
+        {
+            "line_no": 36,
+            "level": 1,
+            "title": long_title[:199] + "\u2026",
+            "section_end_line": 37,
+        },
     ]
     assert len(outline["headings"][-1]["title"]) == 200
     assert outline["total_headings"] == 6
     assert outline["total_lines"] == len(lines)
 
     page = tree.doc_outline(document_id, start_line=4, limit=1)
-    assert page["headings"] == [{"line_no": 4, "level": 2, "title": "Secondary *emphasized* title"}]
+    assert page["headings"] == [
+        {
+            "line_no": 4,
+            "level": 2,
+            "title": "Secondary *emphasized* title",
+            "section_end_line": 8,
+        }
+    ]
     assert page["returned_headings"] == 1
     assert page["total_headings"] == 5
     assert page["omitted_headings"] == 4
@@ -1416,7 +1469,9 @@ def test_doc_outline_validates_inputs_empty_archived_and_is_read_only(tree, root
     archived_error = expect_error(ErrorCode.ARCHIVED, tree.doc_outline, archived_id)
     assert archived_error.details == {"node_id": archived_branch["id"]}
     included = tree.doc_outline(archived_id, start_line=2, limit=1, include_archived=True)
-    assert included["headings"] == [{"line_no": 2, "level": 1, "title": "Shown"}]
+    assert included["headings"] == [
+        {"line_no": 2, "level": 1, "title": "Shown", "section_end_line": 2}
+    ]
     assert included["returned_headings"] == 1
 
     unknown_document = "00000000-0000-0000-0000-000000000000"

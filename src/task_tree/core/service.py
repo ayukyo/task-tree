@@ -405,7 +405,9 @@ def _markdown_outline_headings(lines: list[str]) -> list[dict[str, Any]]:
     Indented code, fenced code, blockquotes, list items, thematic breaks and
     multi-line Setext headings are not included. Setext headings use the source
     text line as ``line_no``; titles remain bounded plain text rather than
-    rendered inline Markdown.
+    rendered inline Markdown. Each heading's inclusive ``section_end_line``
+    closes immediately before the next heading at the same or a higher level,
+    or at the document's final logical line when no such heading follows.
     """
 
     headings: list[dict[str, Any]] = []
@@ -482,6 +484,13 @@ def _markdown_outline_headings(lines: list[str]) -> list[dict[str, Any]]:
             # A Setext underline after a multi-line paragraph is deliberately
             # outside this bounded preview; only the first line opened it.
             pending_title = None
+    open_sections: list[dict[str, Any]] = []
+    for heading in headings:
+        while open_sections and open_sections[-1]["level"] >= heading["level"]:
+            open_sections.pop()["section_end_line"] = heading["line_no"] - 1
+        open_sections.append(heading)
+    for heading in open_sections:
+        heading["section_end_line"] = len(lines)
     return headings
 
 
@@ -1953,10 +1962,13 @@ class TaskTree:
         1/2 for equals/hyphen underlines. Whitespace is normalized and each
         title is bounded to a single-line preview. ``total_headings`` counts
         headings from ``start_line`` onward, and the explicit ``next_start_line``
-        resumes before the following heading. This is a small structural
-        preview, not a complete Markdown parser: indented or fenced code,
-        blockquotes, list items and multi-line Setext headings are ignored. The
-        revision metadata contains no full body, and the read never writes.
+        resumes before the following heading. Each heading also includes the
+        inclusive ``section_end_line`` computed over the whole revision: the
+        line before the next heading at the same or a higher level, or the final
+        logical line when none follows. This is a small structural preview, not
+        a complete Markdown parser: indented or fenced code, blockquotes, list
+        items and multi-line Setext headings are ignored. The revision metadata
+        contains no full body, and the read never writes.
         """
 
         first_line = require_int(start_line, "start_line", minimum=1)

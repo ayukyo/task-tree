@@ -22,7 +22,7 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 1. 先读 `tree_overview` 骨架；更多节点传 `next_cursor`；截断页非全树，`active_claim` 看占用。按状态（可多选）、认领人或分支筛叶子用 `leaf_list`（默认略归档、不含凭据），不要逐叶读取；认领前用 `node_get` 核对目标。无 MCP 时用 `task-tree overview`、`task-tree leaves`、`task-tree show`、`task-tree doc`、`task-tree revision`、`task-tree revisions`、`task-tree history` 只读查看。
 2. 检索用 `search`（CLI `task-tree search`）查节点、文档、摘要；`types`/`branch_id`/subtree先过滤。完整产出或沉淀按 ID 用 `output_get`/`sediment_get`（CLI `output`/`sediment`），不加载来源；归档隐藏。续页游标绑定范围：保留筛选、分支、节点分节与归档选项，可改 `limit`；换范围须重读。
-3. 用 `node_get` 看元数据；`ancestors` 是根到父路径，`summary_document` 为摘要或 null。`doc_get` 读资料，`doc_excerpt` 按行分段，`doc_find`（CLI `task-tree find`）定位匹配行，`context_lines`（0–5，默认0）预览前后有界片段，不改计数/分页；`doc_outline`（CLI `task-tree outline`）列 ATX/单行 Setext 标题，按 `start_line`/`next_start_line` 续读，跳过围栏，HTML/多行 Setext 不解析。二者续读保留同修订号，不替代正文；差异用 `doc_diff`。四节游标勿混；沉淀的 `source_doc_revision_id` 用 `doc_get(revision_id=...)`/`task-tree revision`。总览的 `archived`/`dormant` 仅提示，`dormant` 不禁止认领；`source_update.stale=true` 先重读。
+3. 用 `node_get` 看元数据与 `ancestors`（根到父）、`summary_document`（摘要/null）。`doc_get` 读资料，`doc_excerpt` 按行分段，`doc_find`（CLI `task-tree find`）定位匹配行；`context_lines`（0–5，默认0）预览有界邻接，不改计数/分页。`doc_outline`（CLI `task-tree outline`）列 ATX/单行 Setext 标题，每项 `section_end_line` 为整篇闭区间末行（含子节，分页不截断），跳过围栏，HTML/多行 Setext 不解析。用 `next_start_line` 续读并保留同修订号，不替代正文；差异用 `doc_diff`。四节游标勿混；沉淀的 `source_doc_revision_id` 用 `doc_get(revision_id=...)`/`task-tree revision`。总览的 `archived`/`dormant` 仅提示，`dormant` 可认领；`source_update.stale=true` 先重读。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：
    - 用 `branch_add` 在主干或分支下建立长期主题；一次只建必要的层级。
    - 用 `leaf_add` 在分支下建立有边界的任务，标题必填，尽量补全 `brief` 与可检验的 `done_criteria`。内核也允许在主干直接建叶子，但为保持主干是共性底座，默认先建或选择合适分支，不要把一次性任务直接堆在主干。
@@ -64,7 +64,7 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 ## 6. 导出、审阅与恢复（仅按明确请求）
 
-只经已安装的 `task-tree` CLI 或 Python 门面执行，**不是 MCP 工具**；仅在明确要求分享/归档/恢复时操作，别擅自导出到仓库或外发。**JSON 是唯一可导入格式且含完整历史与活动认领凭证**，按敏感文件保管；Markdown 仅审阅、不能恢复且仍含内部资料。导入只接受全新/空工作区，不覆盖或合并，禁止删协作者工作区或改库绕过。快照不是实时热备、同步或认证；命令与恢复限制见 `references/tools.md`。
+只经已安装的 `task-tree` CLI 或 Python 门面执行，**不是 MCP 工具**；仅在明确请求时操作，别擅自导出或外发。**JSON 是唯一可导入格式且含完整历史与活动认领凭证**，按敏感文件保管；Markdown 仅审阅、不能恢复且含内部资料。导入只接受全新/空工作区，不覆盖或合并；禁删协作者工作区或改库绕过。快照不是实时热备、同步或认证；限制见 `references/tools.md`。
 
 ## 7. 冲突与异常时先停写
 

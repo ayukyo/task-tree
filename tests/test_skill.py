@@ -98,6 +98,8 @@ def test_skill_documents_bounded_document_outline() -> None:
     for phrase in (
         "ATX",
         "Setext",
+        "section_end_line",
+        "闭区间",
         "start_line",
         "next_start_line",
         "同一修订号",

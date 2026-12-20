@@ -307,6 +307,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.37.0` 让领域 `TaskTree.doc_excerpt`、第 27 个只读 MCP 工具 `doc_excerpt` 与 CLI `excerpt` 按逻辑行返回有界正文窗口、总行数与 `next_start_line`；LF 归一且省去末尾换行，不替代 `doc_get` 的精确原文。领域与 CLI 先红后绿，MCP 与技能在实现后补齐；仍 27 个工具、schema v3，无新表、迁移或写入口。本地 Windows 非 MCP **339 passed**、WSL2 完整 **357 passed**，发布、安装、宿主边界与真实树回填见[v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md)。
 
+### v0.42.0 只读文档大纲返回章节闭区间末行（2026-12-20）
+
+`v0.42.0` 保持 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的签名、29 个工具、schema v3 与全部只读边界，给每个 ATX/单行 Setext 标题增加向后兼容字段 `section_end_line`。它是后续第一个同级或更高级标题的前一行，无则文档最后逻辑行，因此父节范围包含更深子节；值由整篇所选修订的已识别标题计算，分页或起点不截断它。旧调用方可忽略该字段；既有六字段以外的标题对象仍只有这四个字段。CLI JSON 透传、人读显示闭区间，不增加参数、表、迁移、事件或写入口。回归、分发与宿主边界见[v0.42.0 发布验证记录](evidence/v0.42.0-release-verification.md)。
+
 ### v0.41.0 只读文档大纲补齐单行 Setext（2026-12-20）
 
 `v0.41.0` 保持 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的签名、29 工具、schema v3 和全部只读边界，仅扩展大纲识别：除 ATX 外还识别紧随普通文本行的全 `=`（1 级）/全 `-`（2 级）单行 Setext。标题取文本行、`line_no` 是该文本行的逻辑行号、`title` 仍规范化为至多 200 字符单行片段；下划线不单独计数。ATX 优先，合法下划线紧跟段落后按 Setext 解释而非分隔线；多行 Setext、列表/引用文本、缩进或围栏代码、HTML 结构未专门解析，不渲染行内 Markdown、不返回正文。分页、修订选择、归档门禁和只读快照契约不变。回归、分发与宿主边界见[v0.41.0 发布验证记录](evidence/v0.41.0-release-verification.md)。

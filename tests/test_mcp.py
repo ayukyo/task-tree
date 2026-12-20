@@ -664,7 +664,9 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
         assert page["is_latest"] is False
         assert page["start_line"] == 1
         assert page["limit"] == 1
-        assert page["headings"] == [{"line_no": 1, "level": 1, "title": "Guide"}]
+        assert page["headings"] == [
+            {"line_no": 1, "level": 1, "title": "Guide", "section_end_line": 7}
+        ]
         assert page["total_lines"] == 9
         assert page["total_headings"] == 4
         assert page["returned_headings"] == 1
@@ -682,9 +684,9 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
             )
         )["data"]
         assert tail["headings"] == [
-            {"line_no": 6, "level": 2, "title": "Scope"},
-            {"line_no": 7, "level": 3, "title": "Detail"},
-            {"line_no": 8, "level": 1, "title": "Setext section"},
+            {"line_no": 6, "level": 2, "title": "Scope", "section_end_line": 7},
+            {"line_no": 7, "level": 3, "title": "Detail", "section_end_line": 7},
+            {"line_no": 8, "level": 1, "title": "Setext section", "section_end_line": 9},
         ]
         assert tail["total_headings"] == 3
         assert tail["returned_headings"] == 3
@@ -696,7 +698,9 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
         assert latest["revision"]["revision_no"] == 2
         assert latest["is_latest"] is True
         assert latest["limit"] == 20
-        assert latest["headings"] == [{"line_no": 1, "level": 1, "title": "Latest"}]
+        assert latest["headings"] == [
+            {"line_no": 1, "level": 1, "title": "Latest", "section_end_line": 1}
+        ]
 
         for field, kwargs in (
             ("document_id", {"document_id": "not-a-document"}),
@@ -722,8 +726,8 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
             )
         )["data"]
         assert included["headings"] == [
-            {"line_no": 1, "level": 1, "title": "Old"},
-            {"line_no": 2, "level": 2, "title": "Kept"},
+            {"line_no": 1, "level": 1, "title": "Old", "section_end_line": 2},
+            {"line_no": 2, "level": 2, "title": "Kept", "section_end_line": 2},
         ]
 
     _run(scenario())

@@ -619,7 +619,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     outline = sub.add_parser(
         "outline",
-        help="List bounded Markdown ATX and single-line Setext headings from one document revision.",
+        help=(
+            "List bounded Markdown ATX and single-line Setext headings, with each heading's "
+            "inclusive section range, from one document revision."
+        ),
     )
     outline.add_argument("document_id", help="Document id from task-tree show.")
     outline.add_argument(
@@ -1319,7 +1322,10 @@ def _print_outline(payload: dict[str, object]) -> None:
         )
         for heading in payload["headings"]:
             title = heading["title"] or "(untitled)"
-            print(f"  {heading['line_no']} [H{heading['level']}] {title}")
+            print(
+                f"  {heading['line_no']} [H{heading['level']}] {title} "
+                f"(lines {heading['line_no']}-{heading['section_end_line']})"
+            )
     elif payload["total_headings"]:
         print(
             f"Headings: none returned from line {payload['start_line']} "

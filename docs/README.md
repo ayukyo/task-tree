@@ -69,8 +69,7 @@
 61. [v0.43.0 发布验证记录](evidence/v0.43.0-release-verification.md) —— 只读文档大纲按标题级别范围筛选；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
 62. [v0.44.0 发布验证记录](evidence/v0.44.0-release-verification.md) —— 终态叶子完成时间读模型；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
 63. [v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md) —— 文档大纲父标题行号导航；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
-63. [v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md) —— 文档大纲父标题行号导航；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
-63. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+64. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -136,7 +135,6 @@
 | [v0.42.0-release-verification.md](evidence/v0.42.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.42.0` 为只读文档大纲每项增加章节闭区间 `section_end_line`；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
 | [v0.43.0-release-verification.md](evidence/v0.43.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.43.0` 为只读文档大纲增加标题级别闭区间筛选并保留整篇章节范围；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
 | [v0.44.0-release-verification.md](evidence/v0.44.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.44.0` 为终态叶子增加派生完成时间 `closed_at`；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
-| [v0.45.0-release-verification.md](evidence/v0.45.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.45.0` 为文档大纲标题增加全篇父标题源行号 `parent_line_no`；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
 | [v0.45.0-release-verification.md](evidence/v0.45.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.45.0` 为文档大纲标题增加全篇父标题源行号 `parent_line_no`；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
 | [v0.38.0-release-verification.md](evidence/v0.38.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.38.0` 提供文档修订的有界行定位；记录领域/CLI 先红后绿、MCP 与技能回归、分发安装、宿主边界与真实树回填。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | 各已发布版本的变更、测试、边界与已知限制。 |

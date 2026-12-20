@@ -113,6 +113,7 @@ def test_skill_documents_bounded_document_outline() -> None:
         "父标题",
     ):
         assert phrase in tools
+    assert "(lines 起始-结束)" not in tools
     assert "Setext" in skill or "ATX" in skill
 
 

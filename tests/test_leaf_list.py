@@ -1131,6 +1131,36 @@ def test_leaf_list_title_contains_canonical_fold_and_strict_lines(
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
 
 
+def test_leaf_list_unclaimed_expiry_boundary_and_archived_expired_claim_visibility(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Lease boundary queue")
+    leaf = tree.leaf_add(branch["id"], title="Claim expires on the boundary")
+    tree.leaf_claim(leaf["id"], lease_seconds=60)
+
+    # A claim is active only while expires_at > now; just before expiry it
+    # still hides the leaf from the unclaimed queue.
+    clock.advance(seconds=59)
+    assert tree.leaf_list(unclaimed=True)["leaves"] == []
+    assert tree.leaf_list()["leaves"][0]["active_claim"] is not None
+
+    # At expires_at == now the lease is no longer active, so the same leaf is
+    # unclaimed and can now be archived.  Archive visibility still gates the
+    # default list without changing the read-only result.
+    clock.advance(seconds=1)
+    assert [item["id"] for item in tree.leaf_list(unclaimed=True)["leaves"]] == [leaf["id"]]
+    assert tree.leaf_list(unclaimed=True)["leaves"][0]["active_claim"] is None
+    tree.branch_archive(branch["id"])
+    with sqlite3.connect(db_path) as conn:
+        events_before = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    assert tree.leaf_list(unclaimed=True)["leaves"] == []
+    archived = tree.leaf_list(unclaimed=True, include_archived=True)
+    assert [item["id"] for item in archived["leaves"]] == [leaf["id"]]
+    assert archived["leaves"][0]["active_claim"] is None
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
+
+
 def test_leaf_list_title_sort_folds_titles_stably_paginates_and_binds_cursor(
     tree: TaskTree, root_id: str, db_path
 ) -> None:

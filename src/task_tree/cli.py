@@ -979,7 +979,12 @@ def _print_overview(payload: dict[str, object]) -> None:
     if filters:
         print(f"Filters: {', '.join(filters)}")
     counts = payload["leaf_status_counts"]
-    print("Leaf status: " + ", ".join(f"{status}={counts[status]}" for status in counts))
+    print("Visible leaf status: " + ", ".join(f"{status}={counts[status]}" for status in counts))
+    scope_counts = payload["scope_leaf_status_counts"]
+    print(
+        "Scope leaf status: "
+        + ", ".join(f"{status}={scope_counts[status]}" for status in scope_counts)
+    )
     nodes = payload["nodes"]
     visible_ids = {node["id"] for node in nodes}
     children: dict[str, list[dict[str, object]]] = {}

@@ -945,6 +945,10 @@ class TaskTree:
         visible descendant subtree, independent of depth and pagination. Archived
         subtrees are omitted unless ``include_archived`` is true, including when
         rolling progress into a visible ancestor.
+        ``scope_leaf_status_counts`` is the same whole-visible-subtree summary for
+        the scope root (the project root or focused branch), even when depth,
+        pagination, or ``leaf_statuses`` leaves that root or its leaves out of the
+        returned page.
 
         ``leaf_statuses`` keeps only nodes whose whole visible subtree contains at
         least one leaf in any selected effective status. It filters the returned
@@ -1257,6 +1261,7 @@ class TaskTree:
                 "branch_id": branch_key,
                 "nodes": items,
                 "leaf_status_counts": counts,
+                "scope_leaf_status_counts": dict(subtree_counts[scope["id"]]),
                 "total_visible_nodes": len(scoped),
                 "truncated": bool(reasons),
                 "truncated_reasons": reasons,

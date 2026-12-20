@@ -2591,6 +2591,13 @@ def test_tree_overview_can_focus_a_branch_subtree_through_mcp(tmp_path: Path) ->
         assert whole["total_visible_nodes"] == 6
         assert whole["leaf_status_counts"]["open"] == 2
         assert whole["leaf_status_counts"]["in_progress"] == 1
+        assert whole["scope_leaf_status_counts"] == {
+            "open": 2,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
         whole_by_id = {node["id"]: node for node in whole["nodes"]}
         assert whole_by_id[root_id]["subtree_leaf_status_counts"] == {
             "open": 2,
@@ -2642,6 +2649,13 @@ def test_tree_overview_can_focus_a_branch_subtree_through_mcp(tmp_path: Path) ->
         assert scoped["leaf_status_counts"] == {
             "open": 1,
             "in_progress": 0,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert scoped["scope_leaf_status_counts"] == {
+            "open": 1,
+            "in_progress": 1,
             "blocked": 0,
             "done": 0,
             "dropped": 0,
@@ -2926,6 +2940,8 @@ def test_tree_overview_leaf_statuses_through_mcp(tmp_path: Path) -> None:
         default = _success(await call("tree_overview"))["data"]
         assert default["leaf_statuses"] == []
         assert len(default["nodes"]) == 5
+        full_scope = {"open": 1, "in_progress": 0, "blocked": 0, "done": 1, "dropped": 0}
+        assert default["scope_leaf_status_counts"] == full_scope
 
         done = _success(await call("tree_overview", leaf_statuses=["done"]))["data"]
         assert done["leaf_statuses"] == ["done"]
@@ -2935,11 +2951,13 @@ def test_tree_overview_leaf_statuses_through_mcp(tmp_path: Path) -> None:
             done_leaf["id"],
         ]
         assert done["total_visible_nodes"] == 3
+        assert done["scope_leaf_status_counts"] == full_scope
 
         first = _success(await call("tree_overview", leaf_statuses=["open"], limit=2))["data"]
         assert first["leaf_statuses"] == ["open"]
         assert [node["id"] for node in first["nodes"]] == [root_id, active["id"]]
         assert first["next_cursor"] is not None
+        assert first["scope_leaf_status_counts"] == full_scope
 
         omitted = _error(
             await call("tree_overview", limit=2, cursor=first["next_cursor"]),
@@ -2957,10 +2975,12 @@ def test_tree_overview_leaf_statuses_through_mcp(tmp_path: Path) -> None:
         assert canonical["leaf_statuses"] == ["open"]
         assert [node["id"] for node in canonical["nodes"]] == [open_leaf["id"]]
         assert canonical["next_cursor"] is None
+        assert canonical["scope_leaf_status_counts"] == full_scope
 
         multiple = _success(await call("tree_overview", leaf_statuses=["dropped", "open"]))["data"]
         assert multiple["leaf_statuses"] == ["open", "dropped"]
         assert multiple["total_visible_nodes"] == 3
+        assert multiple["scope_leaf_status_counts"] == full_scope
 
         invalid = _error(await call("tree_overview", leaf_statuses=[]), "INVALID_ARGUMENT")
         assert invalid["error"]["details"] == {"field": "leaf_statuses"}

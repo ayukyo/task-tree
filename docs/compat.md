@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.52.0 树总览顶层整棵范围叶状态汇总（2026-12-21）
+
+`v0.52.0` 在既有 `TaskTree.tree_overview`、MCP `tree_overview` 与 CLI `overview` 顶层增加只读 `scope_leaf_status_counts`，固定五键汇总全项目或分支焦点所选范围的整棵当前可见子树叶状态，不受 `max_depth`、分页、排序或 `leaf_statuses` 影响，归档口径沿用 `include_archived`。旧顶层 `leaf_status_counts` 保持本次深度与状态筛选视图计数原义（不受分页大小影响），节点汇总、分支 `leaves:`、请求参数、分页和游标不变。CLI 人读顶部新增 `Scope leaf status:` 并保留 `Visible leaf status:`；JSON/MCP 透传新五键对象。仍 29 工具、schema v3、只读、无新表/迁移/写入。实现、回归、分发、宿主边界与真实树回填见[v0.52.0 发布验证记录](evidence/v0.52.0-release-verification.md)。
+
 ### v0.51.0 叶子工作队列直接父分支标题（2026-12-21）
 
 `v0.51.0` 在既有 `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves` 的每个叶项增加直接父分支当前标题 `parent_title`，与已有 `parent_id` 并存。字段来自同一读取快照，便于跨分支工作队列直接展示归属而不逐项 `node_get`；不内联完整祖先、不改变筛选、`sort=created|updated|closed`、分页、归档/认领、`closed_at` 或游标。CLI 人读在叶标题下增加 `branch: <title>` 行，JSON/MCP 透传；仍 29 工具、schema v3、只读、无新参数或写入路径。实现、回归、分发、宿主边界与真实树回填见[v0.51.0 发布验证记录](evidence/v0.51.0-release-verification.md)。

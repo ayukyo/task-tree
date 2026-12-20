@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.51.0`** 为只读 `leaf_list`（MCP 同名工具与 CLI `leaves`）的每个叶项增加直接父分支当前标题 `parent_title`，与既有 `parent_id` 并存，跨分支工作队列无需逐项查询即可识别归属；CLI 人读在叶标题下一行显示 `branch: <title>`，JSON 与 MCP 透传。此字段为同一读取快照的响应增量，不改变状态/认领/分支/归档筛选、`sort=created|updated|closed`、分页、总数、`closed_at` 或游标，也不内联完整祖先路径。只读、仍 29 工具、schema v3，无新请求参数、表、迁移或写入口。完整验证、分发与宿主边界见[v0.51.0 发布验证记录](evidence/v0.51.0-release-verification.md)。
+> 当前实现进度：**`v0.52.0`** 为只读 `tree_overview`（MCP 同名工具与 CLI `overview`）顶层增加整棵所选范围可见子树的叶状态汇总 `scope_leaf_status_counts`，固定五键、与节点汇总同口径；全项目或 `branch_id` 焦点子树均支持，默认排除归档整棵、显式 `include_archived` 纳入，独立于 `max_depth`、分页、排序与 `leaf_statuses`。旧顶层 `leaf_status_counts` 保持本次深度与状态筛选视图原义（不受分页大小影响），节点汇总、分支 `leaves:`、请求参数、分页和游标不变；CLI 人读以 `Visible leaf status:` 与 `Scope leaf status:` 区分两行，JSON/MCP 透传新字段。只读、仍 29 工具、schema v3，无新表、迁移、事件或写入路径。完整验证、分发与宿主边界见[v0.52.0 发布验证记录](evidence/v0.52.0-release-verification.md)。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -20,12 +20,12 @@
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.51.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.51.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.51.0 发布验证记录](evidence/v0.51.0-release-verification.md)）：
+当前可从 `v0.52.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.52.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.52.0 发布验证记录](evidence/v0.52.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.51.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.52.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.51.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.52.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-21 `v0.51.0` 的本地回归，当前测试共 **414 个用例**（`pytest` 收集口径；WSL2 完整套件 414 passed，Windows 排除 `tests/test_mcp.py` 后 389 passed）。`v0.51.0` 覆盖每个叶项直接父分支当前标题 `parent_title`、直接与嵌套父分支、全局/范围/分页一致性、人读 `branch:` 行、JSON/MCP 透传及只读边界；`v0.50.0` 的 413/388、`v0.49.0` 的 400/376、`v0.48.0` 的 398/374、`v0.47.0` 的 390/368、`v0.46.0` 的 390/368、`v0.45.0` 的 359/380、`v0.44.0` 的 358/379 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。
+截至 2026-12-21 `v0.52.0` 的本地回归，当前测试共 **414 个用例**（`pytest` 收集口径；WSL2 完整套件 414 passed，Windows 排除 `tests/test_mcp.py` 后 389 passed）。`v0.52.0` 覆盖总览顶层整棵范围五态汇总、全项目和分支焦点、深度隐藏/分页/叶状态筛选不缩小范围汇总、归档口径、旧顶层计数与节点汇总不变、人读两行及 JSON/MCP 透传；`v0.51.0` 的 414/389、`v0.50.0` 的 413/388 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -316,7 +316,8 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、29 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.51.0`：`leaf_list`（MCP `leaf_list`、CLI `leaves`）的每个叶项返回直接父分支当前标题 `parent_title`，与 `parent_id` 并存；CLI JSON/MCP 透传，人读在叶标题下一行显示 `branch: <title>`。它只提供直接父分支上下文，不展开祖先路径，不改变筛选、`sort=created|updated|closed`、分页、归档/认领、`closed_at` 或游标；只读、schema v3、29 工具、无新参数、表、迁移或写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.51.0 发布验证记录](evidence/v0.51.0-release-verification.md)。
+- 此前版本 `0.51.0`：`leaf_list` 每项返回直接父分支当前标题 `parent_title`，CLI 人读显示 `branch:`，JSON/MCP 透传；只读，不改变筛选、排序、分页、归档/认领、`closed_at` 或游标，详见[v0.51.0 发布验证记录](evidence/v0.51.0-release-verification.md)。
+- 当前版本 `0.52.0`：`tree_overview`（MCP `tree_overview`、CLI `overview`）顶层返回整棵所选范围可见子树叶状态五键汇总 `scope_leaf_status_counts`，全项目或分支焦点均支持，默认排除归档整棵、显式 `include_archived` 纳入，独立于 `max_depth`、分页、排序与 `leaf_statuses`。旧顶层 `leaf_status_counts` 保持本次深度与状态筛选可见视图原义（不受分页大小影响），节点汇总与分支 `leaves:` 不变；CLI 人读顶部以 `Visible leaf status:` 与 `Scope leaf status:` 区分，JSON/MCP 透传新字段。只读、schema v3、29 工具、无新参数/表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.52.0 发布验证记录](evidence/v0.52.0-release-verification.md)。
 - 此前版本 `0.50.0`：`tree_overview` 可选 `leaf_statuses`（CLI 重复 `--leaf-status`，MCP 字符串数组）只保留整棵当前可见子树含匹配有效叶状态的节点；五态白名单精确、非空、去重、固定顺序回显，省略默认不过滤。候选先于深度截断与分页，未匹配分支/后代不返回不占预算；顶层旧计数、匹配总数和截断描述筛选后视图，节点 `subtree_leaf_status_counts` 仍为完整可见子树，`child_count`/归档/休眠/认领元数据不变。规范化白名单绑定游标，等价重复可续页；只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.50.0 发布验证记录](evidence/v0.50.0-release-verification.md)。
 - 此前版本 `0.49.0`：`tree_overview` 的每个返回节点（含叶）新增 `subtree_leaf_status_counts`，固定五键汇总该节点整棵当前可见子树的叶子有效状态。默认排除归档整棵，`include_archived=true` 时纳入；汇总不受 `max_depth`、当前页、排序或截断影响，叶自身计为一。旧顶层 `leaf_status_counts` 仍只统计本次深度内可见叶。CLI `overview` 分支人读显示非零汇总或 `leaves: none`，JSON/MCP 返回完整对象；既有请求、排序、分页和旧字段不变，不改变工具面、schema 或写路径，仍只读、schema v3、29 工具。既有树总览近期/排序/认领/归档能力与叶子队列、文档大纲、终态 `closed_at`、祖先摘要保持。详见[工具参考](../skills/task-tree/references/tools.md)，本地与发布边界见[v0.49.0 发布验证记录](evidence/v0.49.0-release-verification.md)。
 - 此前版本 `0.48.0`：`leaf_list` 的 `sort`（CLI `leaves --sort`、MCP 同名参数）新增 `closed`。`created` 默认保持稳定创建顺序；`updated` 仍按每个叶自身 `updated_at` 降序；`closed` 在状态、认领人、分支和归档 AND 过滤后、分页前，把当前 `done`/`dropped` 且 `closed_at` 非空的叶按完成时间降序置前，再把没有 `closed_at` 的项按创建顺序列后，并列与后一组保留创建顺序。它不从 `updated_at` 推断完成、不聚合子树、不重算或写回时间，匹配集合、`total_matches`、分页预算、状态/认领/归档语义与既有字段不变。响应回显 `sort`，仅非默认时人读显示 `Filters: sort=...`，续页须保留 `sort` 并由游标绑定；领域严格枚举、MCP schema 与 CLI choices 先校验。不改变工具面、schema 或写路径，仍只读、schema v3、29 工具。既有 `updated`、总览近期排序、文档大纲、终态叶子 `closed_at`、祖先摘要与有界读取保持。详见[工具参考](../skills/task-tree/references/tools.md)，本地与发布边界见[v0.48.0 发布验证记录](evidence/v0.48.0-release-verification.md)。

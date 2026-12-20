@@ -1008,12 +1008,14 @@ def test_overview_subtree_leaf_status_counts_cover_visible_subtrees(tree, root_i
     assert {node["id"]: node["subtree_leaf_status_counts"] for node in whole["nodes"]} == (
         expected_visible
     )
+    assert whole["scope_leaf_status_counts"] == expected_visible[root_id]
     assert archived["id"] not in {node["id"] for node in whole["nodes"]}
     assert archived_leaf["id"] not in {node["id"] for node in whole["nodes"]}
 
     shallow = tree.tree_overview(max_depth=1)
     assert [node["id"] for node in shallow["nodes"]] == [root_id, alpha["id"], beta["id"]]
     assert shallow["leaf_status_counts"] == expected()
+    assert shallow["scope_leaf_status_counts"] == expected_visible[root_id]
     shallow_by_id = {node["id"]: node for node in shallow["nodes"]}
     assert shallow_by_id[root_id]["subtree_leaf_status_counts"] == expected_visible[root_id]
     assert shallow_by_id[alpha["id"]]["subtree_leaf_status_counts"] == expected_visible[alpha["id"]]
@@ -1022,6 +1024,7 @@ def test_overview_subtree_leaf_status_counts_cover_visible_subtrees(tree, root_i
     focused = tree.tree_overview(branch_id=alpha["id"], max_depth=0)
     assert [node["id"] for node in focused["nodes"]] == [alpha["id"]]
     assert focused["leaf_status_counts"] == expected()
+    assert focused["scope_leaf_status_counts"] == expected_visible[alpha["id"]]
     assert focused["nodes"][0]["subtree_leaf_status_counts"] == expected_visible[alpha["id"]]
     assert focused["truncated_reasons"] == ["max_depth"]
 
@@ -1032,6 +1035,7 @@ def test_overview_subtree_leaf_status_counts_cover_visible_subtrees(tree, root_i
         if cursor is not None:
             arguments["cursor"] = cursor
         page = tree.tree_overview(**arguments)
+        assert page["scope_leaf_status_counts"] == expected_visible[root_id]
         paged.update({node["id"]: node["subtree_leaf_status_counts"] for node in page["nodes"]})
         cursor = page["next_cursor"]
         if cursor is None:
@@ -1045,6 +1049,9 @@ def test_overview_subtree_leaf_status_counts_cover_visible_subtrees(tree, root_i
     assert archived_counts[archived_leaf["id"]] == expected(open=1)
     assert archived_counts[alpha["id"]] == expected(open=2, in_progress=1, blocked=1, done=1)
     assert archived_counts[root_id] == expected(open=2, in_progress=1, blocked=1, done=1, dropped=1)
+    assert with_archived["scope_leaf_status_counts"] == expected(
+        open=2, in_progress=1, blocked=1, done=1, dropped=1
+    )
 
     with sqlite3.connect(db_path) as connection:
         assert connection.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
@@ -1183,12 +1190,15 @@ def test_overview_filters_nodes_by_whole_subtree_leaf_statuses(tree, root_id, db
 
     unfiltered = tree.tree_overview(max_depth=5)
     assert unfiltered["leaf_statuses"] == []
+    full_scope = zero_counts(open=1, in_progress=1, blocked=1, done=1, dropped=1)
+    assert unfiltered["scope_leaf_status_counts"] == full_scope
     assert gamma["id"] in ids(unfiltered)
     assert archived_leaf["id"] not in ids(unfiltered)
 
     running = tree.tree_overview(max_depth=5, leaf_statuses=["in_progress"])
     assert ids(running) == [root_id, alpha["id"], active_leaf["id"]]
     assert running["leaf_status_counts"] == zero_counts(in_progress=1)
+    assert running["scope_leaf_status_counts"] == full_scope
     assert running["total_visible_nodes"] == 3
     assert running["leaf_statuses"] == ["in_progress"]
     running_alpha = running["nodes"][1]
@@ -1229,6 +1239,9 @@ def test_overview_filters_nodes_by_whole_subtree_leaf_statuses(tree, root_id, db
         archived_leaf["id"],
     ]
     assert with_archived["leaf_status_counts"] == zero_counts(open=2)
+    assert with_archived["scope_leaf_status_counts"] == zero_counts(
+        open=2, in_progress=1, blocked=1, done=1, dropped=1
+    )
     archived_branch = next(node for node in with_archived["nodes"] if node["id"] == archived["id"])
     assert archived_branch["archived"] is True
     assert archived_branch["subtree_leaf_status_counts"] == zero_counts(open=1)
@@ -1236,6 +1249,7 @@ def test_overview_filters_nodes_by_whole_subtree_leaf_statuses(tree, root_id, db
     shallow_open = tree.tree_overview(max_depth=1, leaf_statuses=["open"])
     assert ids(shallow_open) == [root_id, alpha["id"]]
     assert shallow_open["leaf_status_counts"] == zero_counts()
+    assert shallow_open["scope_leaf_status_counts"] == full_scope
     assert shallow_open["total_visible_nodes"] == 2
     assert shallow_open["truncated_reasons"] == ["max_depth"]
     assert shallow_open["next_cursor"] is None
@@ -1247,12 +1261,16 @@ def test_overview_filters_nodes_by_whole_subtree_leaf_statuses(tree, root_id, db
     focused_open = tree.tree_overview(branch_id=alpha["id"], max_depth=0, leaf_statuses=["open"])
     assert ids(focused_open) == [alpha["id"]]
     assert focused_open["leaf_status_counts"] == zero_counts()
+    assert focused_open["scope_leaf_status_counts"] == zero_counts(
+        open=1, in_progress=1, blocked=1, done=1
+    )
     assert focused_open["truncated_reasons"] == ["max_depth"]
 
     no_match = tree.tree_overview(branch_id=beta["id"], leaf_statuses=["open"])
     assert no_match["nodes"] == []
     assert no_match["total_visible_nodes"] == 0
     assert no_match["leaf_status_counts"] == zero_counts()
+    assert no_match["scope_leaf_status_counts"] == zero_counts(dropped=1)
     assert no_match["truncated"] is False
     assert no_match["next_cursor"] is None
 
@@ -1269,6 +1287,7 @@ def test_overview_filters_nodes_by_whole_subtree_leaf_statuses(tree, root_id, db
             arguments["cursor"] = cursor
         page = tree.tree_overview(**arguments)
         assert page["leaf_status_counts"] == zero_counts(open=1, blocked=1)
+        assert page["scope_leaf_status_counts"] == full_scope
         collected.extend(page["nodes"])
         cursor = page["next_cursor"]
         if cursor is None:

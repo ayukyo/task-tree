@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.52.0] - 2026-12-21
+
+### Added
+
+- **浅层或分页的树总览现在能直接看到整个范围的总进度。** 既有只读 `TaskTree.tree_overview`、MCP `tree_overview` 与 CLI `overview` 顶层新增 `scope_leaf_status_counts`，固定含 `open`、`in_progress`、`blocked`、`done`、`dropped` 五键，汇总全项目或 `branch_id` 焦点所选范围的整棵当前可见子树叶。它与节点级 `subtree_leaf_status_counts` 同口径，不受 `max_depth`、分页、排序或 `leaf_statuses` 状态筛选缩小；默认排除归档整棵，`include_archived=true` 纳入。旧顶层 `leaf_status_counts` 仍只表示本次深度与状态筛选内可见的匹配叶计数（不受分页大小影响），不改变含义。
+- CLI 人读顶部明确区分 `Visible leaf status:` 与 `Scope leaf status:`，节点级 `leaves:` 汇总与 JSON/MCP 透传的旧字段不变。新字段为只读响应增量，不新增请求参数或写入路径。
+
+### Compatibility
+
+- 旧调用方忽略顶层 `scope_leaf_status_counts` 即可；旧请求、排序、筛选、分页、归档、认领与游标绑定不变。CLI 人读顶部新增一行且旧计数行改标签，依赖精确文本的脚本应改读 JSON。仍 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径；实现与发布事实见 [v0.52.0 发布验证记录](docs/evidence/v0.52.0-release-verification.md)。
+
 ## [0.51.0] - 2026-12-21
 
 ### Added

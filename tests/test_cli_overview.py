@@ -160,6 +160,13 @@ def test_overview_json_scope_pagination_dormancy_and_read_only(workspace, db_pat
         "done": 0,
         "dropped": 0,
     }
+    assert shallow["scope_leaf_status_counts"] == {
+        "open": 2,
+        "in_progress": 1,
+        "blocked": 1,
+        "done": 0,
+        "dropped": 0,
+    }
 
     assert main(["overview", str(workspace), "--dormant-after-days", "3650", "--json"]) == 0
     fresh = _json(capsys)
@@ -232,23 +239,24 @@ def test_overview_human_output_hierarchy_filters_and_environment(
     assert lines[0] == f"task-tree overview {__version__}"
     assert lines[1] == "Project: 首次接入项目 (schema v3)"
     assert lines[2] == "Tree: 6 shown, 6 visible (max depth 2, limit 100)"
-    assert lines[3] == "Leaf status: open=1, in_progress=1, blocked=1, done=0, dropped=0"
-    assert lines[4] == (
+    assert lines[3] == "Visible leaf status: open=1, in_progress=1, blocked=1, done=0, dropped=0"
+    assert lines[4] == "Scope leaf status: open=1, in_progress=1, blocked=1, done=0, dropped=0"
+    assert lines[5] == (
         f"- [branch; children=2; leaves: open=1, in_progress=1, blocked=1] 首次接入项目 ({root_id})"
     )
-    assert lines[5] == (
+    assert lines[6] == (
         f"  - [branch; children=1; leaves: open=1; dormant] 休眠分支 ({dormant_branch['id']})"
     )
-    assert lines[6] == f"    - [leaf; open] 旧叶子 ({dormant_leaf['id']})"
-    assert lines[7] == (
+    assert lines[7] == f"    - [leaf; open] 旧叶子 ({dormant_leaf['id']})"
+    assert lines[8] == (
         f"  - [branch; children=2; leaves: in_progress=1, blocked=1] "
         f"交付分支 ({active_branch['id']})"
     )
-    assert lines[8] == (
+    assert lines[9] == (
         f"    - [leaf; in_progress; claimed by owner until {running_claim['expires_at']}] "
         f"正在执行的叶子 ({running_leaf['id']})"
     )
-    assert lines[9] == f"    - [leaf; blocked] 被阻塞的叶子 ({blocked_leaf['id']})"
+    assert lines[10] == f"    - [leaf; blocked] 被阻塞的叶子 ({blocked_leaf['id']})"
     assert "expires_at=" not in captured.out
 
     assert main(["overview", "--max-depth", "1"]) == 0
@@ -805,6 +813,8 @@ def test_overview_leaf_status_filter_cli_json_human_and_cursor(workspace, db_pat
         "done": 0,
         "dropped": 0,
     }
+    full_scope = {"open": 1, "in_progress": 0, "blocked": 1, "done": 1, "dropped": 0}
+    assert filtered["scope_leaf_status_counts"] == full_scope
     assert filtered["total_visible_nodes"] == len(filtered["nodes"])
 
     assert (
@@ -822,7 +832,12 @@ def test_overview_leaf_status_filter_cli_json_human_and_cursor(workspace, db_pat
     )
     filtered_human = capsys.readouterr().out
     assert "Filters: leaf_statuses=open,blocked" in filtered_human
-    assert "Leaf status: open=1, in_progress=0, blocked=1, done=0, dropped=0" in filtered_human
+    assert (
+        "Visible leaf status: open=1, in_progress=0, blocked=1, done=0, dropped=0" in filtered_human
+    )
+    assert (
+        "Scope leaf status: open=1, in_progress=0, blocked=1, done=1, dropped=0" in filtered_human
+    )
     assert "Active delivery" in filtered_human
     assert "Historical delivery" not in filtered_human
     assert "Finished item" not in filtered_human
@@ -833,7 +848,10 @@ def test_overview_leaf_status_filter_cli_json_human_and_cursor(workspace, db_pat
     assert "Filters: leaf_statuses=done" in shallow_done
     assert "Historical delivery" in shallow_done
     assert "Active delivery" not in shallow_done
-    assert "Leaf status: open=0, in_progress=0, blocked=0, done=0, dropped=0" in shallow_done
+    assert (
+        "Visible leaf status: open=0, in_progress=0, blocked=0, done=0, dropped=0" in shallow_done
+    )
+    assert "Scope leaf status: open=1, in_progress=0, blocked=1, done=1, dropped=0" in shallow_done
     assert "Truncated: max_depth" in shallow_done
 
     assert (
@@ -852,6 +870,14 @@ def test_overview_leaf_status_filter_cli_json_human_and_cursor(workspace, db_pat
     )
     shallow = _json(capsys)
     assert [node["id"] for node in shallow["nodes"]] == [root_id, active["id"]]
+    assert shallow["leaf_status_counts"] == {
+        "open": 0,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert shallow["scope_leaf_status_counts"] == full_scope
     assert shallow["truncated_reasons"] == ["max_depth"]
 
     assert (

@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.51.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.52.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.51.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.51.0" task-tree`.
+The version command should print `task-tree 0.52.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.52.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.51.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `leaf_list` items now include `parent_title`, the current title of the leaf's direct parent branch, alongside `parent_id`. A cross-branch work queue is understandable without one extra `node_get` call per item, while the queue still stays compact. CLI `task-tree leaves` prints `branch: <title>` beneath each leaf title. This is an additive read field: filters, `sort=created|updated|closed`, pagination, archive and claim rules, `closed_at`, and cursor bindings are unchanged. Existing overview progress and status filters, bounded reading, revision comparison, document outlines, and other documented capabilities remain available. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.52.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `tree_overview` now includes top-level `scope_leaf_status_counts`, the five-status totals of all visible leaves in the selected scope, independent of `max_depth`, pagination or `leaf_statuses`. Legacy top-level `leaf_status_counts` still counts leaves visible within the selected depth and status filter, before paging. CLI `task-tree overview` labels these as `Scope leaf status:` and `Visible leaf status:`; each node still carries `subtree_leaf_status_counts`, and branch summaries such as `leaves:` are unchanged. JSON and MCP carry the new five-key object. This is a read-only addition: inputs, sort, paging, archive rules and cursor bindings do not change. Existing bounded reading, revision comparison, document outlines and other documented capabilities remain available. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

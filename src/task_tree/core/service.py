@@ -338,21 +338,87 @@ def _make_snippet(text: str, query: str, max_length: int = MAX_SEARCH_SNIPPET_LE
     return excerpt
 
 
-def _markdown_atx_headings(lines: list[str]) -> list[dict[str, Any]]:
-    """Return normalized ATX headings outside backtick or tilde fences.
+def _markdown_atx_heading(rest: str) -> tuple[int, str] | None:
+    """Parse one up-to-three-space-indented ATX heading candidate."""
 
-    This is a deliberately small structural preview, not a Markdown parser:
-    headings inside fenced code, indented code, blockquotes and Setext headings
-    are not included. Titles stay single-line bounded plain text rather than
+    hashes = len(rest) - len(rest.lstrip("#"))
+    if not 1 <= hashes <= 6:
+        return None
+    after = rest[hashes:]
+    if after and after[0] not in " \t":
+        return None
+    title = after.strip(" \t")
+    if title.endswith("#"):
+        without_closing = title.rstrip("#").rstrip(" \t")
+        if not without_closing or title[len(without_closing) : len(without_closing) + 1] in {
+            " ",
+            "\t",
+        }:
+            title = without_closing
+    return hashes, title
+
+
+def _markdown_setext_underline(line: str) -> int | None:
+    """Return the heading level of a Setext underline, or ``None``."""
+
+    indent = len(line) - len(line.lstrip(" "))
+    if indent > 3:
+        return None
+    rest = line[indent:].rstrip(" \t")
+    if not rest or rest[0] not in "=-" or rest != rest[0] * len(rest):
+        return None
+    return 1 if rest[0] == "=" else 2
+
+
+def _markdown_paragraph_text(line: str) -> str | None:
+    """Return one possible single-line paragraph, excluding obvious block syntax."""
+
+    indent = len(line) - len(line.lstrip(" "))
+    if indent > 3:
+        return None
+    text = line[indent:].strip(" \t")
+    if not text or text.startswith(">"):
+        return None
+    if text[0] in "-+*" and (len(text) == 1 or text[1] in " \t"):
+        return None
+    if text[0] in "0123456789":
+        digits = 0
+        while digits < len(text) and text[digits] in "0123456789":
+            digits += 1
+        if (
+            1 <= digits <= 9
+            and digits < len(text)
+            and text[digits] in ".)"
+            and (digits + 1 == len(text) or text[digits + 1] in " \t")
+        ):
+            return None
+    compact = text.replace(" ", "").replace("\t", "")
+    if len(compact) >= 3 and compact[0] in "*_-" and compact == compact[0] * len(compact):
+        return None
+    return text
+
+
+def _markdown_outline_headings(lines: list[str]) -> list[dict[str, Any]]:
+    """Return bounded ATX and single-line Setext headings outside fences.
+
+    This is a deliberately small structural preview, not a Markdown parser.
+    Indented code, fenced code, blockquotes, list items, thematic breaks and
+    multi-line Setext headings are not included. Setext headings use the source
+    text line as ``line_no``; titles remain bounded plain text rather than
     rendered inline Markdown.
     """
 
     headings: list[dict[str, Any]] = []
     fence_char: str | None = None
     fence_length = 0
+    paragraph_open = False
+    pending_title: str | None = None
+    pending_line_no: int | None = None
     for line_no, line in enumerate(lines, start=1):
         indent = len(line) - len(line.lstrip(" "))
         if indent > 3:
+            paragraph_open = False
+            pending_title = None
             continue
         rest = line[indent:]
         if fence_char is not None:
@@ -364,37 +430,58 @@ def _markdown_atx_headings(lines: list[str]) -> list[dict[str, Any]]:
             ):
                 fence_char = None
                 fence_length = 0
+            paragraph_open = False
+            pending_title = None
             continue
         if rest.startswith(("```", "~~~")):
             marker = rest[0]
             run = len(rest) - len(rest.lstrip(marker))
             remainder = rest[run:]
-            if marker == "`" and "`" in remainder:
+            if not (marker == "`" and "`" in remainder):
+                fence_char = marker
+                fence_length = run
+                paragraph_open = False
+                pending_title = None
                 continue
-            fence_char = marker
-            fence_length = run
+        atx = _markdown_atx_heading(rest)
+        if atx is not None:
+            level, title = atx
+            headings.append(
+                {
+                    "line_no": line_no,
+                    "level": level,
+                    "title": _make_snippet(title, ""),
+                }
+            )
+            paragraph_open = False
+            pending_title = None
             continue
-        hashes = len(rest) - len(rest.lstrip("#"))
-        if not 1 <= hashes <= 6:
+        underline_level = _markdown_setext_underline(line)
+        if underline_level is not None:
+            if paragraph_open and pending_title is not None:
+                assert pending_line_no is not None
+                headings.append(
+                    {
+                        "line_no": pending_line_no,
+                        "level": underline_level,
+                        "title": _make_snippet(pending_title, ""),
+                    }
+                )
+            paragraph_open = False
+            pending_title = None
             continue
-        after = rest[hashes:]
-        if after and after[0] not in " \t":
-            continue
-        title = after.strip(" \t")
-        if title.endswith("#"):
-            without_closing = title.rstrip("#").rstrip(" \t")
-            if not without_closing or title[len(without_closing) : len(without_closing) + 1] in {
-                " ",
-                "\t",
-            }:
-                title = without_closing
-        headings.append(
-            {
-                "line_no": line_no,
-                "level": hashes,
-                "title": _make_snippet(title, ""),
-            }
-        )
+        paragraph_text = _markdown_paragraph_text(line)
+        if paragraph_text is None:
+            paragraph_open = False
+            pending_title = None
+        elif not paragraph_open:
+            paragraph_open = True
+            pending_title = paragraph_text
+            pending_line_no = line_no
+        else:
+            # A Setext underline after a multi-line paragraph is deliberately
+            # outside this bounded preview; only the first line opened it.
+            pending_title = None
     return headings
 
 
@@ -1858,15 +1945,18 @@ class TaskTree:
         limit: int = DEFAULT_DOC_OUTLINE_LIMIT,
         include_archived: bool = False,
     ) -> dict[str, Any]:
-        """List bounded Markdown ATX headings from one revision, read-only.
+        """List bounded Markdown ATX and single-line Setext headings, read-only.
 
         Headings inside backtick or tilde code fences are ignored. One-based
-        logical line numbers and heading levels are preserved; whitespace is
-        normalized and each title is bounded to a single-line preview.
-        ``total_headings`` counts headings from ``start_line`` onward, and the
-        explicit ``next_start_line`` resumes before the following heading.
-        Setext headings are outside this structural outline. The revision
-        metadata contains no full body, and the read never writes.
+        logical line numbers and heading levels are preserved. ATX headings use
+        their own line; Setext headings use their preceding text line and levels
+        1/2 for equals/hyphen underlines. Whitespace is normalized and each
+        title is bounded to a single-line preview. ``total_headings`` counts
+        headings from ``start_line`` onward, and the explicit ``next_start_line``
+        resumes before the following heading. This is a small structural
+        preview, not a complete Markdown parser: indented or fenced code,
+        blockquotes, list items and multi-line Setext headings are ignored. The
+        revision metadata contains no full body, and the read never writes.
         """
 
         first_line = require_int(start_line, "start_line", minimum=1)
@@ -1896,7 +1986,7 @@ class TaskTree:
             )
         matching_headings = [
             heading
-            for heading in _markdown_atx_headings(logical_lines)
+            for heading in _markdown_outline_headings(logical_lines)
             if heading["line_no"] >= first_line
         ]
         total_headings = len(matching_headings)

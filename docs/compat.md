@@ -307,6 +307,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.37.0` 让领域 `TaskTree.doc_excerpt`、第 27 个只读 MCP 工具 `doc_excerpt` 与 CLI `excerpt` 按逻辑行返回有界正文窗口、总行数与 `next_start_line`；LF 归一且省去末尾换行，不替代 `doc_get` 的精确原文。领域与 CLI 先红后绿，MCP 与技能在实现后补齐；仍 27 个工具、schema v3，无新表、迁移或写入口。本地 Windows 非 MCP **339 passed**、WSL2 完整 **357 passed**，发布、安装、宿主边界与真实树回填见[v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md)。
 
+### v0.41.0 只读文档大纲补齐单行 Setext（2026-12-20）
+
+`v0.41.0` 保持 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的签名、29 工具、schema v3 和全部只读边界，仅扩展大纲识别：除 ATX 外还识别紧随普通文本行的全 `=`（1 级）/全 `-`（2 级）单行 Setext。标题取文本行、`line_no` 是该文本行的逻辑行号、`title` 仍规范化为至多 200 字符单行片段；下划线不单独计数。ATX 优先，合法下划线紧跟段落后按 Setext 解释而非分隔线；多行 Setext、列表/引用文本、缩进或围栏代码、HTML 结构未专门解析，不渲染行内 Markdown、不返回正文。分页、修订选择、归档门禁和只读快照契约不变。回归、分发与宿主边界见[v0.41.0 发布验证记录](evidence/v0.41.0-release-verification.md)。
+
 ### v0.40.0 有界只读 Markdown ATX 文档大纲（2026-12-20）
 
 `v0.40.0` 新增领域 `TaskTree.doc_outline`、第 29 个只读 MCP 工具 `doc_outline` 与 CLI `outline`，只读返回指定文档修订从 `start_line` 起的有界 ATX 标题列表（一基逻辑行号、1–6 级、规范化至多 200 字符单行标题），默认 20、1–100，可固定历史修订或显式包含归档。识别行首至多三个空格的 ATX 标题，跳过反引号/波浪号围栏以及缩进代码、引用、HTML 与 Setext；空文档或末尾之后零命中返回空列表与 `has_more=false`，空文档只接受起点 1，非空越界起点和非法预算为 `INVALID_ARGUMENT`；未知文档/修订为 `NOT_FOUND`。不返回正文，不写修订、任务、事件或缓存，无新表、迁移或写入口；仍 schema v3、29 工具。`next_start_line` 为下一检索起点而非签名游标，跨页保留同一修订号。领域、CLI 与技能契约先红后绿，MCP 接入后补正例；布尔校验误判只修测试，不放宽接口。本地 Windows 非 MCP **352 passed**、WSL2 完整 **372 passed**。发布、安装、宿主边界与真实树回填见[v0.40.0 发布验证记录](evidence/v0.40.0-release-verification.md)。

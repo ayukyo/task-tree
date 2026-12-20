@@ -1179,7 +1179,7 @@ def test_doc_find_validates_inputs_empty_archived_and_read_only(tree, root_id):
     assert tree.export_snapshot()["data"] == before
 
 
-def test_doc_outline_reads_atx_headings_outside_fences_with_bounded_paging(tree, root_id):
+def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, root_id):
     long_heading = "## " + "long " * 50 + "tail"
     lines = [
         "# Intro",
@@ -1222,13 +1222,13 @@ def test_doc_outline_reads_atx_headings_outside_fences_with_bounded_paging(tree,
     assert page["start_line"] == 1
     assert page["limit"] == 2
     assert page["total_lines"] == len(lines)
-    assert page["total_headings"] == 8
+    assert page["total_headings"] == 9
     assert page["headings"] == [
         {"line_no": 1, "level": 1, "title": "Intro"},
         {"line_no": 3, "level": 2, "title": "Scope"},
     ]
     assert page["returned_headings"] == 2
-    assert page["omitted_headings"] == 6
+    assert page["omitted_headings"] == 7
     assert page["has_more"] is True
     assert page["next_start_line"] == 4
 
@@ -1239,7 +1239,7 @@ def test_doc_outline_reads_atx_headings_outside_fences_with_bounded_paging(tree,
         limit=2,
     )
     assert tail["revision"] == first["revision"]
-    assert tail["total_headings"] == 6
+    assert tail["total_headings"] == 7
     assert [heading["line_no"] for heading in tail["headings"]] == [7, 15]
     assert tail["headings"][0] == {"line_no": 7, "level": 3, "title": "Third level"}
     assert tail["headings"][1] == {
@@ -1248,13 +1248,13 @@ def test_doc_outline_reads_atx_headings_outside_fences_with_bounded_paging(tree,
         "title": "Closing \\# kept",
     }
     assert tail["returned_headings"] == 2
-    assert tail["omitted_headings"] == 4
+    assert tail["omitted_headings"] == 5
     assert tail["has_more"] is True
     assert tail["next_start_line"] == 16
 
     final = tree.doc_outline(document_id, revision_no=1, start_line=16, limit=10)
-    assert final["total_headings"] == 4
-    assert [heading["line_no"] for heading in final["headings"]] == [16, 17, 18, 19]
+    assert final["total_headings"] == 5
+    assert [heading["line_no"] for heading in final["headings"]] == [16, 17, 18, 19, 20]
     assert final["headings"][0] == {"line_no": 16, "level": 2, "title": "Empty"}
     assert final["headings"][1] == {"line_no": 17, "level": 3, "title": ""}
     bounded = final["headings"][2]
@@ -1263,7 +1263,8 @@ def test_doc_outline_reads_atx_headings_outside_fences_with_bounded_paging(tree,
     assert bounded["title"].startswith("long long")
     assert bounded["title"].endswith("\u2026")
     assert final["headings"][3] == {"line_no": 19, "level": 2, "title": "\u4e2d\u6587\u6807\u9898"}
-    assert final["returned_headings"] == 4
+    assert final["headings"][4] == {"line_no": 20, "level": 1, "title": "Setext"}
+    assert final["returned_headings"] == 5
     assert final["omitted_headings"] == 0
     assert final["has_more"] is False
     assert final["next_start_line"] is None
@@ -1276,6 +1277,82 @@ def test_doc_outline_reads_atx_headings_outside_fences_with_bounded_paging(tree,
         {"line_no": 1, "level": 1, "title": "Latest"},
         {"line_no": 3, "level": 2, "title": "Second"},
     ]
+
+
+def test_doc_outline_reads_setext_headings_as_bounded_source_line_previews(tree, root_id):
+    long_title = "Long *inline* title " + ("word " * 45) + "tail"
+    lines = [
+        "Primary title",  # 1
+        "=============",  # 2
+        "",  # 3
+        "  Secondary *emphasized* title  ",  # 4
+        "  ---   ",  # 5
+        "Intro line one",  # 6
+        "Intro line two",  # 7
+        "---",  # 8: multi-line paragraphs are deliberately not previewed
+        "   == leading equals stay in the title",  # 9
+        "===",  # 10: plain paragraph line followed by a valid underline
+        "---",  # 11: previous line is an underline, not a title
+        "",  # 12
+        "- list item",  # 13
+        "---",  # 14: list syntax is not a Setext title
+        "1. numbered item",  # 15
+        "===",  # 16: ordered list syntax is not a Setext title
+        "> quoted text",  # 17
+        "---",  # 18: blockquote syntax is not a Setext title
+        "***",  # 19: thematic break is not a title
+        "===",  # 20
+        "```text",  # 21
+        "not a heading",  # 22
+        "===",  # 23: inside a fence
+        "```",  # 24
+        "still fenced",  # 25
+        "~~~",  # 26: closes backtick? no; opens tilde fence only when not fenced
+        "inside tilde",  # 27
+        "---",  # 28: inside a tilde fence
+        "~~~",  # 29
+        "    indented code",  # 30
+        "===",  # 31: indented code is not a title
+        "# ATX wins",  # 32
+        "---",  # 33: previous line is already an ATX heading
+        "Underlined #title with hash",  # 34
+        "-",  # 35: one hyphen is a level-two underline
+        long_title,  # 36
+        "=" * 9,  # 37
+    ]
+    created = tree.doc_create(root_id, title="Setext guide", content="\n".join(lines) + "\n")
+    document_id = created["document"]["id"]
+    before = tree.export_snapshot()["data"]
+
+    outline = tree.doc_outline(document_id, limit=100)
+    assert outline["headings"] == [
+        {"line_no": 1, "level": 1, "title": "Primary title"},
+        {"line_no": 4, "level": 2, "title": "Secondary *emphasized* title"},
+        {"line_no": 9, "level": 1, "title": "== leading equals stay in the title"},
+        {"line_no": 32, "level": 1, "title": "ATX wins"},
+        {"line_no": 34, "level": 2, "title": "Underlined #title with hash"},
+        {"line_no": 36, "level": 1, "title": long_title[:199] + "\u2026"},
+    ]
+    assert len(outline["headings"][-1]["title"]) == 200
+    assert outline["total_headings"] == 6
+    assert outline["total_lines"] == len(lines)
+
+    page = tree.doc_outline(document_id, start_line=4, limit=1)
+    assert page["headings"] == [{"line_no": 4, "level": 2, "title": "Secondary *emphasized* title"}]
+    assert page["returned_headings"] == 1
+    assert page["total_headings"] == 5
+    assert page["omitted_headings"] == 4
+    assert page["has_more"] is True
+    assert page["next_start_line"] == 5
+
+    after = tree.doc_outline(document_id, start_line=page["next_start_line"], limit=100)
+    assert [heading["line_no"] for heading in after["headings"]] == [9, 32, 34, 36]
+
+    # Starting on an underline line skips that two-line heading rather than
+    # rediscovering it from a boundary that is no longer its source line.
+    inside = tree.doc_outline(document_id, start_line=5, limit=100)
+    assert [heading["line_no"] for heading in inside["headings"]] == [9, 32, 34, 36]
+    assert tree.export_snapshot()["data"] == before
 
 
 def test_doc_outline_validates_inputs_empty_archived_and_is_read_only(tree, root_id):

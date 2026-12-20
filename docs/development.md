@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.40.0`** 新增有界只读 Markdown ATX 文档大纲：领域 `TaskTree.doc_outline(...)`、第 29 个只读 MCP 工具 `doc_outline` 与 CLI `task-tree outline` 从给定逻辑行返回指定修订的标题列表（一基行号、1–6 级、至多 200 字符的规范化单行标题），默认 20、1–100，可固定历史修订或显式包含归档。空文档/末尾之后零命中返回空列表，空文档只接受起点 1，非空越界及非法预算报 `INVALID_ARGUMENT`；不识别 Setext，忽略缩进/围栏代码、引用与 HTML，不返回正文。`next_start_line` 只是下一检索起点，续读须保留修订号；查询只读，无表、迁移、写入或事件，仍 29 个工具、schema v3。完整验证、分发与宿主边界见[v0.40.0 发布验证记录](evidence/v0.40.0-release-verification.md)；更早版本见各自记录。
+> 当前实现进度：**`v0.41.0`** 为只读 Markdown 文档大纲补齐**单行 Setext 标题**：既有领域 `TaskTree.doc_outline(...)`、第 29 个只读 MCP 工具与 CLI `task-tree outline` 在 ATX 之外识别紧随普通文本行的全 `=`（1 级）/全 `-`（2 级）下划线，`title` 取文本行并规范化为至多 200 字符单行片段，`line_no` 为该文本行号。ATX 优先，段落后合法下划线按 Setext 解释；最多缩进三个空格的普通段落行才可作为标题，多行 Setext、列表/引用文本、缩进或围栏代码与 HTML 结构不专门解析，不渲染行内 Markdown。签名、默认 20/上限 100、分页 `next_start_line`、修订选择、归档门禁与只读快照均不变；无表、迁移、写入或事件，仍 29 个工具、schema v3。完整验证、分发与宿主边界见[v0.41.0 发布验证记录](evidence/v0.41.0-release-verification.md)；更早版本见各自记录。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,18 +14,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-本地在 `0.40.0` 上直接验证过的组合包括：Windows + CPython 3.15.0 的 **352** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点祖先及摘要文档导航、文档阅读及不可变修订 UUID 直读、有界正文行窗口、修订有界行定位、定位邻接上下文预览、有界 Markdown ATX 文档大纲、修订文本比较、完整产出与沉淀读取、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、分支焦点树总览、续页游标范围与总览上下文绑定、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **372** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff 与格式检查通过。`v0.39.0` 的 347/366、`v0.38.0` 的 344/363、`v0.34.0` 的 326/342 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
+本地在 `0.40.0` 上直接验证过的组合包括：Windows + CPython 3.15.0 的 **353** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点祖先及摘要文档导航、文档阅读及不可变修订 UUID 直读、有界正文行窗口、修订有界行定位、定位邻接上下文预览、有界 Markdown ATX/单行 Setext 文档大纲、修订文本比较、完整产出与沉淀读取、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、分支焦点树总览、续页游标范围与总览上下文绑定、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **373** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff 与格式检查通过。`v0.40.0` 的 352/372、`v0.39.0` 的 347/366、`v0.38.0` 的 344/363、`v0.34.0` 的 326/342 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.40.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.40.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.40.0 发布验证记录](evidence/v0.40.0-release-verification.md)）：
+当前可从 `v0.41.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.41.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.41.0 发布验证记录](evidence/v0.41.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.40.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.41.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.40.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.41.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-20 `v0.40.0` 的本地回归，当前测试共 **372 个用例**（`pytest` 收集口径；WSL2 完整套件 372 passed，Windows 排除 `tests/test_mcp.py` 后 352 passed）。`v0.40.0` 为只读 Markdown ATX 文档大纲新增 2 个领域、2 个 CLI（新文件 `tests/test_cli_outline.py`）、1 个真实 MCP 协议与 1 个技能文档契约用例，并扩充既有 MCP 登记表、CLI 错误信封与技能契约检查。覆盖空文档/末尾之后空结果、ATX 1–6 级、缩进至多三个空格、可选闭合 #、长标题规范化与有界预览、围栏/缩进代码/引用/HTML/Setext 排除、起点边界与预算、总数/省略/续读、历史修订与归档、严格整数参数、错误字段、只读快照、CLI 人读/JSON/缺库不初始化及真实 MCP/stdio。领域、CLI 与技能文档直接契约先红后绿；MCP 正例接入后补齐，布尔校验误判只修测试，不记作先红后绿。`v0.39.0` 的 347/366、`v0.37.0` 的 339/357 与更早版本数字保留在历史证据中。当前测试文件覆盖如下：
+截至 2026-12-20 `v0.41.0` 的本地回归，当前测试共 **373 个用例**（`pytest` 收集口径；WSL2 完整套件 373 passed，Windows 排除 `tests/test_mcp.py` 后 353 passed）。`v0.41.0` 为文档大纲的单行 Setext 补全新增 1 个领域用例并扩充既有领域、CLI 与真实 MCP/stdio 用例，覆盖 `=`/`-` 对应 1/2 级、文本行号而非下划线行号、缩进边界、长标题规范化、ATX 优先、段落后下划线不作分隔线、空行/缩进或围栏代码/引用/列表项/多行段落排除、起点与分页续读、历史修订和归档，以及只读快照和技能文档契约。`v0.40.0` 的 352/372、`v0.39.0` 的 347/366、`v0.37.0` 的 339/357 与更早版本数字保留在历史证据中。当前测试文件覆盖如下：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -314,7 +314,7 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、29 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.40.0`：`doc_outline`/CLI `outline` 只读列出指定修订自 `start_line` 起的有界 Markdown ATX 标题（一基行号、1–6 级、至多 200 字符的规范化单行标题），默认 20、1–100，可固定历史修订或显式包含归档；不识别 Setext，忽略缩进/围栏代码、引用与 HTML，不返回正文。`next_start_line` 只是下一检索起点，续读保留同修订号，不写修订或事件；仍 schema v3、29 工具。详见[工具参考](../skills/task-tree/references/tools.md)，本地与发布边界见[v0.40.0 发布验证记录](evidence/v0.40.0-release-verification.md)。
+- 当前版本 `0.41.0`：`doc_outline`/CLI `outline` 只读列出指定修订自 `start_line` 起的有界 Markdown ATX 标题与单行 Setext 标题（一基行号、1–6 级、至多 200 字符的规范化单行标题），默认 20、1–100，可固定历史修订或显式包含归档；ATX 优先，单行 Setext 的 `=`/`-` 下划线分别为 1/2 级，行号取构成标题的文本行，段落后合法下划线按 Setext 而非分隔线解释。多行 Setext、列表/引用文本、缩进或围栏代码与 HTML 结构不专门解析，不返回正文。`next_start_line` 只是下一检索起点，续读保留同修订号，不写修订或事件；仍 schema v3、29 工具。详见[工具参考](../skills/task-tree/references/tools.md)，本地与发布边界见[v0.41.0 发布验证记录](evidence/v0.41.0-release-verification.md)。
 - 此前版本 `0.39.0`：`doc_find`/CLI `find` 可选 `context_lines`（CLI `--context`，0–5，默认 0）为命中页附加有界、可重复的规范化前后片段，不改变匹配计数与续读起点，不替代精确的 `doc_excerpt`/`doc_get`；见[v0.39.0 发布验证记录](evidence/v0.39.0-release-verification.md)。
 - 此前版本 `0.36.0`：`output_get`/`sediment_get` 与 CLI `output`/`sediment` 按 ID 完整读取产出或沉淀，不加载父节点或来源正文；详见第 33 节，本地与发布边界见[v0.36.0 发布验证记录](evidence/v0.36.0-release-verification.md)。
 - 此前版本 `0.35.0`：`doc_diff`/CLI `diff` 只读比较同一文档的两个修订，返回有界统一格式文本差异及完整行数/截断信息；详见第 32 节，本地与发布边界见[v0.35.0 发布验证记录](evidence/v0.35.0-release-verification.md)。

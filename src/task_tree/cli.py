@@ -619,7 +619,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     outline = sub.add_parser(
         "outline",
-        help="List bounded Markdown ATX headings from one document revision.",
+        help="List bounded Markdown ATX and single-line Setext headings from one document revision.",
     )
     outline.add_argument("document_id", help="Document id from task-tree show.")
     outline.add_argument(

@@ -704,17 +704,19 @@ class TaskTreeMCPServer(MCPServer):
         @server.tool(
             name="doc_outline",
             description=(
-                "List bounded Markdown ATX headings from one document revision without returning "
-                "the body. Each heading has a one-based logical line number, level (1-6), and a "
-                "normalized single-line title preview (at most 200 characters, ellipsis when "
-                "clipped). This lightweight structural preview ignores headings inside backtick "
-                "or tilde fences, indented code, blockquotes, and Setext headings; titles stay "
-                "plain text rather than rendered inline Markdown. start_line is inclusive and "
-                "must not exceed the document's logical lines (empty documents allow only 1). "
-                "Counts cover headings from start_line onward. Continue with next_start_line and "
-                "retain the returned revision number for a stable traversal; next_start_line is "
-                "null at the end. revision_no pins history and omission reads the latest. "
-                "This read creates no revision or event."
+                "List bounded Markdown ATX and single-line Setext headings from one document "
+                "revision without returning the body. Each heading has a one-based logical line "
+                "number, level (1-6), and a normalized single-line title preview (at most 200 "
+                "characters, ellipsis when clipped). ATX uses its own line; Setext uses the "
+                "preceding text line and levels 1/2 for equals/hyphen underlines. This lightweight "
+                "structural preview ignores headings inside backtick or tilde fences, indented "
+                "code, blockquotes, list items, and multi-line Setext headings; titles stay plain "
+                "text rather than rendered inline Markdown. start_line is inclusive and must not "
+                "exceed the document's logical lines (empty documents allow only 1). Counts cover "
+                "headings from start_line onward. Continue with next_start_line and retain the "
+                "returned revision number for a stable traversal; next_start_line is null at the "
+                "end. revision_no pins history and omission reads the latest. This read creates no "
+                "revision or event."
             ),
             annotations=_read_annotations("Outline headings in a bounded document revision"),
             structured_output=False,

@@ -631,7 +631,7 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
         created = tree.doc_create(
             root_id,
             title="Outline guide",
-            content="# Guide\n\n```\n# hidden\n```\n## Scope\n### Detail\n",
+            content="# Guide\n\n```\n# hidden\n```\n## Scope\n### Detail\nSetext section\n==============\n",
         )
         document_id = created["document"]["id"]
         tree.doc_revise(document_id, base_revision=1, title="Latest", content="# Latest\n")
@@ -665,10 +665,10 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
         assert page["start_line"] == 1
         assert page["limit"] == 1
         assert page["headings"] == [{"line_no": 1, "level": 1, "title": "Guide"}]
-        assert page["total_lines"] == 7
-        assert page["total_headings"] == 3
+        assert page["total_lines"] == 9
+        assert page["total_headings"] == 4
         assert page["returned_headings"] == 1
-        assert page["omitted_headings"] == 2
+        assert page["omitted_headings"] == 3
         assert page["has_more"] is True
         assert page["next_start_line"] == 2
 
@@ -678,15 +678,16 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
                 document_id=document_id,
                 revision_no=1,
                 start_line=page["next_start_line"],
-                limit=2,
+                limit=3,
             )
         )["data"]
         assert tail["headings"] == [
             {"line_no": 6, "level": 2, "title": "Scope"},
             {"line_no": 7, "level": 3, "title": "Detail"},
+            {"line_no": 8, "level": 1, "title": "Setext section"},
         ]
-        assert tail["total_headings"] == 2
-        assert tail["returned_headings"] == 2
+        assert tail["total_headings"] == 3
+        assert tail["returned_headings"] == 3
         assert tail["omitted_headings"] == 0
         assert tail["has_more"] is False
         assert tail["next_start_line"] is None

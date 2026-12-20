@@ -13,7 +13,7 @@ def _seed(workspace, db_path):
         created = tree.doc_create(
             root_id,
             title="Guide",
-            content="# Guide\n\n## Scope\nbody only\n```\n# hidden\n```\n### Detail ###\n",
+            content="# Guide\n\n## Scope\nbody only\n```\n# hidden\n```\n### Detail ###\nSetext guide\n---\n",
         )
         document_id = created["document"]["id"]
         tree.doc_revise(document_id, base_revision=1, title="Latest", content="# Latest\n")
@@ -52,10 +52,10 @@ def test_cli_outline_json_and_human_output_preserve_bounds_and_revision(
     assert payload["start_line"] == 1
     assert payload["limit"] == 1
     assert payload["headings"] == [{"line_no": 1, "level": 1, "title": "Guide"}]
-    assert payload["total_lines"] == 8
-    assert payload["total_headings"] == 3
+    assert payload["total_lines"] == 10
+    assert payload["total_headings"] == 4
     assert payload["returned_headings"] == 1
-    assert payload["omitted_headings"] == 2
+    assert payload["omitted_headings"] == 3
     assert payload["has_more"] is True
     assert payload["next_start_line"] == 2
 
@@ -66,7 +66,7 @@ def test_cli_outline_json_and_human_output_preserve_bounds_and_revision(
     assert f"Document: {document_id}" in output
     assert "Latest revision: 2" in output
     assert "Revision: 1 of 2 (not latest)" in output
-    assert "Headings: 1 shown of 3 from line 1 (limit 1; 2 omitted)" in output
+    assert "Headings: 1 shown of 4 from line 1 (limit 1; 3 omitted)" in output
     assert "  1 [H1] Guide" in output
     assert "Next page: --start-line 2 --revision 1 (same filters)" in output
     assert "body only" not in output
@@ -83,7 +83,7 @@ def test_cli_outline_json_and_human_output_preserve_bounds_and_revision(
                 "--start-line",
                 "2",
                 "--limit",
-                "2",
+                "3",
                 "--json",
             ]
         )
@@ -93,9 +93,10 @@ def test_cli_outline_json_and_human_output_preserve_bounds_and_revision(
     assert tail["headings"] == [
         {"line_no": 3, "level": 2, "title": "Scope"},
         {"line_no": 8, "level": 3, "title": "Detail"},
+        {"line_no": 9, "level": 2, "title": "Setext guide"},
     ]
-    assert tail["total_headings"] == 2
-    assert tail["returned_headings"] == 2
+    assert tail["total_headings"] == 3
+    assert tail["returned_headings"] == 3
     assert tail["omitted_headings"] == 0
     assert tail["has_more"] is False
     assert tail["next_start_line"] is None

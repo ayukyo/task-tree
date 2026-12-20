@@ -1,13 +1,13 @@
 ---
 name: task-tree
-description: 在 task-tree 任务树上协作推进长期项目：先读主干与分支资料，认领一个叶子任务，执行并记录产出，把可复用结论沉淀回分支或主干，再完成或释放。用户提到“任务树”、长期项目资料、多 Agent/多会话分工、认领叶子或沉淀结论，工作区已有 .task-tree/tree.db，或当前任务来自 task-tree 时使用。Use when coordinating project work on a task tree, claiming leaves, recording outputs, or sedimenting knowledge across agents or sessions.
+description: 在 task-tree 任务树上协作推进长期项目：先读主干与分支资料，认领一个叶子任务，执行并记录产出，把可复用结论沉淀回分支或主干，再完成或释放。用户提到“任务树”、长期项目资料、多 Agent/多会话分工、认领叶子或沉淀结论，工作区已有 .task-tree/tree.db，或当前任务来自 task-tree 时使用。Use for task-tree coordination, leaf claims, outputs, or sedimenting knowledge.
 ---
 
 # task-tree 协作流程
 
 ## 何时使用
 
-- 用户明确要求用 task-tree、任务树，或当前工作区已有 `.task-tree/tree.db`，或任务要求在多个会话间分工与沉淀知识时使用。
+- 用户提到 task-tree、任务树，或当前工作区已有 `.task-tree/tree.db` 时使用。
 - 只是普通一次性问答，或用户没有要求、工作区也没有任务树时，不强行使用。
 - 这是独立的通用协作流程，不依赖 ICODE、工单、Git 或 PR。代码仓只是执行任务的地方，任务树不授权你访问其他系统。
 
@@ -22,7 +22,7 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 1. 先读 `tree_overview` 骨架；更多节点传 `next_cursor`；截断页非全树，`active_claim` 看占用。按状态（可多选）、认领人或分支筛叶子用 `leaf_list`（默认略归档、不含凭据），不要逐叶读取；认领前用 `node_get` 核对目标。无 MCP 时用 `task-tree overview`、`task-tree leaves`、`task-tree show`、`task-tree doc`、`task-tree revision`、`task-tree revisions`、`task-tree history` 只读查看。
 2. 检索用 `search`（CLI `task-tree search`）查节点、文档、摘要；`types`/`branch_id`/subtree先过滤。完整产出或沉淀按 ID 用 `output_get`/`sediment_get`（CLI `output`/`sediment`），不加载来源；归档隐藏。续页游标绑定范围：保留筛选、分支、节点分节与归档选项，可改 `limit`；换范围须重读。
-3. 用 `node_get` 看元数据；`ancestors` 是根到父路径，`summary_document` 为摘要或 null。`doc_get` 读资料/摘要，`doc_excerpt` 按行分段，`doc_find`（CLI `task-tree find`）定位不区分大小写匹配行，可选 `context_lines`（0–5，默认0）预览前后有界片段，不改变计数/分页；沿 `next_start_line` 续读并保留同一修订号；差异用 `doc_diff`。四节游标勿混；沉淀的 `source_doc_revision_id` 用 `doc_get(revision_id=...)`/`task-tree revision`。总览的 `archived`/`dormant` 仅提示，`dormant` 不禁止认领；`source_update.stale=true` 先重读。
+3. 用 `node_get` 看元数据；`ancestors` 是根到父路径，`summary_document` 为摘要或 null。`doc_get` 读资料，`doc_excerpt` 按行分段，`doc_find`（CLI `task-tree find`）定位匹配行，`context_lines`（0–5，默认0）预览前后有界片段，不改计数/分页；`doc_outline`（CLI `task-tree outline`）列 Markdown ATX 标题，按 `start_line`/`next_start_line` 续读，不识别 Setext 或代码围栏。二者续读保留同一修订号，不替代正文；差异用 `doc_diff`。四节游标勿混；沉淀的 `source_doc_revision_id` 用 `doc_get(revision_id=...)`/`task-tree revision`。总览的 `archived`/`dormant` 仅提示，`dormant` 不禁止认领；`source_update.stale=true` 先重读。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：
    - 用 `branch_add` 在主干或分支下建立长期主题；一次只建必要的层级。
    - 用 `leaf_add` 在分支下建立有边界的任务，标题必填，尽量补全 `brief` 与可检验的 `done_criteria`。内核也允许在主干直接建叶子，但为保持主干是共性底座，默认先建或选择合适分支，不要把一次性任务直接堆在主干。

@@ -39,6 +39,7 @@ READ_TOOLS = {
     "doc_diff",
     "doc_excerpt",
     "doc_find",
+    "doc_outline",
     "doc_revisions",
     "event_list",
     "search",
@@ -60,6 +61,7 @@ EXPECTED_TOOL_NAMES = [
     "doc_diff",
     "doc_excerpt",
     "doc_find",
+    "doc_outline",
     "doc_revisions",
     "event_list",
     "output_get",
@@ -138,6 +140,13 @@ EXPECTED_PARAMETERS = {
         "context_lines",
         "include_archived",
     },
+    "doc_outline": {
+        "document_id",
+        "revision_no",
+        "start_line",
+        "limit",
+        "include_archived",
+    },
     "doc_revisions": {
         "document_id",
         "limit",
@@ -214,6 +223,7 @@ EXPECTED_REQUIRED = {
     "doc_diff": ["document_id", "from_revision", "to_revision"],
     "doc_excerpt": ["document_id"],
     "doc_find": ["document_id", "query"],
+    "doc_outline": ["document_id"],
     "doc_revisions": ["document_id"],
     "event_list": [],
     "output_get": ["output_id"],
@@ -607,6 +617,112 @@ def test_doc_find_returns_bounded_matching_lines_and_errors_through_mcp(tmp_path
                 "context_before": [{"line_no": 3, "snippet": "plain"}],
                 "context_after": [{"line_no": 5, "snippet": "ALPHA final"}],
             },
+        ]
+
+    _run(scenario())
+    with TaskTree.open(db_path, actor="owner") as tree:
+        assert tree.export_snapshot()["data"] == before
+
+
+def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="owner") as tree:
+        created = tree.doc_create(
+            root_id,
+            title="Outline guide",
+            content="# Guide\n\n```\n# hidden\n```\n## Scope\n### Detail\n",
+        )
+        document_id = created["document"]["id"]
+        tree.doc_revise(document_id, base_revision=1, title="Latest", content="# Latest\n")
+        archived_branch = tree.branch_add(root_id, title="Archived outline")
+        archived_document = tree.doc_create(
+            archived_branch["id"], title="Old outline", content="# Old\n## Kept\n"
+        )
+        archived_document_id = archived_document["document"]["id"]
+        tree.branch_archive(archived_branch["id"])
+        before = tree.export_snapshot()["data"]
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        page = _success(
+            await call(
+                "doc_outline",
+                document_id=document_id,
+                revision_no=1,
+                limit=1,
+            )
+        )["data"]
+        assert page["document"]["id"] == document_id
+        assert page["revision"]["revision_no"] == 1
+        assert "content" not in page["revision"]
+        assert page["latest_revision"] == 2
+        assert page["is_latest"] is False
+        assert page["start_line"] == 1
+        assert page["limit"] == 1
+        assert page["headings"] == [{"line_no": 1, "level": 1, "title": "Guide"}]
+        assert page["total_lines"] == 7
+        assert page["total_headings"] == 3
+        assert page["returned_headings"] == 1
+        assert page["omitted_headings"] == 2
+        assert page["has_more"] is True
+        assert page["next_start_line"] == 2
+
+        tail = _success(
+            await call(
+                "doc_outline",
+                document_id=document_id,
+                revision_no=1,
+                start_line=page["next_start_line"],
+                limit=2,
+            )
+        )["data"]
+        assert tail["headings"] == [
+            {"line_no": 6, "level": 2, "title": "Scope"},
+            {"line_no": 7, "level": 3, "title": "Detail"},
+        ]
+        assert tail["total_headings"] == 2
+        assert tail["returned_headings"] == 2
+        assert tail["omitted_headings"] == 0
+        assert tail["has_more"] is False
+        assert tail["next_start_line"] is None
+
+        latest = _success(await call("doc_outline", document_id=document_id))["data"]
+        assert latest["revision"]["revision_no"] == 2
+        assert latest["is_latest"] is True
+        assert latest["limit"] == 20
+        assert latest["headings"] == [{"line_no": 1, "level": 1, "title": "Latest"}]
+
+        for field, kwargs in (
+            ("document_id", {"document_id": "not-a-document"}),
+            ("limit", {"limit": 101}),
+            ("start_line", {"start_line": 99}),
+        ):
+            arguments = {"document_id": document_id, **kwargs}
+            invalid = _error(
+                await call("doc_outline", **arguments),
+                "INVALID_ARGUMENT",
+            )
+            assert invalid["error"]["details"]["field"] == field
+        archived = _error(
+            await call("doc_outline", document_id=archived_document_id),
+            "ARCHIVED",
+        )
+        assert archived["error"]["details"] == {"node_id": archived_branch["id"]}
+        included = _success(
+            await call(
+                "doc_outline",
+                document_id=archived_document_id,
+                include_archived=True,
+            )
+        )["data"]
+        assert included["headings"] == [
+            {"line_no": 1, "level": 1, "title": "Old"},
+            {"line_no": 2, "level": 2, "title": "Kept"},
         ]
 
     _run(scenario())

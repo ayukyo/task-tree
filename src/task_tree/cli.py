@@ -23,6 +23,7 @@ from .limits import (
     DEFAULT_DOC_EXCERPT_LINES,
     DEFAULT_DOC_FIND_CONTEXT_LINES,
     DEFAULT_DOC_FIND_LIMIT,
+    DEFAULT_DOC_OUTLINE_LIMIT,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_EVENT_LIST_LIMIT,
@@ -615,6 +616,45 @@ def build_parser() -> argparse.ArgumentParser:
         help="Allow searching a document from an archived branch.",
     )
     find.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
+
+    outline = sub.add_parser(
+        "outline",
+        help="List bounded Markdown ATX headings from one document revision.",
+    )
+    outline.add_argument("document_id", help="Document id from task-tree show.")
+    outline.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    outline.add_argument(
+        "--revision",
+        dest="revision_no",
+        type=int,
+        default=None,
+        help="Specific revision number; omit for the latest revision.",
+    )
+    outline.add_argument(
+        "--start-line",
+        type=int,
+        default=1,
+        help="One-based first logical line whose headings are considered (default: 1).",
+    )
+    outline.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_DOC_OUTLINE_LIMIT,
+        help=f"Maximum headings returned (default: {DEFAULT_DOC_OUTLINE_LIMIT}).",
+    )
+    outline.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow reading a document from an archived branch.",
+    )
+    outline.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
 
     output = sub.add_parser(
         "output",
@@ -1258,6 +1298,46 @@ def _print_find(payload: dict[str, object]) -> None:
         )
 
 
+def _print_outline(payload: dict[str, object]) -> None:
+    document = payload["document"]
+    revision = payload["revision"]
+    latest = payload["latest_revision"]
+    state = "latest" if payload["is_latest"] else "not latest"
+    print(f"task-tree outline {__version__}")
+    print(f"Workspace: {payload['workspace']}")
+    print(f"Document: {document['id']}")
+    print(f"Latest revision: {latest}")
+    print(f"Revision: {revision['revision_no']} of {latest} ({state})")
+    print(f"Revision ID: {revision['id']}")
+    print(f"Title: {revision['title']}")
+    print(f"Content SHA-256: {revision['content_sha256']}")
+    if payload["returned_headings"]:
+        print(
+            f"Headings: {payload['returned_headings']} shown of {payload['total_headings']} "
+            f"from line {payload['start_line']} (limit {payload['limit']}; "
+            f"{payload['omitted_headings']} omitted)"
+        )
+        for heading in payload["headings"]:
+            title = heading["title"] or "(untitled)"
+            print(f"  {heading['line_no']} [H{heading['level']}] {title}")
+    elif payload["total_headings"]:
+        print(
+            f"Headings: none returned from line {payload['start_line']} "
+            f"(limit {payload['limit']}; {payload['total_headings']} await a later start line)"
+        )
+    else:
+        print(
+            "Headings: none (zero matching headings "
+            f"from line {payload['start_line']} onward; "
+            f"document has {payload['total_lines']} logical lines)"
+        )
+    if payload["has_more"]:
+        print(
+            f"Next page: --start-line {payload['next_start_line']} "
+            f"--revision {revision['revision_no']} (same filters)"
+        )
+
+
 def _print_output(payload: dict[str, object]) -> None:
     output = payload["output"]
     print(f"task-tree output {__version__}")
@@ -1660,6 +1740,38 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_find(payload)
+        return 0
+    if args.command == "outline":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.doc_outline(
+                    args.document_id,
+                    revision_no=args.revision_no,
+                    start_line=args.start_line,
+                    limit=args.limit,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            _report_error(exc, json_mode=args.json)
+            return 1
+        payload = {
+            "command": "outline",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_outline(payload)
         return 0
     if args.command == "output":
         configured = _workspace_from_argument(args.path)

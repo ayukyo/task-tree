@@ -1177,3 +1177,178 @@ def test_doc_find_validates_inputs_empty_archived_and_read_only(tree, root_id):
         "revision_no": 2,
     }
     assert tree.export_snapshot()["data"] == before
+
+
+def test_doc_outline_reads_atx_headings_outside_fences_with_bounded_paging(tree, root_id):
+    long_heading = "## " + "long " * 50 + "tail"
+    lines = [
+        "# Intro",
+        "",
+        "##  Scope  ##",
+        "```python",
+        "# not a heading",
+        "```",
+        "   ### Third   level ###  ",
+        "####### Too deep",
+        "    # indented code",
+        "#NoSpace",
+        "> # quoted",
+        "~~~",
+        "# not a heading either",
+        "~~~",
+        "## Closing \\# kept",
+        "## Empty ###",
+        "###",
+        long_heading,
+        "## \u4e2d\u6587\u6807\u9898",
+        "Setext",
+        "========",
+    ]
+    first = tree.doc_create(root_id, title="Outline guide", content="\n".join(lines) + "\n")
+    document_id = first["document"]["id"]
+    revised = tree.doc_revise(
+        document_id,
+        base_revision=1,
+        title="Outline guide revised",
+        content="# Latest\r\n\r\n## Second\r\n",
+    )
+
+    page = tree.doc_outline(document_id, revision_no=1, limit=2)
+    assert page["document"] == first["document"]
+    assert page["revision"] == first["revision"]
+    assert "content" not in page["revision"]
+    assert page["latest_revision"] == 2
+    assert page["is_latest"] is False
+    assert page["start_line"] == 1
+    assert page["limit"] == 2
+    assert page["total_lines"] == len(lines)
+    assert page["total_headings"] == 8
+    assert page["headings"] == [
+        {"line_no": 1, "level": 1, "title": "Intro"},
+        {"line_no": 3, "level": 2, "title": "Scope"},
+    ]
+    assert page["returned_headings"] == 2
+    assert page["omitted_headings"] == 6
+    assert page["has_more"] is True
+    assert page["next_start_line"] == 4
+
+    tail = tree.doc_outline(
+        document_id,
+        revision_no=1,
+        start_line=page["next_start_line"],
+        limit=2,
+    )
+    assert tail["revision"] == first["revision"]
+    assert tail["total_headings"] == 6
+    assert [heading["line_no"] for heading in tail["headings"]] == [7, 15]
+    assert tail["headings"][0] == {"line_no": 7, "level": 3, "title": "Third level"}
+    assert tail["headings"][1] == {
+        "line_no": 15,
+        "level": 2,
+        "title": "Closing \\# kept",
+    }
+    assert tail["returned_headings"] == 2
+    assert tail["omitted_headings"] == 4
+    assert tail["has_more"] is True
+    assert tail["next_start_line"] == 16
+
+    final = tree.doc_outline(document_id, revision_no=1, start_line=16, limit=10)
+    assert final["total_headings"] == 4
+    assert [heading["line_no"] for heading in final["headings"]] == [16, 17, 18, 19]
+    assert final["headings"][0] == {"line_no": 16, "level": 2, "title": "Empty"}
+    assert final["headings"][1] == {"line_no": 17, "level": 3, "title": ""}
+    bounded = final["headings"][2]
+    assert bounded["level"] == 2
+    assert len(bounded["title"]) == 200
+    assert bounded["title"].startswith("long long")
+    assert bounded["title"].endswith("\u2026")
+    assert final["headings"][3] == {"line_no": 19, "level": 2, "title": "\u4e2d\u6587\u6807\u9898"}
+    assert final["returned_headings"] == 4
+    assert final["omitted_headings"] == 0
+    assert final["has_more"] is False
+    assert final["next_start_line"] is None
+
+    latest = tree.doc_outline(document_id)
+    assert latest["revision"] == revised["revision"]
+    assert latest["latest_revision"] == 2
+    assert latest["is_latest"] is True
+    assert latest["headings"] == [
+        {"line_no": 1, "level": 1, "title": "Latest"},
+        {"line_no": 3, "level": 2, "title": "Second"},
+    ]
+
+
+def test_doc_outline_validates_inputs_empty_archived_and_is_read_only(tree, root_id):
+    empty = tree.doc_create(root_id, title="Empty", content="")
+    empty_id = empty["document"]["id"]
+    found = tree.doc_outline(empty_id)
+    assert found["revision"] == empty["revision"]
+    assert found["headings"] == []
+    assert found["start_line"] == 1
+    assert found["returned_headings"] == 0
+    assert found["total_lines"] == 0
+    assert found["total_headings"] == 0
+    assert found["omitted_headings"] == 0
+    assert found["has_more"] is False
+    assert found["next_start_line"] is None
+    beyond_empty = expect_error(
+        ErrorCode.INVALID_ARGUMENT, tree.doc_outline, empty_id, start_line=2
+    )
+    assert beyond_empty.details["field"] == "start_line"
+
+    created = tree.doc_create(root_id, title="Plain", content="# Kept\nbody\n# Tail\n")
+    document_id = created["document"]["id"]
+    archived_branch = tree.branch_add(root_id, title="Archived outline")
+    archived = tree.doc_create(archived_branch["id"], title="Old", content="# Hidden\n# Shown\n")
+    archived_id = archived["document"]["id"]
+    tree.branch_archive(archived_branch["id"])
+    before = tree.export_snapshot()["data"]
+
+    for point in ("start_line", "limit"):
+        for bad in (
+            (0, -1, True, "2", 1.5) if point == "start_line" else (0, -1, 101, False, "2", 2.5)
+        ):
+            invalid = expect_error(
+                ErrorCode.INVALID_ARGUMENT,
+                tree.doc_outline,
+                document_id,
+                **{point: bad},
+            )
+            assert invalid.details["field"] == point
+    beyond = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_outline, document_id, start_line=4)
+    assert beyond.details["field"] == "start_line"
+    for bad in (0, -1, True, "1"):
+        invalid = expect_error(
+            ErrorCode.INVALID_ARGUMENT,
+            tree.doc_outline,
+            document_id,
+            revision_no=bad,
+        )
+        assert invalid.details["field"] == "revision_no"
+    invalid_bool = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_outline,
+        document_id,
+        include_archived="yes",
+    )
+    assert invalid_bool.details["field"] == "include_archived"
+    for bad in ("", "not-a-document", 123, True):
+        invalid = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_outline, bad)
+        assert invalid.details["field"] == "document_id"
+
+    archived_error = expect_error(ErrorCode.ARCHIVED, tree.doc_outline, archived_id)
+    assert archived_error.details == {"node_id": archived_branch["id"]}
+    included = tree.doc_outline(archived_id, start_line=2, limit=1, include_archived=True)
+    assert included["headings"] == [{"line_no": 2, "level": 1, "title": "Shown"}]
+    assert included["returned_headings"] == 1
+
+    unknown_document = "00000000-0000-0000-0000-000000000000"
+    absent = expect_error(ErrorCode.NOT_FOUND, tree.doc_outline, unknown_document)
+    assert absent.details == {"entity": "document", "id": unknown_document}
+    missing = expect_error(ErrorCode.NOT_FOUND, tree.doc_outline, document_id, revision_no=2)
+    assert missing.details == {
+        "entity": "document_revision",
+        "document_id": document_id,
+        "revision_no": 2,
+    }
+    assert tree.export_snapshot()["data"] == before

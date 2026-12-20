@@ -31,6 +31,7 @@ from ..limits import (
     DEFAULT_DOC_EXCERPT_LINES,
     DEFAULT_DOC_FIND_CONTEXT_LINES,
     DEFAULT_DOC_FIND_LIMIT,
+    DEFAULT_DOC_OUTLINE_LIMIT,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_EVENT_LIST_LIMIT,
@@ -53,6 +54,7 @@ from ..limits import (
     MAX_DOC_FIND_CONTEXT_LINES,
     MAX_DOC_FIND_LIMIT,
     MAX_DOC_NOTE_LENGTH,
+    MAX_DOC_OUTLINE_LIMIT,
     MAX_DONE_CRITERIA_LENGTH,
     MAX_DORMANT_AFTER_DAYS,
     MAX_EVENT_TYPE_LENGTH,
@@ -334,6 +336,66 @@ def _make_snippet(text: str, query: str, max_length: int = MAX_SEARCH_SNIPPET_LE
     if end < len(normalized):
         excerpt = excerpt[:-1] + "…"
     return excerpt
+
+
+def _markdown_atx_headings(lines: list[str]) -> list[dict[str, Any]]:
+    """Return normalized ATX headings outside backtick or tilde fences.
+
+    This is a deliberately small structural preview, not a Markdown parser:
+    headings inside fenced code, indented code, blockquotes and Setext headings
+    are not included. Titles stay single-line bounded plain text rather than
+    rendered inline Markdown.
+    """
+
+    headings: list[dict[str, Any]] = []
+    fence_char: str | None = None
+    fence_length = 0
+    for line_no, line in enumerate(lines, start=1):
+        indent = len(line) - len(line.lstrip(" "))
+        if indent > 3:
+            continue
+        rest = line[indent:]
+        if fence_char is not None:
+            run = len(rest) - len(rest.lstrip(fence_char))
+            if (
+                run >= fence_length
+                and rest[:run] == fence_char * run
+                and not rest[run:].strip(" \t")
+            ):
+                fence_char = None
+                fence_length = 0
+            continue
+        if rest.startswith(("```", "~~~")):
+            marker = rest[0]
+            run = len(rest) - len(rest.lstrip(marker))
+            remainder = rest[run:]
+            if marker == "`" and "`" in remainder:
+                continue
+            fence_char = marker
+            fence_length = run
+            continue
+        hashes = len(rest) - len(rest.lstrip("#"))
+        if not 1 <= hashes <= 6:
+            continue
+        after = rest[hashes:]
+        if after and after[0] not in " \t":
+            continue
+        title = after.strip(" \t")
+        if title.endswith("#"):
+            without_closing = title.rstrip("#").rstrip(" \t")
+            if not without_closing or title[len(without_closing) : len(without_closing) + 1] in {
+                " ",
+                "\t",
+            }:
+                title = without_closing
+        headings.append(
+            {
+                "line_no": line_no,
+                "level": hashes,
+                "title": _make_snippet(title, ""),
+            }
+        )
+    return headings
 
 
 class TaskTree:
@@ -1785,6 +1847,77 @@ class TaskTree:
             "omitted_matches": omitted_matches,
             "has_more": has_more,
             "next_start_line": page[-1][0] + 1 if has_more else None,
+        }
+
+    def doc_outline(
+        self,
+        document_id: str,
+        *,
+        revision_no: int | None = None,
+        start_line: int = 1,
+        limit: int = DEFAULT_DOC_OUTLINE_LIMIT,
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        """List bounded Markdown ATX headings from one revision, read-only.
+
+        Headings inside backtick or tilde code fences are ignored. One-based
+        logical line numbers and heading levels are preserved; whitespace is
+        normalized and each title is bounded to a single-line preview.
+        ``total_headings`` counts headings from ``start_line`` onward, and the
+        explicit ``next_start_line`` resumes before the following heading.
+        Setext headings are outside this structural outline. The revision
+        metadata contains no full body, and the read never writes.
+        """
+
+        first_line = require_int(start_line, "start_line", minimum=1)
+        heading_budget = require_int(
+            limit,
+            "limit",
+            minimum=1,
+            maximum=MAX_DOC_OUTLINE_LIMIT,
+        )
+        fetched = self.doc_get(
+            document_id,
+            revision_no=revision_no,
+            include_archived=include_archived,
+        )
+        revision = dict(fetched["revision"])
+        logical_lines = revision.pop("content").splitlines()
+        total_lines = len(logical_lines)
+        if first_line > max(1, total_lines):
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "start_line is beyond the document's logical lines.",
+                details={
+                    "field": "start_line",
+                    "start_line": first_line,
+                    "total_lines": total_lines,
+                },
+            )
+        matching_headings = [
+            heading
+            for heading in _markdown_atx_headings(logical_lines)
+            if heading["line_no"] >= first_line
+        ]
+        total_headings = len(matching_headings)
+        page = matching_headings[:heading_budget]
+        returned_headings = len(page)
+        omitted_headings = total_headings - returned_headings
+        has_more = omitted_headings > 0
+        return {
+            "document": fetched["document"],
+            "revision": revision,
+            "latest_revision": fetched["latest_revision"],
+            "is_latest": fetched["is_latest"],
+            "start_line": first_line,
+            "limit": heading_budget,
+            "headings": page,
+            "returned_headings": returned_headings,
+            "total_lines": total_lines,
+            "total_headings": total_headings,
+            "omitted_headings": omitted_headings,
+            "has_more": has_more,
+            "next_start_line": page[-1]["line_no"] + 1 if has_more else None,
         }
 
     def doc_revisions(

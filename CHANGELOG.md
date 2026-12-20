@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.40.0] - 2026-12-20
+
+### 新增
+
+- **查看长文档结构时，可以只取有界标题列表而不读正文。** 新增领域 `TaskTree.doc_outline(document_id, *, revision_no=None, start_line=1, limit=20, include_archived=False)`、第 29 个只读 MCP 工具 `doc_outline` 与 CLI `task-tree outline`。`start_line` 为至少 1 的严格整数并包含起点，`limit` 为 1–100 的严格整数、默认 20；可读最新修订或固定历史修订，默认拒绝归档且显式 `include_archived=true`/`--include-archived` 才可读。仅识别行首至多缩进三个空格的 1–6 个 `#` 且其后为空白或行尾的 Markdown ATX 标题；跳过反引号/波浪号围栏、缩进代码、引用、HTML 和 Setext，不渲染行内 Markdown。每项返回一基 `line_no`、`level` 与规范化至多 200 字符的单行 `title` 预览，长标题可能带省略号，不是可回写的正文。
+- 响应包含 `document`、无正文的 `revision` 元数据、`latest_revision`、`is_latest`、`start_line`、`limit`、`headings`、`returned_headings`、`total_lines`、`total_headings`、`omitted_headings`、`has_more` 与 `next_start_line`。空文档或起点后无标题返回空列表与 `has_more=false`；空文档只允许起点 1，非空文档起点超过总行数、非法预算或参数类型报 `INVALID_ARGUMENT`，未知文档或修订为 `NOT_FOUND`。`total_headings` 只统计起点后的匹配；`next_start_line` 仅在还有结果时为最后一个返回标题的下一行，是下一检索起点而非签名游标，稳定续读须保留修订号。查询不写修订、任务、事件或缓存，无新表、迁移或写入口，仍 schema v3、29 个 MCP 工具。CLI `--json` 保留领域响应并增 `command="outline"`、`version`、`workspace`；人读只显示标题行号、级别、标题与续读提示，不冒充正文或完整 Markdown 语义。
+
+### 测试与文档
+
+- 先补领域、CLI 与技能契约再运行旧实现，失败来自缺少 `doc_outline`/`outline` 与旧技能工具面；实现后补 MCP 正例、登记表及真实协议/stdio 回归，不放宽接口。修正测试中把布尔 `yes` 误当合法整数的夹具，并扩大技能契约对新入口及 ATX/Setext/续读边界的覆盖。命令覆盖空文档/末尾之后空结果、ATX 1–6 级、缩进边界、闭合 `#`、长标题规范化、围栏/缩进代码/引用/HTML/Setext 排除、起点与预算、计数省略续读、历史修订与归档、严格参数类型、只读快照、CLI 人读/JSON/参数错误/缺库不初始化及真实 MCP/stdio。最终 Windows 非 MCP **352 passed**、WSL2 完整 **372 passed**；发布、安装、宿主边界与真实树回填见[v0.40.0 发布验证记录](docs/evidence/v0.40.0-release-verification.md)。
+
 ## [0.39.0] - 2026-12-20
 
 ### 新增

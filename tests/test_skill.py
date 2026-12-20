@@ -52,7 +52,7 @@ def test_tool_reference_covers_every_exposed_tool(tmp_path: Path) -> None:
     exposed = sorted(tool.name for tool in server._tool_manager.list_tools())
     reference = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
     documented = sorted(re.findall(r"^\| `([a-z_]+)` \|", reference, flags=re.MULTILINE))
-    assert len(exposed) == 28
+    assert len(exposed) == 29
     assert documented == exposed
 
 
@@ -85,6 +85,28 @@ def test_skill_documents_bounded_document_line_find() -> None:
         "不改变匹配计数或分页",
     ):
         assert phrase in tools
+
+
+def test_skill_documents_bounded_document_outline() -> None:
+    skill = SKILL.read_text(encoding="utf-8")
+    tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
+    recovery = (SKILL_DIR / "references" / "recovery.md").read_text(encoding="utf-8")
+    for text in (skill, tools, recovery):
+        assert "doc_outline" in text
+    assert "task-tree outline" in skill
+    assert "task-tree outline" in tools
+    for phrase in (
+        "ATX",
+        "Setext",
+        "start_line",
+        "next_start_line",
+        "同一修订号",
+        "1–100",
+        "默认 20",
+        "只读",
+    ):
+        assert phrase in tools
+    assert "Setext" in skill or "ATX" in skill
 
 
 def test_skill_teaches_stop_writing_and_recovery_for_stale_credentials() -> None:

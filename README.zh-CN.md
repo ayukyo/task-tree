@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.39.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.40.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.39.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.39.0" task-tree`。
+版本命令应输出 `task-tree 0.40.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.40.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -145,6 +145,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 | `task-tree diff <document-id> [path] --from-revision N --to-revision N` | 比较同一文档的两个修订，返回有界的统一格式文本差异。需要时可加 `--context`、`--max-lines`、`--include-archived`。 |
 | `task-tree excerpt <document-id> [path] --start-line N --max-lines N` | 只读取一个修订的有限逻辑行窗口，不打印整篇正文。按返回的 `next_start_line` 传给下一次 `--start-line`；需要精确原文时用 `doc`。 |
 | `task-tree find <document-id> <query> [path]` | 不区分大小写地定位逻辑行中的文本，只打印匹配行号和有界片段。需要时可加 `--revision`、`--start-line`、`--limit`、`--include-archived`；按 `next_start_line` 续读。 |
+| `task-tree outline <document-id> [path]` | 只读列出某个文档修订的 Markdown ATX 标题，不取回正文。可用 `--revision`、`--start-line`、`--limit`、`--include-archived`；按 `next_start_line` 续读时保留同一修订号。 |
 | `task-tree output <output-id> [path]` | 按 ID 读取一条产出的完整记录，包括未截断的摘要和引用。归档叶子上的证据需加 `--include-archived`。 |
 | `task-tree sediment <sediment-id> [path]` | 按 ID 读取一条沉淀的完整记录，不加载来源正文；可见性只跟随目标分支。 |
 | `task-tree revision <revision-id> [path]` | 直接从不可变修订 UUID 读取历史正文，不必先定位所属文档。 |
@@ -161,7 +162,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.39.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **28 个 MCP 工具**，schema 为 v3。`doc_find` 在一个文档修订的逻辑行中不区分大小写地定位文本，只返回匹配行号和有界的单行片段，不必取回整篇正文。每个当前返回的匹配还可通过 `context_lines`（0–5，默认 0；CLI `--context`）携带独立的有限邻接预览：`context_before`/`context_after` 各自包含规范化的 `{line_no,snippet}`，不同匹配之间可重复。邻接预览只装饰当页匹配，不改变匹配计数或分页。它可从指定行起搜索最新或选定的历史修订，并返回 `next_start_line` 供续读；精确相邻行仍用 `doc_excerpt`，完整存储文本仍用 `doc_get`。CLI `find` 提供相同的只读搜索。`doc_excerpt` 仍用于读取相邻逻辑行，`doc_get` 仍返回完整存储文本。`output_get`、`sediment_get`、`doc_diff`、按不可变 UUID 读取修订、祖先摘要文档指针、归档门禁和绑定查询的续页游标继续可用。各版本范围与未验证边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
+**v0.40.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **29 个 MCP 工具**，schema 为 v3。`doc_outline` 只读列出某个文档修订的有界 Markdown ATX 标题而不返回正文：每项含一基逻辑行号、1–6 级层级，以及规范化、至多 200 字符的单行标题预览。可从 `start_line`（默认 1）起读取，每次至多返回 100 个标题（默认 20），可用 `revision_no` 固定历史修订或显式包含归档文档；沿 `next_start_line` 续读时保留同一修订号。它是轻量结构预览而非完整 Markdown 解析器：不识别 Setext 标题，忽略缩进或围栏代码、引用及 HTML 中的标题，也不渲染行内 Markdown；需要精确文本仍用 `doc_excerpt` 或 `doc_get`。读取不写事件、表、迁移或任何写入路径。既有可带可选有界邻接上下文的 `doc_find`、`doc_diff`、不可变修订读取、`output_get`、`sediment_get`、祖先摘要文档指针、归档门禁及绑定查询的续页游标继续可用。各版本范围与未验证边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

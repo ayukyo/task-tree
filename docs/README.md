@@ -2,7 +2,7 @@
 
 > 语言 / Language：**简体中文** | [English README](../README.md)
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.39.0`（2026-12-20）为文档定位增加可选的邻接上下文预览**：既有只读 `doc_find`（CLI `find`）新增 `context_lines`（CLI `--context`，0–5，默认 0），每个当页匹配可带独立的 `context_before`/`context_after`，各为至多 N 项 `{line_no,snippet}`，只取命中前后的文档逻辑行；片段有界且规范化，不同匹配可重复邻行，不增加命中、不改变计数或分页、不取回整篇正文。默认 0 保持旧调用；精确相邻行仍用 `doc_excerpt`，精确原文仍用 `doc_get`。查询无写入，MCP 工具面为 28 个、schema v3，无新表、迁移或写入口。此前的有界行定位、正文窗口、完整记录直读、修订文本差异、祖先摘要、不可变修订 UUID 直读及续页上下文绑定继续保留。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.40.0`（2026-12-20）新增只读 Markdown ATX 文档大纲**：`TaskTree.doc_outline`、MCP `doc_outline`（第 29 个只读工具）与 CLI `task-tree outline` 从指定逻辑行起返回指定修订的有界标题列表（一基行号、1–6 级、规范化且至多 200 字符的单行标题），默认 20、上限 100，可固定历史修订或显式包含归档。它不返回正文、不写修订或事件；只是轻量结构预览，不识别 Setext，并忽略缩进/围栏代码、引用及 HTML 中的标题，不替代精确 `doc_excerpt`/`doc_get`；续读用 `next_start_line` 并保留同一修订号。MCP 工具面为 29 个、schema v3，无新表、迁移或写入口。此前版本能力继续保留，PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 
@@ -63,7 +63,8 @@
 55. [v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md) —— 文档正文有界行窗口；领域/CLI 先红后绿、MCP 回归、分发安装、宿主边界与真实树回填。
 56. [v0.38.0 发布验证记录](evidence/v0.38.0-release-verification.md) —— 文档修订有界行定位；领域/CLI 先红后绿、MCP 回归、分发安装、宿主边界与真实树回填。
 57. [v0.39.0 发布验证记录](evidence/v0.39.0-release-verification.md) —— 文档定位的邻接上下文预览；领域/CLI/技能先红后绿、MCP 回归、分发安装、宿主边界与真实树回填。
-58. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+58. [v0.40.0 发布验证记录](evidence/v0.40.0-release-verification.md) —— 只读有界 Markdown ATX 文档大纲；领域/CLI/技能先红后绿、MCP 与全量回归、分发安装、宿主边界与真实树回填。
+59. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -71,11 +72,11 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.35.0` 的读写增强、审计筛选、导航、修订比较等增量、`v0.36.0` 完整产出/沉淀直读、`v0.37.0` 文档正文有界窗口、`v0.38.0` 文档修订有界行定位与 `v0.39.0` 文档定位邻接上下文预览已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
-| [architecture.md](architecture.md) | 实现说明 v0.9；schema v3 与 28 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索类型分面与分支范围/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端视图、审计时间线、修订比较、完整记录直读、正文行窗口、有界行定位、邻接上下文预览、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.39.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.39.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
-| [development.md](development.md) | 随 `0.39.0` 发布同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
+| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.35.0` 的读写增强、审计筛选、导航、修订比较等增量、`v0.36.0` 完整产出/沉淀直读、`v0.37.0` 文档正文有界窗口、`v0.38.0` 文档修订有界行定位、`v0.39.0` 文档定位邻接上下文预览与 `v0.40.0` 有界只读文档大纲已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
+| [architecture.md](architecture.md) | 实现说明 v0.9；schema v3 与 29 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索类型分面与分支范围/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端视图、审计时间线、修订比较、完整记录直读、正文行窗口、有界行定位、邻接上下文预览、文档大纲、SKILL 协议、安全与分发。 |
+| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.40.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.40.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
+| [development.md](development.md) | 随 `0.40.0` 发布同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
 | [v0.2.0-selfhost-and-host-retest.md](evidence/v0.2.0-selfhost-and-host-retest.md) | 已完成的复测证据摘要 | 2026-12-17 两个 Codex 独立会话自举、Cursor 配额阻断、CI 与证据文件哈希；不包含原始日志。 |
 | [v0.3.0-distribution-verification.md](evidence/v0.3.0-distribution-verification.md) | 已完成的本地与远端验证摘要 | 2026-12-17 发布工作流、132/123 自动化、干净 venv 与 `uvx` 冒烟、PyPI 未启用状态与证据哈希。 |
@@ -124,6 +125,7 @@
 | [v0.36.0-release-verification.md](evidence/v0.36.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.36.0` 按 ID 提供完整产出与沉淀读取；记录回归、分发安装、真实宿主边界与真实树回填。 |
 | [v0.37.0-release-verification.md](evidence/v0.37.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.37.0` 提供文档正文有界行窗口；记录领域/CLI 先红后绿、MCP 与技能回归、分发安装、宿主边界与真实树回填。 |
 | [v0.39.0-release-verification.md](evidence/v0.39.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.39.0` 为文档定位增加可选邻接上下文预览；记录领域/CLI/技能先红后绿、MCP 与全量回归、分发安装、宿主边界与真实树回填。 |
+| [v0.40.0-release-verification.md](evidence/v0.40.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.40.0` 新增只读有界 Markdown ATX 文档大纲；记录领域/CLI/技能先红后绿、MCP 与全量回归、分发安装、宿主边界与真实树回填。 |
 | [v0.38.0-release-verification.md](evidence/v0.38.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.38.0` 提供文档修订的有界行定位；记录领域/CLI 先红后绿、MCP 与技能回归、分发安装、宿主边界与真实树回填。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | 各已发布版本的变更、测试、边界与已知限制。 |
 

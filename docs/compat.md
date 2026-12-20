@@ -307,6 +307,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.37.0` 让领域 `TaskTree.doc_excerpt`、第 27 个只读 MCP 工具 `doc_excerpt` 与 CLI `excerpt` 按逻辑行返回有界正文窗口、总行数与 `next_start_line`；LF 归一且省去末尾换行，不替代 `doc_get` 的精确原文。领域与 CLI 先红后绿，MCP 与技能在实现后补齐；仍 27 个工具、schema v3，无新表、迁移或写入口。本地 Windows 非 MCP **339 passed**、WSL2 完整 **357 passed**，发布、安装、宿主边界与真实树回填见[v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md)。
 
+### v0.40.0 有界只读 Markdown ATX 文档大纲（2026-12-20）
+
+`v0.40.0` 新增领域 `TaskTree.doc_outline`、第 29 个只读 MCP 工具 `doc_outline` 与 CLI `outline`，只读返回指定文档修订从 `start_line` 起的有界 ATX 标题列表（一基逻辑行号、1–6 级、规范化至多 200 字符单行标题），默认 20、1–100，可固定历史修订或显式包含归档。识别行首至多三个空格的 ATX 标题，跳过反引号/波浪号围栏以及缩进代码、引用、HTML 与 Setext；空文档或末尾之后零命中返回空列表与 `has_more=false`，空文档只接受起点 1，非空越界起点和非法预算为 `INVALID_ARGUMENT`；未知文档/修订为 `NOT_FOUND`。不返回正文，不写修订、任务、事件或缓存，无新表、迁移或写入口；仍 schema v3、29 工具。`next_start_line` 为下一检索起点而非签名游标，跨页保留同一修订号。领域、CLI 与技能契约先红后绿，MCP 接入后补正例；布尔校验误判只修测试，不放宽接口。本地 Windows 非 MCP **352 passed**、WSL2 完整 **372 passed**。发布、安装、宿主边界与真实树回填见[v0.40.0 发布验证记录](evidence/v0.40.0-release-verification.md)。
+
 ### v0.39.0 文档定位的邻接上下文预览（2026-12-20）
 
 `v0.39.0` 为 `TaskTree.doc_find`、MCP `doc_find` 与 CLI `find` 增加可选 `context_lines`（CLI `--context`，0–5，默认 0）。每个当页匹配的 `context_before`/`context_after` 各自只取命中前后的文档逻辑行，至多 N 项，使用与命中相同的有界规范化片段；窗口可跨匹配重复，不改变匹配计数、`omitted_matches`、`has_more` 或 `next_start_line`，不替代 `doc_excerpt`/`doc_get`。查询只读，仍 28 个工具、schema v3，无新表、迁移或写入口。先红覆盖领域、CLI 参数与技能文档，MCP 正例回归在实现后补齐；本地 Windows 非 MCP **347 passed**、WSL2 完整 **366 passed**。发布、安装、宿主边界与真实树回填见[v0.39.0 发布验证记录](evidence/v0.39.0-release-verification.md)。

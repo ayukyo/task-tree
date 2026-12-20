@@ -27,6 +27,7 @@ from .limits import (
     DEFAULT_DOC_EXCERPT_LINES,
     DEFAULT_DOC_FIND_CONTEXT_LINES,
     DEFAULT_DOC_FIND_LIMIT,
+    DEFAULT_DOC_OUTLINE_LIMIT,
     MAX_ACTOR_LENGTH,
 )
 
@@ -696,6 +697,57 @@ class TaskTreeMCPServer(MCPServer):
                     start_line=start_line,
                     limit=limit,
                     context_lines=context_lines,
+                    include_archived=include_archived,
+                )
+            )
+
+        @server.tool(
+            name="doc_outline",
+            description=(
+                "List bounded Markdown ATX headings from one document revision without returning "
+                "the body. Each heading has a one-based logical line number, level (1-6), and a "
+                "normalized single-line title preview (at most 200 characters, ellipsis when "
+                "clipped). This lightweight structural preview ignores headings inside backtick "
+                "or tilde fences, indented code, blockquotes, and Setext headings; titles stay "
+                "plain text rather than rendered inline Markdown. start_line is inclusive and "
+                "must not exceed the document's logical lines (empty documents allow only 1). "
+                "Counts cover headings from start_line onward. Continue with next_start_line and "
+                "retain the returned revision number for a stable traversal; next_start_line is "
+                "null at the end. revision_no pins history and omission reads the latest. "
+                "This read creates no revision or event."
+            ),
+            annotations=_read_annotations("Outline headings in a bounded document revision"),
+            structured_output=False,
+        )
+        def doc_outline(
+            document_id: Annotated[str, Field(description="Document id from node_get.")],
+            revision_no: Annotated[
+                int | None,
+                Field(description="Positive revision number; omit for the latest revision."),
+            ] = None,
+            start_line: Annotated[
+                int,
+                Field(
+                    description=(
+                        "First logical line whose headings are included (1-based; default 1)."
+                    )
+                ),
+            ] = 1,
+            limit: Annotated[
+                int,
+                Field(description="Maximum headings returned (1-100; default 20)."),
+            ] = DEFAULT_DOC_OUTLINE_LIMIT,
+            include_archived: Annotated[
+                bool,
+                Field(description="Allow reading a document from an archived node."),
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.doc_outline(
+                    document_id,
+                    revision_no=revision_no,
+                    start_line=start_line,
+                    limit=limit,
                     include_archived=include_archived,
                 )
             )

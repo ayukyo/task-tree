@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.43.0] - 2026-12-20
+
+### 新增
+
+- **查看某一层的文档结构时，可以直接按标题级别范围筛选，不必先取回全部标题再自行丢弃。** `TaskTree.doc_outline(document_id, *, revision_no=None, start_line=1, limit=20, min_level=1, max_level=6, include_archived=False)`、第 29 个只读 MCP 工具 `doc_outline` 与 CLI `task-tree outline --min-level N --max-level N` 增加可选闭区间标题级别范围。两个边界是 1–6 的严格整数，默认 1/6，且必须 `min_level <= max_level`；非法类型、越界或倒置范围在读取文档前报 `INVALID_ARGUMENT`。响应回显规范化后的两边界，旧调用结果兼容，仍为 29 个工具、schema v3，无新表、迁移、事件或写入路径。
+- 只保留不早于起点且级别在闭区间内的标题参与 `total_headings`、`returned_headings`、`omitted_headings`、`has_more`、`next_start_line` 与 `limit` 分页；空文档、范围无匹配或起点后零命中返回空列表与 `has_more=false`。`section_end_line` 仍由整篇完整未筛选标题结构计算（下一同级或更高级标题前一行，无则最后逻辑行；含子节），筛选掉父/子标题、改变起点或预算都不会缩短它。仍保留 ATX 优先、单行 Setext 及多行 Setext/列表项/HTML 的保守边界。
+- CLI JSON 透传两个边界；人读仅在非默认范围时显示 `Levels: Hmin-Hmax`，非末页提示保留 `--revision`、`--min-level`、`--max-level` 与归档选项。`next_start_line` 仍是下一检索起点而非签名游标，稳定续读须保留同一修订号与两个级别边界。技能、工具参考与恢复提示同步说明筛选顺序、整篇章节终点与续读边界。
+
+### 测试与文档
+
+- 先扩充领域、CLI 与技能契约再运行旧实现，旧领域响应缺边界且不接受新增参数、旧 CLI 不识别级别选项而真实失败；实现后定向领域/CLI、真实 MCP/stdio 正例与全量回归通过，不放宽严格校验。覆盖默认回显、单级/多级范围、只筛后计数分页、父节包含被筛掉的更深子节且终点仍由完整未筛选整篇计算、起止边界、空文档与无匹配范围、布尔/浮点/字符串/0/7/倒置范围、历史修订、归档门禁、只读快照，以及 CLI JSON/人读级别与续读提示和 MCP 工具参数/描述。最终 Windows 非 MCP **355 passed**、WSL2 完整（含真实 MCP/stdio）**375 passed**；发布、安装、宿主边界与真实树回填见[v0.43.0 发布验证记录](docs/evidence/v0.43.0-release-verification.md)。
+
 ## [0.42.0] - 2026-12-20
 
 ### 新增

@@ -717,10 +717,13 @@ class TaskTreeMCPServer(MCPServer):
                 "list items, and multi-line Setext headings; titles stay plain text rather than "
                 "rendered inline Markdown. start_line is inclusive and must not exceed the "
                 "document's logical lines (empty documents allow only 1). Counts cover headings "
-                "from start_line onward. Continue with next_start_line and retain the returned "
-                "revision number for a stable traversal; next_start_line is null at the end. "
-                "revision_no pins history and omission reads the latest. This read creates no "
-                "revision or event."
+                "from start_line onward that fall within the inclusive min_level to max_level "
+                "range (each 1-6, defaults 1 and 6). Level filtering happens before counts and "
+                "paging, but section_end_line always uses the complete unfiltered heading "
+                "structure. Continue with next_start_line and retain the returned revision "
+                "number plus both level bounds for a stable traversal; next_start_line is null "
+                "at the end. revision_no pins history and omission reads the latest. This read "
+                "creates no revision or event."
             ),
             annotations=_read_annotations("Outline headings in a bounded document revision"),
             structured_output=False,
@@ -743,6 +746,19 @@ class TaskTreeMCPServer(MCPServer):
                 int,
                 Field(description="Maximum headings returned (1-100; default 20)."),
             ] = DEFAULT_DOC_OUTLINE_LIMIT,
+            min_level: Annotated[
+                int,
+                Field(
+                    description=(
+                        "Lowest Markdown heading level included (1-6; default 1). "
+                        "Must not exceed max_level."
+                    )
+                ),
+            ] = 1,
+            max_level: Annotated[
+                int,
+                Field(description="Highest Markdown heading level included (1-6; default 6)."),
+            ] = 6,
             include_archived: Annotated[
                 bool,
                 Field(description="Allow reading a document from an archived node."),
@@ -754,6 +770,8 @@ class TaskTreeMCPServer(MCPServer):
                     revision_no=revision_no,
                     start_line=start_line,
                     limit=limit,
+                    min_level=min_level,
+                    max_level=max_level,
                     include_archived=include_archived,
                 )
             )

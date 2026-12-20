@@ -1952,6 +1952,8 @@ class TaskTree:
         revision_no: int | None = None,
         start_line: int = 1,
         limit: int = DEFAULT_DOC_OUTLINE_LIMIT,
+        min_level: int = 1,
+        max_level: int = 6,
         include_archived: bool = False,
     ) -> dict[str, Any]:
         """List bounded Markdown ATX and single-line Setext headings, read-only.
@@ -1961,14 +1963,16 @@ class TaskTree:
         their own line; Setext headings use their preceding text line and levels
         1/2 for equals/hyphen underlines. Whitespace is normalized and each
         title is bounded to a single-line preview. ``total_headings`` counts
-        headings from ``start_line`` onward, and the explicit ``next_start_line``
-        resumes before the following heading. Each heading also includes the
-        inclusive ``section_end_line`` computed over the whole revision: the
-        line before the next heading at the same or a higher level, or the final
-        logical line when none follows. This is a small structural preview, not
-        a complete Markdown parser: indented or fenced code, blockquotes, list
-        items and multi-line Setext headings are ignored. The revision metadata
-        contains no full body, and the read never writes.
+        headings from ``start_line`` onward within the inclusive ``min_level``
+        to ``max_level`` range, and the explicit ``next_start_line`` resumes
+        before the following matching heading. Each heading also includes the
+        inclusive ``section_end_line`` computed over all headings in the whole
+        revision, regardless of the level filter: the line before the next
+        heading at a higher or equal level, or the final logical line when none
+        follows. This is a small structural preview, not a complete Markdown
+        parser: indented or fenced code, blockquotes, list items and multi-line
+        Setext headings are ignored. The revision metadata contains no full
+        body, and the read never writes.
         """
 
         first_line = require_int(start_line, "start_line", minimum=1)
@@ -1978,6 +1982,18 @@ class TaskTree:
             minimum=1,
             maximum=MAX_DOC_OUTLINE_LIMIT,
         )
+        lowest_level = require_int(min_level, "min_level", minimum=1, maximum=6)
+        highest_level = require_int(max_level, "max_level", minimum=1, maximum=6)
+        if lowest_level > highest_level:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "min_level must not exceed max_level.",
+                details={
+                    "field": "min_level",
+                    "min_level": lowest_level,
+                    "max_level": highest_level,
+                },
+            )
         fetched = self.doc_get(
             document_id,
             revision_no=revision_no,
@@ -2000,6 +2016,7 @@ class TaskTree:
             heading
             for heading in _markdown_outline_headings(logical_lines)
             if heading["line_no"] >= first_line
+            and lowest_level <= heading["level"] <= highest_level
         ]
         total_headings = len(matching_headings)
         page = matching_headings[:heading_budget]
@@ -2013,6 +2030,8 @@ class TaskTree:
             "is_latest": fetched["is_latest"],
             "start_line": first_line,
             "limit": heading_budget,
+            "min_level": lowest_level,
+            "max_level": highest_level,
             "headings": page,
             "returned_headings": returned_headings,
             "total_lines": total_lines,

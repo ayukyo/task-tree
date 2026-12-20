@@ -51,6 +51,8 @@ def test_cli_outline_json_and_human_output_preserve_bounds_and_revision(
     assert payload["is_latest"] is False
     assert payload["start_line"] == 1
     assert payload["limit"] == 1
+    assert payload["min_level"] == 1
+    assert payload["max_level"] == 6
     assert payload["headings"] == [
         {"line_no": 1, "level": 1, "title": "Guide", "section_end_line": 10}
     ]
@@ -112,6 +114,42 @@ def test_cli_outline_json_and_human_output_preserve_bounds_and_revision(
     ]
     assert latest["limit"] == 20
 
+    level_args = [
+        "outline",
+        document_id,
+        str(workspace),
+        "--revision",
+        "1",
+        "--min-level",
+        "2",
+        "--max-level",
+        "2",
+        "--limit",
+        "1",
+    ]
+    assert main([*level_args, "--json"]) == 0
+    levels = json.loads(capsys.readouterr().out)
+    assert levels["min_level"] == 2
+    assert levels["max_level"] == 2
+    assert levels["headings"] == [
+        {"line_no": 3, "level": 2, "title": "Scope", "section_end_line": 8}
+    ]
+    assert levels["total_headings"] == 2
+    assert levels["returned_headings"] == 1
+    assert levels["omitted_headings"] == 1
+    assert levels["has_more"] is True
+    assert levels["next_start_line"] == 4
+
+    assert main(level_args) == 0
+    filtered_output = capsys.readouterr().out
+    assert "Levels: H2-H2" in filtered_output
+    assert "Headings: 1 shown of 2 from line 1 (limit 1; 1 omitted)" in filtered_output
+    assert "  3 [H2] Scope (lines 3-8)" in filtered_output
+    assert (
+        "Next page: --start-line 4 --revision 1 --min-level 2 --max-level 2 (same filters)"
+        in filtered_output
+    )
+
 
 def test_cli_outline_empty_archived_and_invalid_arguments_are_machine_readable(
     workspace, db_path, capsys, monkeypatch
@@ -144,6 +182,10 @@ def test_cli_outline_empty_archived_and_invalid_arguments_are_machine_readable(
         ("--limit", "101", "limit"),
         ("--start-line", "0", "start_line"),
         ("--start-line", "99", "start_line"),
+        ("--min-level", "0", "min_level"),
+        ("--min-level", "7", "min_level"),
+        ("--max-level", "0", "max_level"),
+        ("--max-level", "7", "max_level"),
     ):
         assert main(["outline", document_id, str(workspace), option, value, "--json"]) == 1
         error = json.loads(capsys.readouterr().out)
@@ -151,6 +193,25 @@ def test_cli_outline_empty_archived_and_invalid_arguments_are_machine_readable(
         assert error["error"]["code"] == "INVALID_ARGUMENT"
         assert error["error"]["details"]["field"] == field
         assert "headings" not in error
+
+    assert (
+        main(
+            [
+                "outline",
+                document_id,
+                str(workspace),
+                "--min-level",
+                "4",
+                "--max-level",
+                "2",
+                "--json",
+            ]
+        )
+        == 1
+    )
+    inverted = json.loads(capsys.readouterr().out)
+    assert inverted["error"]["code"] == "INVALID_ARGUMENT"
+    assert inverted["error"]["details"]["field"] == "min_level"
 
     archived_args = ["outline", archived_document_id, str(workspace), "--json"]
     assert main(archived_args) == 1

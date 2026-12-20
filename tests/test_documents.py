@@ -1512,3 +1512,138 @@ def test_doc_outline_validates_inputs_empty_archived_and_is_read_only(tree, root
         "revision_no": 2,
     }
     assert tree.export_snapshot()["data"] == before
+
+
+def test_doc_outline_filters_level_ranges_before_paging_and_keeps_full_section_ends(tree, root_id):
+    lines = [
+        "# Top",  # 1
+        "intro",  # 2
+        "## Scope",  # 3
+        "### Detail",  # 4
+        "#### Deep",  # 5
+        "## Close",  # 6
+        "### Tail",  # 7
+        "# Next",  # 8
+    ]
+    created = tree.doc_create(root_id, title="Level outline", content="\n".join(lines) + "\n")
+    document_id = created["document"]["id"]
+    before = tree.export_snapshot()["data"]
+
+    default = tree.doc_outline(document_id, limit=100)
+    assert default["min_level"] == 1
+    assert default["max_level"] == 6
+    assert default["total_headings"] == 7
+    assert default["headings"] == [
+        {"line_no": 1, "level": 1, "title": "Top", "section_end_line": 7},
+        {"line_no": 3, "level": 2, "title": "Scope", "section_end_line": 5},
+        {"line_no": 4, "level": 3, "title": "Detail", "section_end_line": 5},
+        {"line_no": 5, "level": 4, "title": "Deep", "section_end_line": 5},
+        {"line_no": 6, "level": 2, "title": "Close", "section_end_line": 7},
+        {"line_no": 7, "level": 3, "title": "Tail", "section_end_line": 7},
+        {"line_no": 8, "level": 1, "title": "Next", "section_end_line": 8},
+    ]
+
+    # Deep was filtered out, yet Scope and Detail still end before Close.
+    # Their ranges come from the complete heading structure, not the match set.
+    filtered = tree.doc_outline(document_id, min_level=2, max_level=3, limit=100)
+    assert filtered["min_level"] == 2
+    assert filtered["max_level"] == 3
+    assert filtered["total_lines"] == 8
+    assert filtered["total_headings"] == 4
+    assert filtered["headings"] == [
+        {"line_no": 3, "level": 2, "title": "Scope", "section_end_line": 5},
+        {"line_no": 4, "level": 3, "title": "Detail", "section_end_line": 5},
+        {"line_no": 6, "level": 2, "title": "Close", "section_end_line": 7},
+        {"line_no": 7, "level": 3, "title": "Tail", "section_end_line": 7},
+    ]
+
+    first = tree.doc_outline(document_id, min_level=2, max_level=3, limit=2)
+    assert first["returned_headings"] == 2
+    assert first["total_headings"] == 4
+    assert first["omitted_headings"] == 2
+    assert first["has_more"] is True
+    assert first["next_start_line"] == 5
+    second = tree.doc_outline(
+        document_id,
+        start_line=first["next_start_line"],
+        min_level=2,
+        max_level=3,
+        limit=2,
+    )
+    assert [heading["line_no"] for heading in second["headings"]] == [6, 7]
+    assert [heading["section_end_line"] for heading in second["headings"]] == [7, 7]
+    assert second["total_headings"] == 2
+    assert second["returned_headings"] == 2
+    assert second["omitted_headings"] == 0
+    assert second["has_more"] is False
+    assert second["next_start_line"] is None
+
+    middle = tree.doc_outline(document_id, min_level=3, max_level=4, limit=2)
+    assert middle["returned_headings"] == 2
+    assert middle["total_headings"] == 3
+    assert middle["omitted_headings"] == 1
+    assert middle["next_start_line"] == 6
+    resume = tree.doc_outline(
+        document_id,
+        start_line=middle["next_start_line"],
+        min_level=3,
+        max_level=4,
+    )
+    assert resume["headings"] == [
+        {"line_no": 7, "level": 3, "title": "Tail", "section_end_line": 7}
+    ]
+    assert resume["total_headings"] == 1
+    assert resume["has_more"] is False
+
+    # Omitted optional bounds use their defaults; both may also be set together.
+    assert tree.doc_outline(document_id, min_level=3)["headings"] == [
+        {"line_no": 4, "level": 3, "title": "Detail", "section_end_line": 5},
+        {"line_no": 5, "level": 4, "title": "Deep", "section_end_line": 5},
+        {"line_no": 7, "level": 3, "title": "Tail", "section_end_line": 7},
+    ]
+    assert [
+        heading["line_no"] for heading in tree.doc_outline(document_id, max_level=2)["headings"]
+    ] == [
+        1,
+        3,
+        6,
+        8,
+    ]
+    assert tree.doc_outline(document_id, min_level=1, max_level=1)["total_headings"] == 2
+    none = tree.doc_outline(document_id, min_level=5, max_level=6)
+    assert none["min_level"] == 5
+    assert none["max_level"] == 6
+    assert none["headings"] == []
+    assert none["returned_headings"] == 0
+    assert none["total_headings"] == 0
+    assert none["omitted_headings"] == 0
+    assert none["has_more"] is False
+    assert none["next_start_line"] is None
+    assert none["total_lines"] == 8
+    assert tree.export_snapshot()["data"] == before
+
+
+def test_doc_outline_validates_heading_level_bounds_strictly(tree, root_id):
+    created = tree.doc_create(root_id, title="Bounds", content="# One\n### Three\n")
+    document_id = created["document"]["id"]
+    before = tree.export_snapshot()["data"]
+    for point in ("min_level", "max_level"):
+        for bad in (0, 7, -1, True, "2", 2.5, None):
+            invalid = expect_error(
+                ErrorCode.INVALID_ARGUMENT,
+                tree.doc_outline,
+                document_id,
+                **{point: bad},
+            )
+            assert invalid.details["field"] == point
+    inverted = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_outline,
+        document_id,
+        min_level=4,
+        max_level=2,
+    )
+    assert inverted.details["field"] == "min_level"
+    assert inverted.details["min_level"] == 4
+    assert inverted.details["max_level"] == 2
+    assert tree.export_snapshot()["data"] == before

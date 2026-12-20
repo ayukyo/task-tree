@@ -307,6 +307,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.37.0` 让领域 `TaskTree.doc_excerpt`、第 27 个只读 MCP 工具 `doc_excerpt` 与 CLI `excerpt` 按逻辑行返回有界正文窗口、总行数与 `next_start_line`；LF 归一且省去末尾换行，不替代 `doc_get` 的精确原文。领域与 CLI 先红后绿，MCP 与技能在实现后补齐；仍 27 个工具、schema v3，无新表、迁移或写入口。本地 Windows 非 MCP **339 passed**、WSL2 完整 **357 passed**，发布、安装、宿主边界与真实树回填见[v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md)。
 
+### v0.43.0 只读文档大纲按标题级别闭区间筛选（2026-12-20）
+
+`v0.43.0` 为 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 增加可选 `min_level`/`max_level`（CLI `--min-level`/`--max-level`，严格 1–6、默认 1/6、min 不大于 max），是向后兼容的参数与响应字段增量。级别范围在计数与分页前筛选标题，响应回显规范化边界；`section_end_line` 仍按整篇完整未筛选标题计算，过滤不截断父节。空文档/无匹配范围返回空列表，默认调用保持旧结果与字段，续读保留同一修订、两边界与归档选项，CLI 人读仅非默认范围显示级别。错误边界、历史/归档、只读快照及真实 MCP/stdio 回归见[v0.43.0 发布验证记录](evidence/v0.43.0-release-verification.md)。
+
 ### v0.42.0 只读文档大纲返回章节闭区间末行（2026-12-20）
 
 `v0.42.0` 保持 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的签名、29 个工具、schema v3 与全部只读边界，给每个 ATX/单行 Setext 标题增加向后兼容字段 `section_end_line`。它是后续第一个同级或更高级标题的前一行，无则文档最后逻辑行，因此父节范围包含更深子节；值由整篇所选修订的已识别标题计算，分页或起点不截断它。旧调用方可忽略该字段；标题对象原有四字段的含义不变，CLI JSON 透传、人读显示闭区间，不增加参数、表、迁移、事件或写入口。回归、分发与宿主边界见[v0.42.0 发布验证记录](evidence/v0.42.0-release-verification.md)。

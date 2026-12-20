@@ -145,6 +145,8 @@ EXPECTED_PARAMETERS = {
         "revision_no",
         "start_line",
         "limit",
+        "min_level",
+        "max_level",
         "include_archived",
     },
     "doc_revisions": {
@@ -664,6 +666,8 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
         assert page["is_latest"] is False
         assert page["start_line"] == 1
         assert page["limit"] == 1
+        assert page["min_level"] == 1
+        assert page["max_level"] == 6
         assert page["headings"] == [
             {"line_no": 1, "level": 1, "title": "Guide", "section_end_line": 7}
         ]
@@ -702,10 +706,52 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
             {"line_no": 1, "level": 1, "title": "Latest", "section_end_line": 1}
         ]
 
+        filtered = _success(
+            await call(
+                "doc_outline",
+                document_id=document_id,
+                revision_no=1,
+                min_level=2,
+                max_level=3,
+                limit=1,
+            )
+        )["data"]
+        assert filtered["min_level"] == 2
+        assert filtered["max_level"] == 3
+        assert filtered["headings"] == [
+            {"line_no": 6, "level": 2, "title": "Scope", "section_end_line": 7}
+        ]
+        assert filtered["total_headings"] == 2
+        assert filtered["returned_headings"] == 1
+        assert filtered["omitted_headings"] == 1
+        assert filtered["has_more"] is True
+        assert filtered["next_start_line"] == 7
+        resumed = _success(
+            await call(
+                "doc_outline",
+                document_id=document_id,
+                revision_no=1,
+                start_line=filtered["next_start_line"],
+                min_level=2,
+                max_level=3,
+                limit=1,
+            )
+        )["data"]
+        assert resumed["headings"] == [
+            {"line_no": 7, "level": 3, "title": "Detail", "section_end_line": 7}
+        ]
+        assert resumed["total_headings"] == 1
+        assert resumed["has_more"] is False
+
         for field, kwargs in (
             ("document_id", {"document_id": "not-a-document"}),
             ("limit", {"limit": 101}),
             ("start_line", {"start_line": 99}),
+            ("min_level", {"min_level": 0}),
+            ("min_level", {"min_level": 7}),
+            ("max_level", {"max_level": 0}),
+            ("max_level", {"max_level": 7}),
+            ("min_level", {"min_level": 3, "max_level": 2}),
         ):
             arguments = {"document_id": document_id, **kwargs}
             invalid = _error(

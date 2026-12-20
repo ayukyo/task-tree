@@ -651,6 +651,18 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Maximum headings returned (default: {DEFAULT_DOC_OUTLINE_LIMIT}).",
     )
     outline.add_argument(
+        "--min-level",
+        type=int,
+        default=1,
+        help="Lowest Markdown heading level included (1-6; default: 1).",
+    )
+    outline.add_argument(
+        "--max-level",
+        type=int,
+        default=6,
+        help="Highest Markdown heading level included (1-6; default: 6).",
+    )
+    outline.add_argument(
         "--include-archived",
         action="store_true",
         help="Allow reading a document from an archived branch.",
@@ -1314,6 +1326,9 @@ def _print_outline(payload: dict[str, object]) -> None:
     print(f"Revision ID: {revision['id']}")
     print(f"Title: {revision['title']}")
     print(f"Content SHA-256: {revision['content_sha256']}")
+    level_filter = (payload["min_level"], payload["max_level"]) != (1, 6)
+    if level_filter:
+        print(f"Levels: H{payload['min_level']}-H{payload['max_level']}")
     if payload["returned_headings"]:
         print(
             f"Headings: {payload['returned_headings']} shown of {payload['total_headings']} "
@@ -1338,9 +1353,14 @@ def _print_outline(payload: dict[str, object]) -> None:
             f"document has {payload['total_lines']} logical lines)"
         )
     if payload["has_more"]:
+        level_args = (
+            f" --min-level {payload['min_level']} --max-level {payload['max_level']}"
+            if level_filter
+            else ""
+        )
         print(
             f"Next page: --start-line {payload['next_start_line']} "
-            f"--revision {revision['revision_no']} (same filters)"
+            f"--revision {revision['revision_no']}{level_args} (same filters)"
         )
 
 
@@ -1763,6 +1783,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     revision_no=args.revision_no,
                     start_line=args.start_line,
                     limit=args.limit,
+                    min_level=args.min_level,
+                    max_level=args.max_level,
                     include_archived=args.include_archived,
                 )
         except TaskTreeError as exc:

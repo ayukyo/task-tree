@@ -933,7 +933,14 @@ class TaskTree:
         cursor: str | None = None,
         include_archived: bool = False,
         dormant_after_days: int = DEFAULT_DORMANT_AFTER_DAYS,
+        sort: str = "created",
     ) -> dict[str, Any]:
+        """Read a bounded tree overview, newest siblings first only on request.
+
+        ``created`` keeps the stable creation-order traversal. ``recent`` orders
+        siblings by their whole subtree's latest activity, descending, and keeps
+        creation order for ties. The sort mode is bound into continuation cursors.
+        """
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         # A focused branch carries depth zero for itself; the whole-project
         # overview must still expand at least the trunk's immediate children.
@@ -951,11 +958,13 @@ class TaskTree:
             minimum=1,
             maximum=MAX_DORMANT_AFTER_DAYS,
         )
+        sort_value = require_choice(sort, "sort", ("created", "recent"))
         cursor_context = {
             "branch_id": branch_key,
             "max_depth": depth_limit,
             "include_archived": include_archived,
             "dormant_after_days": dormant_days,
+            "sort": sort_value,
         }
         offset = _decode_scoped_cursor(
             cursor,
@@ -1033,28 +1042,6 @@ class TaskTree:
                     )
                 scope = selected
 
-            counts = {status: 0 for status in LEAF_STATUSES}
-            scoped: list[tuple[Any, int]] = []
-            queue: deque[tuple[Any, int]] = deque([(scope, 0)])
-            depth_truncated = False
-            while queue:
-                row, depth = queue.popleft()
-                if not include_archived and row["archived_at"] is not None:
-                    continue
-                scoped.append((row, depth))
-                if row["kind"] == "leaf":
-                    counts[row["effective_status"]] += 1
-                child_rows = children.get(row["id"], [])
-                if row["kind"] == "branch" and depth < depth_limit:
-                    for child in child_rows:
-                        if not include_archived and child["archived_at"] is not None:
-                            continue
-                        queue.append((child, depth + 1))
-                elif row["kind"] == "branch" and any(
-                    include_archived or c["archived_at"] is None for c in child_rows
-                ):
-                    depth_truncated = True
-
             # Activity is folded from the whole subtree, not just the visible
             # page, so a branch with recent work below max_depth is not dormant.
             direct_activity: dict[str, str] = {row["id"]: row["updated_at"] for row in rows}
@@ -1128,6 +1115,35 @@ class TaskTree:
                     if subtree_active[item["id"]]:
                         subtree_active[parent] = True
 
+            if sort_value == "recent":
+                for parent_id, siblings in children.items():
+                    children[parent_id] = sorted(
+                        siblings,
+                        key=lambda child: subtree_activity.get(child["id"], ""),
+                        reverse=True,
+                    )
+            counts = {status: 0 for status in LEAF_STATUSES}
+            scoped: list[tuple[Any, int]] = []
+            queue: deque[tuple[Any, int]] = deque([(scope, 0)])
+            depth_truncated = False
+            while queue:
+                row, depth = queue.popleft()
+                if not include_archived and row["archived_at"] is not None:
+                    continue
+                scoped.append((row, depth))
+                if row["kind"] == "leaf":
+                    counts[row["effective_status"]] += 1
+                child_rows = children.get(row["id"], [])
+                if row["kind"] == "branch" and depth < depth_limit:
+                    for child in child_rows:
+                        if not include_archived and child["archived_at"] is not None:
+                            continue
+                        queue.append((child, depth + 1))
+                elif row["kind"] == "branch" and any(
+                    include_archived or c["archived_at"] is None for c in child_rows
+                ):
+                    depth_truncated = True
+
             dormant_threshold = timedelta(days=dormant_days)
 
             page = scoped[offset : offset + page_limit]
@@ -1193,6 +1209,7 @@ class TaskTree:
                 "max_depth": depth_limit,
                 "include_archived": include_archived,
                 "dormant_after_days": dormant_days,
+                "sort": sort_value,
             }
 
     def leaf_list(

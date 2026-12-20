@@ -742,3 +742,215 @@ def test_overview_cursor_is_bound_to_its_focus(tree, root_id):
         cursor=legacy,
     )
     assert err.details == {"field": "cursor"}
+
+
+def test_overview_recent_sort_uses_whole_subtree_activity_and_stable_ties(tree, root_id, clock):
+    clock.advance(minutes=1)
+    alpha = tree.branch_add(root_id, title="Alpha")
+    clock.advance(minutes=1)
+    beta = tree.branch_add(root_id, title="Beta")
+    clock.advance(minutes=1)
+    gamma = tree.branch_add(root_id, title="Gamma")
+
+    clock.advance(minutes=1)
+    alpha_child = tree.branch_add(alpha["id"], title="Alpha child")
+    created = tree.tree_overview(max_depth=3)
+    assert created["sort"] == "created"
+    assert [node["id"] for node in created["nodes"]] == [
+        root_id,
+        alpha["id"],
+        beta["id"],
+        gamma["id"],
+        alpha_child["id"],
+    ]
+
+    # The newest activity is two levels below Alpha. The whole-subtree
+    # timestamp moves Alpha ahead of its younger siblings without moving the
+    # descendants out of their parent-first breadth-first traversal.
+    recent = tree.tree_overview(max_depth=3, sort="recent")
+    assert recent["sort"] == "recent"
+    assert [node["id"] for node in recent["nodes"]] == [
+        root_id,
+        alpha["id"],
+        gamma["id"],
+        beta["id"],
+        alpha_child["id"],
+    ]
+    assert [node["depth"] for node in recent["nodes"]] == [0, 1, 1, 1, 2]
+    assert recent["leaf_status_counts"] == created["leaf_status_counts"]
+    assert recent["total_visible_nodes"] == created["total_visible_nodes"]
+
+    clock.advance(minutes=1)
+    alpha_leaf = tree.leaf_add(alpha_child["id"], title="Alpha deep leaf")
+    clock.advance(minutes=1)
+    beta_leaf = tree.leaf_add(beta["id"], title="Beta leaf")
+    recent = tree.tree_overview(max_depth=3, sort="recent")
+    assert [node["id"] for node in recent["nodes"]] == [
+        root_id,
+        beta["id"],
+        alpha["id"],
+        gamma["id"],
+        beta_leaf["id"],
+        alpha_child["id"],
+        alpha_leaf["id"],
+    ]
+
+    clock.advance(minutes=1)
+    tree.leaf_claim(alpha_leaf["id"])
+    claimed = tree.tree_overview(max_depth=3, sort="recent")
+    assert [node["id"] for node in claimed["nodes"][:4]] == [
+        root_id,
+        alpha["id"],
+        beta["id"],
+        gamma["id"],
+    ]
+    assert claimed["leaf_status_counts"]["in_progress"] == 1
+
+    clock.advance(minutes=1)
+    tree.doc_create(gamma["id"], title="Gamma notes", content="# Notes\n\nLate document.")
+    documented = tree.tree_overview(max_depth=3, sort="recent")
+    assert [node["id"] for node in documented["nodes"]] == [
+        root_id,
+        gamma["id"],
+        alpha["id"],
+        beta["id"],
+        alpha_child["id"],
+        beta_leaf["id"],
+        alpha_leaf["id"],
+    ]
+
+    # Equal whole-subtree timestamps keep creation order among siblings.
+    clock.advance(minutes=1)
+    delta = tree.leaf_add(root_id, title="Delta leaf")
+    epsilon = tree.leaf_add(root_id, title="Epsilon leaf")
+    tied = tree.tree_overview(max_depth=3, sort="recent")
+    assert [node["id"] for node in tied["nodes"]] == [
+        root_id,
+        delta["id"],
+        epsilon["id"],
+        gamma["id"],
+        alpha["id"],
+        beta["id"],
+        alpha_child["id"],
+        beta_leaf["id"],
+        alpha_leaf["id"],
+    ]
+    assert [node["id"] for node in tree.tree_overview(max_depth=3)["nodes"]] == [
+        root_id,
+        alpha["id"],
+        beta["id"],
+        gamma["id"],
+        delta["id"],
+        epsilon["id"],
+        alpha_child["id"],
+        beta_leaf["id"],
+        alpha_leaf["id"],
+    ]
+
+    focused = tree.tree_overview(branch_id=alpha["id"], max_depth=3, sort="recent")
+    assert focused["branch_id"] == alpha["id"]
+    assert [node["id"] for node in focused["nodes"]] == [
+        alpha["id"],
+        alpha_child["id"],
+        alpha_leaf["id"],
+    ]
+    assert focused["leaf_status_counts"]["in_progress"] == 1
+
+    pages = []
+    cursor = None
+    while True:
+        arguments = {"max_depth": 3, "sort": "recent", "limit": 3}
+        if cursor is not None:
+            arguments["cursor"] = cursor
+        page = tree.tree_overview(**arguments)
+        pages.append(page)
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    assert len(pages) == 3
+    assert [node["id"] for page in pages for node in page["nodes"]] == [
+        node["id"] for node in tied["nodes"]
+    ]
+    assert all(page["sort"] == "recent" for page in pages)
+    assert all(page["total_visible_nodes"] == tied["total_visible_nodes"] for page in pages)
+    assert all(page["leaf_status_counts"] == tied["leaf_status_counts"] for page in pages)
+
+    created_page = tree.tree_overview(max_depth=3, limit=2)
+    recent_page = tree.tree_overview(max_depth=3, sort="recent", limit=2)
+    for call in (
+        lambda: tree.tree_overview(max_depth=3, limit=2, cursor=recent_page["next_cursor"]),
+        lambda: tree.tree_overview(
+            max_depth=3, sort="recent", limit=2, cursor=created_page["next_cursor"]
+        ),
+    ):
+        err = expect_error(ErrorCode.INVALID_ARGUMENT, call)
+        assert err.details == {"field": "cursor"}
+
+
+def test_overview_recent_sort_non_root_siblings_explicit_created_and_read_only(
+    tree, root_id, clock, db_path
+):
+    parent = tree.branch_add(root_id, title="Parent")
+    clock.advance(minutes=1)
+    quiet = tree.branch_add(parent["id"], title="Older quiet sibling")
+    clock.advance(minutes=1)
+    busy = tree.branch_add(parent["id"], title="Younger busy sibling")
+    clock.advance(minutes=1)
+    grandchild = tree.leaf_add(busy["id"], title="Recent nested work")
+
+    default = tree.tree_overview(max_depth=4)
+    explicit = tree.tree_overview(max_depth=4, sort="created")
+    assert explicit["sort"] == default["sort"] == "created"
+    assert [node["id"] for node in default["nodes"]] == [
+        root_id,
+        parent["id"],
+        quiet["id"],
+        busy["id"],
+        grandchild["id"],
+    ]
+    assert [node["id"] for node in explicit["nodes"]] == [node["id"] for node in default["nodes"]]
+
+    # Only the busy non-root sibling's whole subtree has later activity.
+    recent = tree.tree_overview(max_depth=4, sort="recent")
+    assert [node["id"] for node in recent["nodes"]] == [
+        root_id,
+        parent["id"],
+        busy["id"],
+        quiet["id"],
+        grandchild["id"],
+    ]
+    assert [node["depth"] for node in recent["nodes"]] == [0, 1, 2, 2, 3]
+    assert recent["total_visible_nodes"] == default["total_visible_nodes"]
+    assert recent["leaf_status_counts"] == default["leaf_status_counts"]
+
+    with sqlite3.connect(db_path) as connection:
+        events_before = connection.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    created_page = tree.tree_overview(max_depth=4, limit=2)
+    created_resumed = tree.tree_overview(max_depth=4, limit=3, cursor=created_page["next_cursor"])
+    assert created_resumed["sort"] == "created"
+    assert [node["id"] for node in created_page["nodes"] + created_resumed["nodes"]] == [
+        node["id"] for node in default["nodes"]
+    ]
+    explicit_page = tree.tree_overview(max_depth=4, sort="created", limit=2)
+    explicit_resumed = tree.tree_overview(
+        max_depth=4, sort="created", limit=3, cursor=explicit_page["next_cursor"]
+    )
+    assert [node["id"] for node in explicit_page["nodes"] + explicit_resumed["nodes"]] == [
+        node["id"] for node in default["nodes"]
+    ]
+    recent_first = tree.tree_overview(max_depth=4, sort="recent", limit=2)
+    recent_rest = tree.tree_overview(
+        max_depth=4, sort="recent", limit=3, cursor=recent_first["next_cursor"]
+    )
+    assert [node["id"] for node in recent_first["nodes"] + recent_rest["nodes"]] == [
+        node["id"] for node in recent["nodes"]
+    ]
+    with sqlite3.connect(db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
+    assert tree.tree_overview(max_depth=4, sort="recent")["nodes"] == recent["nodes"]
+
+
+@pytest.mark.parametrize("bad_sort", ["", "newest", "CREATED", None, 1, True])
+def test_overview_rejects_invalid_sort(tree, bad_sort):
+    err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.tree_overview, sort=bad_sort)
+    assert err.details["field"] == "sort"

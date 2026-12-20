@@ -308,7 +308,9 @@ class TaskTreeMCPServer(MCPServer):
                 "depth starts at zero for that branch, and totals and leaf counts cover only "
                 "that subtree. Archived subtrees are hidden by default. Long-inactive branches "
                 "are flagged dormant from activity across their whole subtree; dormancy is only "
-                "a display hint and never blocks work. Start here."
+                "a display hint and never blocks work. Sibling order defaults to stable creation "
+                "order; sort='recent' places siblings with the latest whole-subtree activity "
+                "first without changing counts or depth. Start here."
             ),
             annotations=_read_annotations("Task tree overview"),
             structured_output=False,
@@ -337,8 +339,8 @@ class TaskTreeMCPServer(MCPServer):
                 Field(
                     description=(
                         "Opaque next_cursor from the same overview focus and options. "
-                        "Repeat branch_id, max_depth, include_archived and dormant_after_days; "
-                        "limit may change."
+                        "Repeat branch_id, max_depth, include_archived, dormant_after_days and "
+                        "sort; limit may change."
                     )
                 ),
             ] = None,
@@ -351,6 +353,15 @@ class TaskTreeMCPServer(MCPServer):
                     description="Days without subtree activity before a branch is shown as dormant (1-3650)."
                 ),
             ] = 30,
+            sort: Annotated[
+                Literal["created", "recent"],
+                Field(
+                    description=(
+                        "Sibling order: created keeps stable creation order (default); recent sorts "
+                        "siblings by latest whole-subtree activity, descending, with creation order for ties."
+                    )
+                ),
+            ] = "created",
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.tree_overview(
@@ -360,6 +371,7 @@ class TaskTreeMCPServer(MCPServer):
                     cursor=cursor,
                     include_archived=include_archived,
                     dormant_after_days=dormant_after_days,
+                    sort=sort,
                 )
             )
 

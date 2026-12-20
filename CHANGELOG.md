@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.46.0] - 2026-12-20
+
+### 新增
+
+- **分支和同级节点变多时，查看项目树现在可以先看最近推进的工作，不必按创建顺序从头扫一遍。** `TaskTree.tree_overview`、MCP `tree_overview` 与 CLI `overview` 增加可选 `sort`（CLI `--sort`）：`created` 为默认值，保持稳定创建顺序；`recent` 让同一父节点下的兄弟按各自整棵子树的最新活动时间降序排列。项目总览和 `branch_id` 焦点都支持；时间相同（例如同一时刻创建的兄弟）保留原创建顺序，不把它说成事务提交顺序。
+- `recent` 沿用总览已有的整棵子树最新活动口径（节点更新、认领获取/续租/释放及文档修订、产出、沉淀的创建时间），覆盖完整子树而不只当前页或可见深度。它只重排每个兄弟组的入队顺序：仍按父先于子的广度优先次序返回，深度、`leaf_status_counts`、`total_visible_nodes`、归档与休眠判断、每页预算和所有既有字段不变；默认 `created` 的节点顺序逐项保持，响应新增 `sort` 回显。
+- 排序模式进入总览续读游标上下文；同一 `sort` 可改 `limit` 继续翻页，把 `created` 游标用于 `recent`、把 `recent` 游标省略 `sort` 或使用旧版游标会返回 `INVALID_ARGUMENT`、`details.field=cursor`。领域只接受精确字符串 `created`/`recent`，MCP 输入 schema 另以枚举提前拒绝非法值。CLI JSON/MCP 透传 `sort`，人读仅在非默认时显示 `Filters: sort=recent`。仍只读、29 个 MCP 工具、schema v3，无新表、迁移、事件或写入路径。
+
+### 测试与文档
+
+- 先扩充领域、CLI、真实 MCP/stdio 与技能/文档契约，再实现排序；覆盖默认/显式 `created` 等价及省略 `sort` 的续读、非根父节点下兄弟逆序重排、整棵子树活动而非仅可见层、深层叶与认领/文档等新活动提升祖先、稳定并列、项目与焦点、父先于子 BFS、深度/计数/页预算不变、分页续读、换排序及旧游标拒绝、严格枚举边界和事件数不变的只读快照。实现后补齐 MCP 与技能；Windows 非 MCP 与 WSL2 完整套件（含真实 MCP/stdio）的最终数字、静态检查、发布、安装、宿主边界与真实树回填见[v0.46.0 发布验证记录](docs/evidence/v0.46.0-release-verification.md)。
+
 ## [0.45.0] - 2026-12-20
 
 ### 新增

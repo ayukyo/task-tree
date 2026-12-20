@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.45.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.46.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.45.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.45.0" task-tree`.
+The version command should print `task-tree 0.46.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.46.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.45.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `doc_outline` now gives every ATX or single-line Setext heading a nullable `parent_line_no`: the full-document source line of its nearest preceding heading of a lower level, or `null` when there is none. This parent is computed from the complete heading stack and stays stable across `start_line`, inclusive `min_level`/`max_level` filtering, and pagination, even when the parent heading is omitted from the returned page. It is independent of `section_end_line`, which remains the inclusive section endpoint; CLI text shows `(parent none; lines a-b)` or `(parent N; lines a-b)`. Existing reads include conservative heading recognition, bounded adjacent context for `doc_find`, `doc_diff`, immutable revision reads, `output_get`/`sediment_get`, the nullable derived `closed_at` for terminal leaves, and ancestor summary metadata. Reads create no events, tables, migrations, or write paths. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for exact release scope and limits.
+**v0.46.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `tree_overview` now accepts `sort`: `created` (default) preserves stable creation order, while `recent` places siblings with the latest whole-subtree activity first, descending, keeping creation order for ties. It works for the whole project or a focused branch and only changes sibling order: parents stay before children, and depth, counts, pagination, dormancy, and archived semantics are unchanged. The response echoes `sort`, and `next_cursor` binds it; repeat the same mode when continuing (old cursors without it are rejected). CLI `task-tree overview --sort {created,recent}` and MCP expose the option. Existing reads include the document outline with sections, levels and parent headings, conservative heading recognition, bounded adjacent context for `doc_find`, `doc_diff`, immutable revision reads, `output_get`/`sediment_get`, the nullable derived `closed_at` for terminal leaves, and ancestor summary metadata. Reads create no events, tables, migrations, or write paths. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for exact release scope and limits.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

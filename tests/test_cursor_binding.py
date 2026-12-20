@@ -70,6 +70,7 @@ def test_overview_cursor_binds_focus_and_render_options(tree, root_id):
         {"branch_id": None},
         {"branch_id": other["id"]},
         {"max_depth": 1},
+        {"sort": "recent"},
         {"include_archived": False},
         {"dormant_after_days": 31},
     ):

@@ -336,6 +336,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     overview.add_argument(
+        "--sort",
+        choices=("created", "recent"),
+        default="created",
+        help=(
+            "Sibling order: created keeps stable creation order (default); recent shows "
+            "the latest whole-subtree activity first, with creation order for ties."
+        ),
+    )
+    overview.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
 
@@ -935,6 +944,8 @@ def _print_overview(payload: dict[str, object]) -> None:
         filters.append("include_archived=true")
     if payload["dormant_after_days"] != DEFAULT_DORMANT_AFTER_DAYS:
         filters.append(f"dormant_after_days={payload['dormant_after_days']}")
+    if payload["sort"] != "created":
+        filters.append(f"sort={payload['sort']}")
     if filters:
         print(f"Filters: {', '.join(filters)}")
     counts = payload["leaf_status_counts"]
@@ -1567,6 +1578,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     cursor=args.cursor,
                     include_archived=args.include_archived,
                     dormant_after_days=args.dormant_after_days,
+                    sort=args.sort,
                 )
         except TaskTreeError as exc:
             _report_error(exc, json_mode=args.json)

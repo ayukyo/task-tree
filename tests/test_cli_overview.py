@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -526,6 +526,7 @@ def test_overview_branch_depth_zero_and_cursor_scope_errors(workspace, db_path, 
 
     for changed_options in (
         ["--max-depth", "1"],
+        ["--sort", "recent"],
         ["--include-archived"],
         ["--dormant-after-days", "31"],
     ):
@@ -568,3 +569,89 @@ def test_overview_branch_depth_zero_and_cursor_scope_errors(workspace, db_path, 
     continued = _json(capsys)
     assert len(continued["nodes"]) == 2
     assert continued["nodes"][0]["id"] != focused["nodes"][0]["id"]
+
+
+def test_overview_recent_sort_cli_json_human_and_cursor(workspace, db_path, capsys):
+    clock = _FixedClock(datetime(2026, 1, 1, 0, 0, tzinfo=timezone.utc))
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Recent CLI overview", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        clock.value += timedelta(minutes=1)
+        quiet = tree.branch_add(root_id, title="Quiet earlier branch")
+        clock.value += timedelta(minutes=1)
+        recent = tree.branch_add(root_id, title="Recently active branch")
+        clock.value += timedelta(minutes=1)
+        recent_leaf = tree.leaf_add(recent["id"], title="New leaf under recent branch")
+
+    assert main(["overview", str(workspace), "--json"]) == 0
+    default_payload = _json(capsys)
+    assert default_payload["sort"] == "created"
+    assert [node["id"] for node in default_payload["nodes"]] == [
+        root_id,
+        quiet["id"],
+        recent["id"],
+        recent_leaf["id"],
+    ]
+    assert [node["depth"] for node in default_payload["nodes"]] == [0, 1, 1, 2]
+
+    assert main(["overview", str(workspace), "--sort", "recent", "--json"]) == 0
+    recent_payload = _json(capsys)
+    assert recent_payload["sort"] == "recent"
+    assert [node["id"] for node in recent_payload["nodes"]] == [
+        root_id,
+        recent["id"],
+        quiet["id"],
+        recent_leaf["id"],
+    ]
+    assert [node["depth"] for node in recent_payload["nodes"]] == [0, 1, 1, 2]
+    assert recent_payload["total_visible_nodes"] == default_payload["total_visible_nodes"]
+    assert recent_payload["leaf_status_counts"] == default_payload["leaf_status_counts"]
+    assert recent_payload["truncated"] == default_payload["truncated"]
+    assert recent_payload["truncated_reasons"] == default_payload["truncated_reasons"]
+
+    assert main(["overview", str(workspace)]) == 0
+    default_human = capsys.readouterr().out
+    assert "Filters: sort=" not in default_human
+    assert default_human.index("Quiet earlier branch") < default_human.index(
+        "Recently active branch"
+    )
+
+    assert main(["overview", str(workspace), "--sort", "recent"]) == 0
+    recent_human = capsys.readouterr().out
+    assert "Filters: sort=recent" in recent_human
+    assert recent_human.index("Recently active branch") < recent_human.index("Quiet earlier branch")
+
+    assert main(["overview", str(workspace), "--sort", "recent", "--limit", "2", "--json"]) == 0
+    first = _json(capsys)
+    assert [node["id"] for node in first["nodes"]] == [root_id, recent["id"]]
+    assert first["next_cursor"] is not None
+    assert main(["overview", str(workspace), "--cursor", first["next_cursor"], "--json"]) == 1
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--sort",
+                "recent",
+                "--limit",
+                "2",
+                "--cursor",
+                first["next_cursor"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second = _json(capsys)
+    assert [node["id"] for node in second["nodes"]] == [quiet["id"], recent_leaf["id"]]
+    assert second["next_cursor"] is None
+    assert second["sort"] == "recent"
+
+    with pytest.raises(SystemExit) as caught:
+        main(["overview", str(workspace), "--sort", "newest"])
+    assert caught.value.code == 2

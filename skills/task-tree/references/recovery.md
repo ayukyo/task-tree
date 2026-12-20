@@ -46,7 +46,7 @@
 
 ## 拼接结果与上下文
 
-- `tree_overview` 的 `truncated=true`：查看 `truncated_reasons`。`max_nodes` 时保留同焦点、深度、归档与休眠选项并用 `next_cursor` 继续翻页；`max_depth` 时对相关分支用更大的 `max_depth` 或直接 `node_get`，扩大深度会改变视图，不要沿用旧游标。两种原因可能同时存在。焦点模式 `max_depth=0` 只返回分支头，不是完整子树。
+- `tree_overview` 的 `truncated=true`：查看 `truncated_reasons`。`max_nodes` 时保留同焦点、深度、排序（`sort`/`--sort`）、归档与休眠选项并用 `next_cursor` 继续翻页；`max_depth` 时对相关分支用更大的 `max_depth` 或直接 `node_get`，扩大深度会改变视图，不要沿用旧游标。两种原因可能同时存在。焦点模式 `max_depth=0` 只返回分支头，不是完整子树。`sort=recent` 只把同级兄弟按整棵子树最新活动排前面，不会扩大深度或改变计数；想回到稳定创建顺序用默认 `created` 并从头读取。
 - `node_get` 的某个 section `truncated=true`：用该 section 自己的 `next_cursor` 与对应 `*_cursor` 参数继续读；保持同一节点与归档选项，可调整该节 limit。不要把一个 section 的游标用于另一个 section，也不要换节点后继续使用；这类错配会被拒绝，需对新视图从头分页。
 - 拿到叶子 ID 但不知道所属分支或共享资料：看 `node_get` 顶层 `ancestors` 的根到父路径；每项 `summary_document` 是当前摘要文档元数据或 `null`，可用其 `id` 再 `doc_get`，但先看归档边界。祖先项的 `archived_at` 只标记其自身归档；目标归档时默认仍拒绝读取，需明确传 `include_archived=true`；不要用旧路径推断当前可见性。
 - `search` 结果被分页：保留原查询词、类型、分支范围与归档选项，用返回的 `next_cursor` 继续；可改 `limit`。查询词最长 200 字符、默认每页 20 条。换查询、筛选或范围后旧游标被拒绝，须从该新视图第一页读取。片段不是完整正文，关键结论需再用 `node_get`/`doc_get` 核对。

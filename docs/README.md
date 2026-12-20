@@ -2,7 +2,7 @@
 
 > 语言 / Language：**简体中文** | [English README](../README.md)
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.45.0`（2026-12-20）为只读文档大纲补齐父标题导航**：领域 `doc_outline`、MCP 同名工具与 CLI `outline` 为每个 ATX 或单行 Setext 标题新增可空 `parent_line_no`，即全篇最近的先前更低级标题源行号，无则为 `null`。它由完整标题栈计算，不受起点、级别筛选、预算或分页影响，父项未返回时仍指向真实源行，且与向后的章节终点 `section_end_line` 独立。CLI JSON 透传字段，人读显示 `(parent none; lines a-b)` / `(parent N; lines a-b)`。仍只读，不增工具、参数入口或写路径，不增表、迁移或事件，MCP 工具面为 29 个、schema v3；筛选、计数、顺序、分页、归档、正文读取和旧字段保持。此前文档大纲与终态叶子完成时间等只读能力继续保留，PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.46.0`（2026-12-20）为只读树总览增加同级近期活动排序**：领域 `tree_overview`、MCP 同名工具与 CLI `overview` 增加可选 `sort`，默认 `created` 保持稳定创建顺序，`recent` 让同级兄弟按整棵子树最新活动降序、时间相同保留创建顺序。项目与分支焦点均支持，仍父先于子 BFS，深度、计数、页码预算、归档/休眠与旧字段不变；响应回显 `sort` 并由续页游标绑定，换模式或旧游标被拒。仍只读，不增工具、表、迁移、事件或写入路径，MCP 工具面为 29 个、schema v3；既有文档大纲、终态叶子完成时间等能力保持。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 
@@ -69,7 +69,8 @@
 61. [v0.43.0 发布验证记录](evidence/v0.43.0-release-verification.md) —— 只读文档大纲按标题级别范围筛选；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
 62. [v0.44.0 发布验证记录](evidence/v0.44.0-release-verification.md) —— 终态叶子完成时间读模型；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
 63. [v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md) —— 文档大纲父标题行号导航；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
-64. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+64. [v0.46.0 发布验证记录](evidence/v0.46.0-release-verification.md) —— 树总览同级近期活动排序；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
+65. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -77,11 +78,11 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.35.0` 的读写增强、审计筛选、导航、修订比较等增量、`v0.36.0` 完整产出/沉淀直读、`v0.37.0` 文档正文有界窗口、`v0.38.0` 文档修订有界行定位、`v0.39.0` 文档定位邻接上下文预览、`v0.40.0` 有界只读文档大纲、`v0.41.0` 单行 Setext 补全、`v0.42.0` 大纲章节闭区间末行、`v0.43.0` 大纲标题级别筛选、`v0.44.0` 终态叶子完成时间读模型及 `v0.45.0` 文档大纲父标题导航已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
+| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.35.0` 的读写增强、审计筛选、导航、修订比较等增量、`v0.36.0` 完整产出/沉淀直读、`v0.37.0` 文档正文有界窗口、`v0.38.0` 文档修订有界行定位、`v0.39.0` 文档定位邻接上下文预览、`v0.40.0` 有界只读文档大纲、`v0.41.0` 单行 Setext 补全、`v0.42.0` 大纲章节闭区间末行、`v0.43.0` 大纲标题级别筛选、`v0.44.0` 终态叶子完成时间读模型及 `v0.45.0` 文档大纲父标题导航及 `v0.46.0` 树总览同级近期活动排序已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
 | [architecture.md](architecture.md) | 实现说明 v0.9；schema v3 与 29 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索类型分面与分支范围/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端视图、审计时间线、修订比较、完整记录直读、正文行窗口、有界行定位、邻接上下文预览、文档大纲（ATX 与单行 Setext）、终态叶子派生完成时间、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.45.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.45.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
-| [development.md](development.md) | 随 `0.45.0` 发布同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
+| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.46.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.46.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
+| [development.md](development.md) | 随 `0.46.0` 发布同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
 | [v0.2.0-selfhost-and-host-retest.md](evidence/v0.2.0-selfhost-and-host-retest.md) | 已完成的复测证据摘要 | 2026-12-17 两个 Codex 独立会话自举、Cursor 配额阻断、CI 与证据文件哈希；不包含原始日志。 |
 | [v0.3.0-distribution-verification.md](evidence/v0.3.0-distribution-verification.md) | 已完成的本地与远端验证摘要 | 2026-12-17 发布工作流、132/123 自动化、干净 venv 与 `uvx` 冒烟、PyPI 未启用状态与证据哈希。 |
@@ -136,6 +137,7 @@
 | [v0.43.0-release-verification.md](evidence/v0.43.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.43.0` 为只读文档大纲增加标题级别闭区间筛选并保留整篇章节范围；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
 | [v0.44.0-release-verification.md](evidence/v0.44.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.44.0` 为终态叶子增加派生完成时间 `closed_at`；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
 | [v0.45.0-release-verification.md](evidence/v0.45.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.45.0` 为文档大纲标题增加全篇父标题源行号 `parent_line_no`；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
+| [v0.46.0-release-verification.md](evidence/v0.46.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.46.0` 为树总览增加同级近期活动排序 `sort`；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
 | [v0.38.0-release-verification.md](evidence/v0.38.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.38.0` 提供文档修订的有界行定位；记录领域/CLI 先红后绿、MCP 与技能回归、分发安装、宿主边界与真实树回填。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | 各已发布版本的变更、测试、边界与已知限制。 |
 

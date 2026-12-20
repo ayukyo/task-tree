@@ -15,6 +15,7 @@ import re
 import sqlite3
 import sys
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -90,6 +91,7 @@ EXPECTED_PARAMETERS = {
         "max_depth",
         "limit",
         "cursor",
+        "sort",
         "include_archived",
         "dormant_after_days",
         "branch_id",
@@ -334,6 +336,11 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     descriptions = {tool.name: tool.description for tool in tools}
     assert "one-way transition" in descriptions["leaf_promote"]
     assert "no-op" in descriptions["branch_restore"]
+    overview_schema = tools[EXPECTED_TOOL_NAMES.index("tree_overview")].input_schema
+    sort_schema = overview_schema["properties"]["sort"]
+    assert sort_schema["enum"] == ["created", "recent"]
+    assert sort_schema["default"] == "created"
+    assert "whole-subtree" in sort_schema["description"]
 
 
 def test_doc_excerpt_returns_windows_and_errors_through_mcp(tmp_path: Path) -> None:
@@ -2727,6 +2734,79 @@ def test_node_get_ancestors_include_summary_pointer_through_mcp(tmp_path: Path) 
 
         document = _success(await call("doc_get", document_id=pointer["id"]))["data"]
         assert document["revision"]["content"] == "Read this shared context first."
+
+    _run(scenario())
+
+
+def test_tree_overview_recent_sort_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        def now(self) -> datetime:
+            return self.current
+
+        def advance(self, **delta: float) -> None:
+            self.current += timedelta(**delta)
+
+    clock = SeedClock()
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        quiet = tree.branch_add(root_id, title="Quiet older branch")
+        clock.advance(minutes=1)
+        recent = tree.branch_add(root_id, title="Recently active branch")
+        clock.advance(minutes=1)
+        recent_leaf = tree.leaf_add(recent["id"], title="Recent branch leaf")
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        default = _success(await call("tree_overview", max_depth=3))["data"]
+        assert default["sort"] == "created"
+        assert [node["id"] for node in default["nodes"]] == [
+            root_id,
+            quiet["id"],
+            recent["id"],
+            recent_leaf["id"],
+        ]
+
+        latest = _success(await call("tree_overview", max_depth=3, sort="recent", limit=2))["data"]
+        assert latest["sort"] == "recent"
+        assert len(latest["nodes"]) == 2
+        assert [node["id"] for node in latest["nodes"]] == [root_id, recent["id"]]
+        assert latest["total_visible_nodes"] == default["total_visible_nodes"]
+        assert latest["leaf_status_counts"] == default["leaf_status_counts"]
+        assert latest["next_cursor"] is not None
+        mismatch = _error(
+            await call("tree_overview", max_depth=3, limit=2, cursor=latest["next_cursor"]),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+        resumed = _success(
+            await call(
+                "tree_overview",
+                max_depth=3,
+                sort="recent",
+                limit=2,
+                cursor=latest["next_cursor"],
+            )
+        )["data"]
+        assert [node["id"] for node in resumed["nodes"]] == [
+            quiet["id"],
+            recent_leaf["id"],
+        ]
+        assert resumed["next_cursor"] is None
+
+        invalid = _error(await call("tree_overview", sort="newest"), "INVALID_ARGUMENT")
+        # The MCP input schema rejects values outside the Literal before the
+        # domain service runs; the authoritative field-level bound belongs to
+        # the domain parameter tests and the exposed enum is checked above.
+        assert invalid["error"]["details"]["tool"] == "tree_overview"
 
     _run(scenario())
 

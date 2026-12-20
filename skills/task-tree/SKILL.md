@@ -22,7 +22,7 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 1. 先读 `tree_overview` 骨架；更多节点传 `next_cursor`；截断页非全树，`active_claim` 看占用。按状态（可多选）筛叶子用 `leaf_list`（默认略归档、不含凭据），认领前用 `node_get` 核对。无 MCP 时用 `task-tree overview`、`task-tree leaves`、`task-tree show`、`task-tree doc`、`task-tree revision`、`task-tree revisions`、`task-tree history` 只读查看。
 2. 检索用 `search`（CLI `task-tree search`）查节点、文档、摘要；`types`/`branch_id`/subtree先过滤。完整产出或沉淀按 ID 用 `output_get`/`sediment_get`（CLI `output`/`sediment`），不加载来源；归档隐藏。续页保留筛选、分支、分节与归档选项；可改 `limit`，换范围须重读。
-3. 用 `node_get` 看元数据与 `ancestors`（根到父）、`summary_document`（摘要/null）。`doc_get` 读资料，`doc_excerpt` 按行读，`doc_find`（CLI `task-tree find`）定位匹配行；`context_lines`（0–5，默认0）加邻接预览，计数分页不变。`doc_outline`（CLI `task-tree outline`）列 ATX/单行 Setext；`min_level`/`max_level`（默认1/6）先筛级别再计数分页，`section_end_line` 仍按全篇算（含子节），跳过围栏，HTML/多行 Setext 不解析。`next_start_line`续读保留同修订号，不替代正文；差异用 `doc_diff`。四节游标勿混；沉淀的 `source_doc_revision_id` 用 `doc_get(revision_id=...)`/`task-tree revision`。总览 `archived`/`dormant` 仅提示，后者可认领；`source_update.stale=true` 先重读。
+3. 用 `node_get` 看元数据与 `ancestors`（根到父）、`summary_document`（摘要/null）。`doc_get` 读资料，`doc_excerpt` 按行读，`doc_find`（CLI `task-tree find`）定位匹配行；`context_lines`（0–5，默认0）加邻接预览，计数分页不变。`doc_outline`（CLI `task-tree outline`）列 ATX/单行 Setext；`min_level`/`max_level` 先筛后分页；`section_end_line` 按全篇算，`parent_line_no` 为全篇最近更低级父行（无则 null），筛选/分页不变；仅保守预览。`next_start_line`续读同修订号，不替代正文；差异用 `doc_diff`。四节游标勿混；沉淀的 `source_doc_revision_id` 用 `doc_get(revision_id=...)`/`task-tree revision`。总览 `archived`/`dormant` 仅提示，后者可认领；`source_update.stale=true` 先重读。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：
    - 用 `branch_add` 在主干或分支下建立长期主题；一次只建必要的层级。
    - 用 `leaf_add` 在分支下建立有边界的任务，标题必填，尽量补全 `brief` 与可检验的 `done_criteria`。内核也允许在主干直接建叶子，但为保持主干是共性底座，默认先建或选择合适分支，不要把一次性任务直接堆在主干。

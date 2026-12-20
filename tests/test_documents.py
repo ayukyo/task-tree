@@ -1224,8 +1224,14 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
     assert page["total_lines"] == len(lines)
     assert page["total_headings"] == 9
     assert page["headings"] == [
-        {"line_no": 1, "level": 1, "title": "Intro", "section_end_line": 19},
-        {"line_no": 3, "level": 2, "title": "Scope", "section_end_line": 14},
+        {
+            "line_no": 1,
+            "level": 1,
+            "title": "Intro",
+            "parent_line_no": None,
+            "section_end_line": 19,
+        },
+        {"line_no": 3, "level": 2, "title": "Scope", "parent_line_no": 1, "section_end_line": 14},
     ]
     assert page["returned_headings"] == 2
     assert page["omitted_headings"] == 7
@@ -1245,12 +1251,14 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
         "line_no": 7,
         "level": 3,
         "title": "Third level",
+        "parent_line_no": 3,
         "section_end_line": 14,
     }
     assert tail["headings"][1] == {
         "line_no": 15,
         "level": 2,
         "title": "Closing \\# kept",
+        "parent_line_no": 1,
         "section_end_line": 15,
     }
     assert tail["returned_headings"] == 2
@@ -1265,12 +1273,14 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
         "line_no": 16,
         "level": 2,
         "title": "Empty",
+        "parent_line_no": 1,
         "section_end_line": 17,
     }
     assert final["headings"][1] == {
         "line_no": 17,
         "level": 3,
         "title": "",
+        "parent_line_no": 16,
         "section_end_line": 17,
     }
     bounded = final["headings"][2]
@@ -1282,12 +1292,14 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
         "line_no": 19,
         "level": 2,
         "title": "\u4e2d\u6587\u6807\u9898",
+        "parent_line_no": 1,
         "section_end_line": 19,
     }
     assert final["headings"][4] == {
         "line_no": 20,
         "level": 1,
         "title": "Setext",
+        "parent_line_no": None,
         "section_end_line": 21,
     }
     assert final["returned_headings"] == 5
@@ -1300,8 +1312,14 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
     assert latest["latest_revision"] == 2
     assert latest["is_latest"] is True
     assert latest["headings"] == [
-        {"line_no": 1, "level": 1, "title": "Latest", "section_end_line": 3},
-        {"line_no": 3, "level": 2, "title": "Second", "section_end_line": 3},
+        {
+            "line_no": 1,
+            "level": 1,
+            "title": "Latest",
+            "parent_line_no": None,
+            "section_end_line": 3,
+        },
+        {"line_no": 3, "level": 2, "title": "Second", "parent_line_no": 1, "section_end_line": 3},
     ]
     skipped = tree.doc_create(
         root_id,
@@ -1317,19 +1335,19 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
     outlined = tree.doc_outline(skipped["document"]["id"])
     assert outlined["total_lines"] == 6
     assert outlined["headings"] == [
-        {"line_no": 1, "level": 1, "title": "Top", "section_end_line": 5},
-        {"line_no": 2, "level": 3, "title": "Deep", "section_end_line": 2},
-        {"line_no": 3, "level": 2, "title": "Middle", "section_end_line": 5},
-        {"line_no": 4, "level": 4, "title": "Leaf", "section_end_line": 4},
-        {"line_no": 5, "level": 3, "title": "Tail", "section_end_line": 5},
-        {"line_no": 6, "level": 1, "title": "Next", "section_end_line": 6},
+        {"line_no": 1, "level": 1, "title": "Top", "parent_line_no": None, "section_end_line": 5},
+        {"line_no": 2, "level": 3, "title": "Deep", "parent_line_no": 1, "section_end_line": 2},
+        {"line_no": 3, "level": 2, "title": "Middle", "parent_line_no": 1, "section_end_line": 5},
+        {"line_no": 4, "level": 4, "title": "Leaf", "parent_line_no": 3, "section_end_line": 4},
+        {"line_no": 5, "level": 3, "title": "Tail", "parent_line_no": 3, "section_end_line": 5},
+        {"line_no": 6, "level": 1, "title": "Next", "parent_line_no": None, "section_end_line": 6},
     ]
 
     tail = tree.doc_outline(trailing["document"]["id"])
     assert tail["total_lines"] == 4
     assert tail["headings"] == [
-        {"line_no": 1, "level": 1, "title": "Top", "section_end_line": 4},
-        {"line_no": 3, "level": 3, "title": "Jump", "section_end_line": 4},
+        {"line_no": 1, "level": 1, "title": "Top", "parent_line_no": None, "section_end_line": 4},
+        {"line_no": 3, "level": 3, "title": "Jump", "parent_line_no": 1, "section_end_line": 4},
     ]
 
 
@@ -1380,30 +1398,46 @@ def test_doc_outline_reads_setext_headings_as_bounded_source_line_previews(tree,
 
     outline = tree.doc_outline(document_id, limit=100)
     assert outline["headings"] == [
-        {"line_no": 1, "level": 1, "title": "Primary title", "section_end_line": 8},
+        {
+            "line_no": 1,
+            "level": 1,
+            "title": "Primary title",
+            "parent_line_no": None,
+            "section_end_line": 8,
+        },
         {
             "line_no": 4,
             "level": 2,
             "title": "Secondary *emphasized* title",
+            "parent_line_no": 1,
             "section_end_line": 8,
         },
         {
             "line_no": 9,
             "level": 1,
             "title": "== leading equals stay in the title",
+            "parent_line_no": None,
             "section_end_line": 31,
         },
-        {"line_no": 32, "level": 1, "title": "ATX wins", "section_end_line": 35},
+        {
+            "line_no": 32,
+            "level": 1,
+            "title": "ATX wins",
+            "parent_line_no": None,
+            "section_end_line": 35,
+        },
         {
             "line_no": 34,
             "level": 2,
             "title": "Underlined #title with hash",
+            "parent_line_no": 32,
             "section_end_line": 35,
         },
         {
             "line_no": 36,
             "level": 1,
             "title": long_title[:199] + "\u2026",
+            "parent_line_no": None,
             "section_end_line": 37,
         },
     ]
@@ -1417,6 +1451,7 @@ def test_doc_outline_reads_setext_headings_as_bounded_source_line_previews(tree,
             "line_no": 4,
             "level": 2,
             "title": "Secondary *emphasized* title",
+            "parent_line_no": 1,
             "section_end_line": 8,
         }
     ]
@@ -1498,7 +1533,7 @@ def test_doc_outline_validates_inputs_empty_archived_and_is_read_only(tree, root
     assert archived_error.details == {"node_id": archived_branch["id"]}
     included = tree.doc_outline(archived_id, start_line=2, limit=1, include_archived=True)
     assert included["headings"] == [
-        {"line_no": 2, "level": 1, "title": "Shown", "section_end_line": 2}
+        {"line_no": 2, "level": 1, "title": "Shown", "parent_line_no": None, "section_end_line": 2}
     ]
     assert included["returned_headings"] == 1
 
@@ -1534,13 +1569,13 @@ def test_doc_outline_filters_level_ranges_before_paging_and_keeps_full_section_e
     assert default["max_level"] == 6
     assert default["total_headings"] == 7
     assert default["headings"] == [
-        {"line_no": 1, "level": 1, "title": "Top", "section_end_line": 7},
-        {"line_no": 3, "level": 2, "title": "Scope", "section_end_line": 5},
-        {"line_no": 4, "level": 3, "title": "Detail", "section_end_line": 5},
-        {"line_no": 5, "level": 4, "title": "Deep", "section_end_line": 5},
-        {"line_no": 6, "level": 2, "title": "Close", "section_end_line": 7},
-        {"line_no": 7, "level": 3, "title": "Tail", "section_end_line": 7},
-        {"line_no": 8, "level": 1, "title": "Next", "section_end_line": 8},
+        {"line_no": 1, "level": 1, "title": "Top", "parent_line_no": None, "section_end_line": 7},
+        {"line_no": 3, "level": 2, "title": "Scope", "parent_line_no": 1, "section_end_line": 5},
+        {"line_no": 4, "level": 3, "title": "Detail", "parent_line_no": 3, "section_end_line": 5},
+        {"line_no": 5, "level": 4, "title": "Deep", "parent_line_no": 4, "section_end_line": 5},
+        {"line_no": 6, "level": 2, "title": "Close", "parent_line_no": 1, "section_end_line": 7},
+        {"line_no": 7, "level": 3, "title": "Tail", "parent_line_no": 6, "section_end_line": 7},
+        {"line_no": 8, "level": 1, "title": "Next", "parent_line_no": None, "section_end_line": 8},
     ]
 
     # Deep was filtered out, yet Scope and Detail still end before Close.
@@ -1551,10 +1586,10 @@ def test_doc_outline_filters_level_ranges_before_paging_and_keeps_full_section_e
     assert filtered["total_lines"] == 8
     assert filtered["total_headings"] == 4
     assert filtered["headings"] == [
-        {"line_no": 3, "level": 2, "title": "Scope", "section_end_line": 5},
-        {"line_no": 4, "level": 3, "title": "Detail", "section_end_line": 5},
-        {"line_no": 6, "level": 2, "title": "Close", "section_end_line": 7},
-        {"line_no": 7, "level": 3, "title": "Tail", "section_end_line": 7},
+        {"line_no": 3, "level": 2, "title": "Scope", "parent_line_no": 1, "section_end_line": 5},
+        {"line_no": 4, "level": 3, "title": "Detail", "parent_line_no": 3, "section_end_line": 5},
+        {"line_no": 6, "level": 2, "title": "Close", "parent_line_no": 1, "section_end_line": 7},
+        {"line_no": 7, "level": 3, "title": "Tail", "parent_line_no": 6, "section_end_line": 7},
     ]
 
     first = tree.doc_outline(document_id, min_level=2, max_level=3, limit=2)
@@ -1590,16 +1625,16 @@ def test_doc_outline_filters_level_ranges_before_paging_and_keeps_full_section_e
         max_level=4,
     )
     assert resume["headings"] == [
-        {"line_no": 7, "level": 3, "title": "Tail", "section_end_line": 7}
+        {"line_no": 7, "level": 3, "title": "Tail", "parent_line_no": 6, "section_end_line": 7}
     ]
     assert resume["total_headings"] == 1
     assert resume["has_more"] is False
 
     # Omitted optional bounds use their defaults; both may also be set together.
     assert tree.doc_outline(document_id, min_level=3)["headings"] == [
-        {"line_no": 4, "level": 3, "title": "Detail", "section_end_line": 5},
-        {"line_no": 5, "level": 4, "title": "Deep", "section_end_line": 5},
-        {"line_no": 7, "level": 3, "title": "Tail", "section_end_line": 7},
+        {"line_no": 4, "level": 3, "title": "Detail", "parent_line_no": 3, "section_end_line": 5},
+        {"line_no": 5, "level": 4, "title": "Deep", "parent_line_no": 4, "section_end_line": 5},
+        {"line_no": 7, "level": 3, "title": "Tail", "parent_line_no": 6, "section_end_line": 7},
     ]
     assert [
         heading["line_no"] for heading in tree.doc_outline(document_id, max_level=2)["headings"]
@@ -1646,4 +1681,72 @@ def test_doc_outline_validates_heading_level_bounds_strictly(tree, root_id):
     assert inverted.details["field"] == "min_level"
     assert inverted.details["min_level"] == 4
     assert inverted.details["max_level"] == 2
+    assert tree.export_snapshot()["data"] == before
+
+
+def test_doc_outline_parent_links_follow_full_heading_structure_across_filters_and_pages(
+    tree, root_id
+):
+    lines = [
+        "# Root",  # 1
+        "intro",  # 2
+        "## Scope",  # 3
+        "### Detail",  # 4
+        "#### Deep",  # 5
+        "## Close",  # 6
+        "### Tail",  # 7
+        "# Next",  # 8
+        "Wrapped",  # 9
+        "--------",  # 10
+    ]
+    created = tree.doc_create(root_id, title="Parent links", content="\n".join(lines) + "\n")
+    document_id = created["document"]["id"]
+    leading = tree.doc_create(
+        root_id, title="No parent yet", content="### First\n##### Deep\n# Reset\n"
+    )
+    before = tree.export_snapshot()["data"]
+
+    def parent_map(result):
+        return [(heading["line_no"], heading["parent_line_no"]) for heading in result["headings"]]
+
+    full = tree.doc_outline(document_id, limit=100)
+    assert parent_map(full) == [
+        (1, None),
+        (3, 1),
+        (4, 3),
+        (5, 4),
+        (6, 1),
+        (7, 6),
+        (8, None),
+        (9, 8),
+    ]
+
+    filtered = tree.doc_outline(document_id, min_level=2, max_level=3, limit=100)
+    assert parent_map(filtered) == [(3, 1), (4, 3), (6, 1), (7, 6), (9, 8)]
+
+    first = tree.doc_outline(document_id, min_level=2, max_level=3, limit=2)
+    second = tree.doc_outline(
+        document_id,
+        start_line=first["next_start_line"],
+        min_level=2,
+        max_level=3,
+        limit=2,
+    )
+    third = tree.doc_outline(
+        document_id,
+        start_line=second["next_start_line"],
+        min_level=2,
+        max_level=3,
+        limit=2,
+    )
+    assert parent_map(first) == [(3, 1), (4, 3)]
+    assert parent_map(second) == [(6, 1), (7, 6)]
+    assert parent_map(third) == [(9, 8)]
+    assert third["next_start_line"] is None
+
+    assert parent_map(tree.doc_outline(leading["document"]["id"])) == [
+        (1, None),
+        (2, 1),
+        (3, None),
+    ]
     assert tree.export_snapshot()["data"] == before

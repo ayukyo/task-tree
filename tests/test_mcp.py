@@ -669,7 +669,13 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
         assert page["min_level"] == 1
         assert page["max_level"] == 6
         assert page["headings"] == [
-            {"line_no": 1, "level": 1, "title": "Guide", "section_end_line": 7}
+            {
+                "line_no": 1,
+                "level": 1,
+                "title": "Guide",
+                "parent_line_no": None,
+                "section_end_line": 7,
+            }
         ]
         assert page["total_lines"] == 9
         assert page["total_headings"] == 4
@@ -688,9 +694,27 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
             )
         )["data"]
         assert tail["headings"] == [
-            {"line_no": 6, "level": 2, "title": "Scope", "section_end_line": 7},
-            {"line_no": 7, "level": 3, "title": "Detail", "section_end_line": 7},
-            {"line_no": 8, "level": 1, "title": "Setext section", "section_end_line": 9},
+            {
+                "line_no": 6,
+                "level": 2,
+                "title": "Scope",
+                "parent_line_no": 1,
+                "section_end_line": 7,
+            },
+            {
+                "line_no": 7,
+                "level": 3,
+                "title": "Detail",
+                "parent_line_no": 6,
+                "section_end_line": 7,
+            },
+            {
+                "line_no": 8,
+                "level": 1,
+                "title": "Setext section",
+                "parent_line_no": None,
+                "section_end_line": 9,
+            },
         ]
         assert tail["total_headings"] == 3
         assert tail["returned_headings"] == 3
@@ -703,7 +727,13 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
         assert latest["is_latest"] is True
         assert latest["limit"] == 20
         assert latest["headings"] == [
-            {"line_no": 1, "level": 1, "title": "Latest", "section_end_line": 1}
+            {
+                "line_no": 1,
+                "level": 1,
+                "title": "Latest",
+                "parent_line_no": None,
+                "section_end_line": 1,
+            }
         ]
 
         filtered = _success(
@@ -719,7 +749,13 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
         assert filtered["min_level"] == 2
         assert filtered["max_level"] == 3
         assert filtered["headings"] == [
-            {"line_no": 6, "level": 2, "title": "Scope", "section_end_line": 7}
+            {
+                "line_no": 6,
+                "level": 2,
+                "title": "Scope",
+                "parent_line_no": 1,
+                "section_end_line": 7,
+            }
         ]
         assert filtered["total_headings"] == 2
         assert filtered["returned_headings"] == 1
@@ -738,7 +774,13 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
             )
         )["data"]
         assert resumed["headings"] == [
-            {"line_no": 7, "level": 3, "title": "Detail", "section_end_line": 7}
+            {
+                "line_no": 7,
+                "level": 3,
+                "title": "Detail",
+                "parent_line_no": 6,
+                "section_end_line": 7,
+            }
         ]
         assert resumed["total_headings"] == 1
         assert resumed["has_more"] is False
@@ -772,8 +814,14 @@ def test_doc_outline_returns_heading_pages_and_errors_through_mcp(tmp_path: Path
             )
         )["data"]
         assert included["headings"] == [
-            {"line_no": 1, "level": 1, "title": "Old", "section_end_line": 2},
-            {"line_no": 2, "level": 2, "title": "Kept", "section_end_line": 2},
+            {
+                "line_no": 1,
+                "level": 1,
+                "title": "Old",
+                "parent_line_no": None,
+                "section_end_line": 2,
+            },
+            {"line_no": 2, "level": 2, "title": "Kept", "parent_line_no": 1, "section_end_line": 2},
         ]
 
     _run(scenario())

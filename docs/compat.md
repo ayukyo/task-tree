@@ -307,6 +307,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.37.0` 让领域 `TaskTree.doc_excerpt`、第 27 个只读 MCP 工具 `doc_excerpt` 与 CLI `excerpt` 按逻辑行返回有界正文窗口、总行数与 `next_start_line`；LF 归一且省去末尾换行，不替代 `doc_get` 的精确原文。领域与 CLI 先红后绿，MCP 与技能在实现后补齐；仍 27 个工具、schema v3，无新表、迁移或写入口。本地 Windows 非 MCP **339 passed**、WSL2 完整 **357 passed**，发布、安装、宿主边界与真实树回填见[v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md)。
 
+### v0.45.0 只读文档大纲父标题行号（2026-12-20）
+
+`v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
+
 ### v0.44.0 终态叶子完成时间读模型（2026-12-20）
 
 `v0.44.0` 在既有 `TaskTree.leaf_list` 每项和 `node_get` 顶层增加可空 `closed_at`，MCP 同名只读工具与 CLI `leaves`/`show` 同步，是向后兼容的响应字段增量。当前为 `done`/`dropped` 时投影最新 `leaf.finished` 事件按最大序号的 UTC 时间，只读事件时间、不读载荷；非终态、旧记录无事件、重开或升格为 `null`，再次完成后取新值。它是可随状态改变而隐藏的派生读模型，不替代 `updated_at`，不补写旧库，仍 29 工具、schema v3，无新表、迁移或写入口，筛选、计数、分页、归档、认领摘要与旧客户端字段兼容。领域、CLI、真实 MCP/stdio 与技能回归边界见[v0.44.0 发布验证记录](evidence/v0.44.0-release-verification.md)。

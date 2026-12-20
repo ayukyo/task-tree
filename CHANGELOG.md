@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.45.0] - 2026-12-20
+
+### 新增
+
+- **查看文档大纲时，标题现在会指出它挂在哪个父标题下，不必靠缩进猜层级、把上一项当父，或在过滤和分页后失去归属。** `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX 或单行 Setext 标题项新增可空只读整数 `parent_line_no`：全篇结构上最近的先前更低级标题的源行号，没有更低级祖先时为 `null`。同级或更高级标题关闭旧分支，跳级标题仍挂到最近更低的祖先。
+- 父指针与既有 `section_end_line` 都由完整、未筛选的标题结构先计算，随后才应用 `start_line`、`min_level`/`max_level`、`limit` 与分页；筛选或起点隐藏父标题、以及续读时，子项仍指向其真实源行。`parent_line_no` 是向祖先的指针，`section_end_line` 仍是向后的章节闭区间终点。CLI JSON 原样透传字段，人读范围后缀为 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍只读、29 个 MCP 工具、schema v3，无新参数、表、迁移、事件或写入路径，保守标题识别与所有旧字段、计数、顺序和归档规则保持兼容。
+
+### 测试与文档
+
+- 先扩充领域、CLI、真实 MCP/stdio 与技能/文档契约，再实现字段；覆盖多级父链、同级与更高级分支切换、跳级挂最近更低级祖先、前导多根为 `null`、孤立标题、Setext 源行与 ATX 优先、级别筛选隐藏父、起点跨父、分页/续读稳定、严格字段、历史修订、归档、只读快照和 CLI JSON/人读/MCP 一致。Windows 非 MCP 与 WSL2 完整套件（含真实 MCP/stdio）的最终数字及静态检查、发布、安装、宿主边界与真实树回填见[v0.45.0 发布验证记录](docs/evidence/v0.45.0-release-verification.md)。
+
 ## [0.44.0] - 2026-12-20
 
 ### 新增

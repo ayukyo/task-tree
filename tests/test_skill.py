@@ -109,6 +109,8 @@ def test_skill_documents_bounded_document_outline() -> None:
         "min_level",
         "max_level",
         "标题级别",
+        "parent_line_no",
+        "父标题",
     ):
         assert phrase in tools
     assert "Setext" in skill or "ATX" in skill

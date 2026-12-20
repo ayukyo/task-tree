@@ -621,7 +621,7 @@ def build_parser() -> argparse.ArgumentParser:
         "outline",
         help=(
             "List bounded Markdown ATX and single-line Setext headings, with each heading's "
-            "inclusive section range, from one document revision."
+            "parent line and inclusive section range, from one document revision."
         ),
     )
     outline.add_argument("document_id", help="Document id from task-tree show.")
@@ -1341,9 +1341,11 @@ def _print_outline(payload: dict[str, object]) -> None:
         )
         for heading in payload["headings"]:
             title = heading["title"] or "(untitled)"
+            parent = heading["parent_line_no"]
+            parent_text = "none" if parent is None else str(parent)
             print(
                 f"  {heading['line_no']} [H{heading['level']}] {title} "
-                f"(lines {heading['line_no']}-{heading['section_end_line']})"
+                f"(parent {parent_text}; lines {heading['line_no']}-{heading['section_end_line']})"
             )
     elif payload["total_headings"]:
         print(

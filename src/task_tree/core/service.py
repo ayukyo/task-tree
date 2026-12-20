@@ -405,9 +405,12 @@ def _markdown_outline_headings(lines: list[str]) -> list[dict[str, Any]]:
     Indented code, fenced code, blockquotes, list items, thematic breaks and
     multi-line Setext headings are not included. Setext headings use the source
     text line as ``line_no``; titles remain bounded plain text rather than
-    rendered inline Markdown. Each heading's inclusive ``section_end_line``
-    closes immediately before the next heading at the same or a higher level,
-    or at the document's final logical line when no such heading follows.
+    rendered inline Markdown. Each heading's ``parent_line_no`` points to the
+    nearest preceding heading with a lower level in the full heading structure
+    (or ``None``); it is not changed by level filtering or paging. Each
+    heading's inclusive ``section_end_line`` closes immediately before the next
+    heading at the same or a higher level, or at the document's final logical
+    line when no such heading follows.
     """
 
     headings: list[dict[str, Any]] = []
@@ -488,6 +491,7 @@ def _markdown_outline_headings(lines: list[str]) -> list[dict[str, Any]]:
     for heading in headings:
         while open_sections and open_sections[-1]["level"] >= heading["level"]:
             open_sections.pop()["section_end_line"] = heading["line_no"] - 1
+        heading["parent_line_no"] = open_sections[-1]["line_no"] if open_sections else None
         open_sections.append(heading)
     for heading in open_sections:
         heading["section_end_line"] = len(lines)
@@ -2015,10 +2019,13 @@ class TaskTree:
         inclusive ``section_end_line`` computed over all headings in the whole
         revision, regardless of the level filter: the line before the next
         heading at a higher or equal level, or the final logical line when none
-        follows. This is a small structural preview, not a complete Markdown
-        parser: indented or fenced code, blockquotes, list items and multi-line
-        Setext headings are ignored. The revision metadata contains no full
-        body, and the read never writes.
+        follows. Each heading's ``parent_line_no`` is the nearest preceding
+        heading with a lower level in that full structure, or ``None`` when it
+        has no parent. It remains stable when level filters or the starting
+        line hide the parent. This is a small structural preview, not a complete
+        Markdown parser: indented or fenced code, blockquotes, list items and
+        multi-line Setext headings are ignored. The revision metadata contains
+        no full body, and the read never writes.
         """
 
         first_line = require_int(start_line, "start_line", minimum=1)

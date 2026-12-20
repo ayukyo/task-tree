@@ -500,3 +500,143 @@ def test_archived_target_rejects_sediment(tree, root_id, db_path):
     assert err.details["node_id"] == branch["id"]
     # Sediment is a reference, not a move: the source leaf stays active and unchanged.
     assert tree.node_get(leaf["id"])["node"]["effective_status"] == "in_progress"
+
+
+def test_output_and_sediment_can_be_read_in_full_by_id(tree, root_id, clock):
+    plan = tree.branch_add(root_id, title="Plan")
+    leaf = tree.leaf_add(plan["id"], title="Work")
+    claim = tree.leaf_claim(leaf["id"])
+    clock.advance(seconds=1)
+    output = tree.output_add(
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        kind="finding",
+        title="Complete finding",
+        summary="First line with the full reusable detail.\nSecond line preserved unchanged.",
+        ref="reports/finding.md",
+    )
+    doc = tree.doc_create(leaf["id"], title="Evidence", content="v1")
+    clock.advance(seconds=1)
+    from_output = tree.sediment_add(
+        plan["id"],
+        source_node_id=leaf["id"],
+        summary="  Reusable conclusion from output.\nWith its boundary.  ",
+        source_output_id=output["id"],
+    )
+    clock.advance(seconds=1)
+    from_revision = tree.sediment_add(
+        root_id,
+        source_node_id=leaf["id"],
+        summary="Reusable conclusion from a pinned revision.",
+        source_doc_revision_id=doc["revision"]["id"],
+    )
+
+    events_before = tree.event_list(limit=100)
+    read_output = tree.output_get(output["id"])
+    assert read_output == {"output": output}
+    assert set(read_output["output"]) == {
+        "id",
+        "node_id",
+        "kind",
+        "title",
+        "summary",
+        "ref",
+        "created_by",
+        "created_at",
+    }
+    assert read_output["output"]["summary"] == output["summary"]
+    assert read_output["output"]["ref"] == "reports/finding.md"
+    assert "claim_id" not in read_output["output"]
+    assert "fence" not in read_output["output"]
+
+    read_from_output = tree.sediment_get(from_output["id"])
+    assert read_from_output == {"sediment": from_output}
+    assert set(read_from_output["sediment"]) == {
+        "id",
+        "target_node_id",
+        "source_node_id",
+        "source_output_id",
+        "source_doc_revision_id",
+        "summary",
+        "created_by",
+        "created_at",
+    }
+    assert (
+        read_from_output["sediment"]["summary"]
+        == "Reusable conclusion from output.\nWith its boundary."
+    )
+    assert read_from_output["sediment"]["source_output_id"] == output["id"]
+    assert read_from_output["sediment"]["source_doc_revision_id"] is None
+    assert read_from_output["sediment"]["source_node_id"] == leaf["id"]
+    assert read_from_output["sediment"]["target_node_id"] == plan["id"]
+
+    read_from_revision = tree.sediment_get(from_revision["id"])
+    assert read_from_revision["sediment"] == from_revision
+    assert read_from_revision["sediment"]["source_output_id"] is None
+    assert read_from_revision["sediment"]["source_doc_revision_id"] == doc["revision"]["id"]
+    assert tree.event_list(limit=100) == events_before
+
+    tree.leaf_finish(
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        outcome="done",
+    )
+    tree.branch_archive(plan["id"])
+    for getter, record_id, field, owner in (
+        (tree.output_get, output["id"], "output_id", leaf["id"]),
+        (tree.sediment_get, from_output["id"], "sediment_id", plan["id"]),
+    ):
+        err = expect_error(ErrorCode.ARCHIVED, getter, record_id)
+        assert err.details == {"node_id": owner}
+        assert field not in err.details
+        assert getter(record_id, include_archived=True) is not None
+    # A readable target is not hidden merely because its evidence source is archived.
+    assert tree.sediment_get(from_revision["id"])["sediment"] == from_revision
+    assert tree.output_get(output["id"], include_archived=True)["output"] == output
+
+
+def test_output_and_sediment_get_validate_ids_and_read_only_options(tree, root_id):
+    plan = tree.branch_add(root_id, title="Plan")
+    leaf = tree.leaf_add(plan["id"], title="Work")
+    claim = tree.leaf_claim(leaf["id"])
+    output = tree.output_add(
+        leaf["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        kind="note",
+        title="Out",
+    )
+    sediment = tree.sediment_add(
+        root_id,
+        source_node_id=leaf["id"],
+        summary="Lesson",
+        source_output_id=output["id"],
+    )
+    unknown = "00000000-0000-0000-0000-000000000000"
+    for getter, valid_id, field, entity in (
+        (tree.output_get, output["id"], "output_id", "output"),
+        (tree.sediment_get, sediment["id"], "sediment_id", "sediment"),
+    ):
+        for bad in ("", "not-a-uuid"):
+            err = expect_error(ErrorCode.INVALID_ARGUMENT, getter, bad)
+            assert err.details == {"field": field}
+        err = expect_error(ErrorCode.NOT_FOUND, getter, unknown)
+        assert err.details == {"entity": entity, "id": unknown}
+        for bad_option in (None, 0, 1, "yes", [], {}):
+            err = expect_error(
+                ErrorCode.INVALID_ARGUMENT,
+                getter,
+                valid_id,
+                include_archived=bad_option,
+            )
+            assert err.details == {"field": "include_archived"}
+        # Input errors win before any lookup or option coercion.
+        err = expect_error(
+            ErrorCode.INVALID_ARGUMENT,
+            getter,
+            "",
+            include_archived="yes",
+        )
+        assert err.details == {"field": field}

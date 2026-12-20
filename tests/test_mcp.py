@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,8 @@ READ_TOOLS = {
     "doc_revisions",
     "event_list",
     "search",
+    "output_get",
+    "sediment_get",
 }
 # These two writes return the current node on a repeated call and emit no new
 # archive/restore event. Optional idempotency keys on output_add/sediment_add
@@ -55,6 +58,8 @@ EXPECTED_TOOL_NAMES = [
     "doc_diff",
     "doc_revisions",
     "event_list",
+    "output_get",
+    "sediment_get",
     "branch_add",
     "leaf_add",
     "leaf_edit",
@@ -135,6 +140,8 @@ EXPECTED_PARAMETERS = {
         "until",
         "order",
     },
+    "output_get": {"output_id", "include_archived"},
+    "sediment_get": {"sediment_id", "include_archived"},
     "branch_add": {"parent_id", "title", "brief"},
     "leaf_add": {
         "parent_id",
@@ -187,6 +194,8 @@ EXPECTED_REQUIRED = {
     "doc_diff": ["document_id", "from_revision", "to_revision"],
     "doc_revisions": ["document_id"],
     "event_list": [],
+    "output_get": ["output_id"],
+    "sediment_get": ["sediment_id"],
     "branch_add": ["parent_id", "title"],
     "leaf_add": ["parent_id", "title"],
     "leaf_edit": ["leaf_id", "revision"],
@@ -291,6 +300,109 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     descriptions = {tool.name: tool.description for tool in tools}
     assert "one-way transition" in descriptions["leaf_promote"]
     assert "no-op" in descriptions["branch_restore"]
+
+
+def test_output_and_sediment_get_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        branch = _success(await call("branch_add", parent_id=root_id, title="Record branch"))[
+            "data"
+        ]
+        leaf = _success(await call("leaf_add", parent_id=branch["id"], title="Record work"))["data"]
+        claim = _success(await call("leaf_claim", leaf_id=leaf["id"]))["data"]
+        output = _success(
+            await call(
+                "output_add",
+                leaf_id=leaf["id"],
+                claim_id=claim["claim_id"],
+                fence=claim["fence"],
+                kind="finding",
+                title="Full record",
+                summary="Complete summary line one.\nLine two stays intact.",
+                ref="reports/full-record.md",
+            )
+        )["data"]
+        root_sediment = _success(
+            await call(
+                "sediment_add",
+                target_node_id=root_id,
+                source_node_id=leaf["id"],
+                source_output_id=output["id"],
+                summary="Reusable root conclusion.",
+            )
+        )["data"]
+        branch_sediment = _success(
+            await call(
+                "sediment_add",
+                target_node_id=branch["id"],
+                source_node_id=leaf["id"],
+                source_output_id=output["id"],
+                summary="Reusable branch conclusion.",
+            )
+        )["data"]
+
+        got_output = _success(await call("output_get", output_id=output["id"]))
+        assert got_output["data"] == {"output": output}
+        assert "claim_id" not in json.dumps(got_output["data"])
+        assert '"fence"' not in json.dumps(got_output["data"])
+        got_root = _success(await call("sediment_get", sediment_id=root_sediment["id"]))
+        assert got_root["data"] == {"sediment": root_sediment}
+        got_branch = _success(
+            await call(
+                "sediment_get",
+                sediment_id=branch_sediment["id"],
+                include_archived=False,
+            )
+        )
+        assert got_branch["data"] == {"sediment": branch_sediment}
+
+        _error(await call("output_get", output_id="not-an-id"), "INVALID_ARGUMENT")
+        _error(await call("output_get", output_id=str(uuid.uuid4())), "NOT_FOUND")
+        _error(await call("sediment_get", sediment_id="not-an-id"), "INVALID_ARGUMENT")
+        _error(await call("sediment_get", sediment_id=str(uuid.uuid4())), "NOT_FOUND")
+
+        _success(
+            await call(
+                "leaf_finish",
+                leaf_id=leaf["id"],
+                claim_id=claim["claim_id"],
+                fence=claim["fence"],
+                outcome="done",
+            )
+        )
+        _success(await call("branch_archive", branch_id=branch["id"]))
+
+        archived_output = _error(
+            await call("output_get", output_id=output["id"]),
+            "ARCHIVED",
+        )
+        assert archived_output["error"]["details"] == {"node_id": leaf["id"]}
+        archived_sediment = _error(
+            await call("sediment_get", sediment_id=branch_sediment["id"]),
+            "ARCHIVED",
+        )
+        assert archived_sediment["error"]["details"] == {"node_id": branch["id"]}
+
+        included_output = _success(
+            await call("output_get", output_id=output["id"], include_archived=True)
+        )
+        assert included_output["data"] == {"output": output}
+        included_sediment = _success(
+            await call("sediment_get", sediment_id=branch_sediment["id"], include_archived=True)
+        )
+        assert included_sediment["data"] == {"sediment": branch_sediment}
+        # The root target remains visible even when the evidence source is archived.
+        assert _success(await call("sediment_get", sediment_id=root_sediment["id"]))["data"] == {
+            "sediment": root_sediment
+        }
+
+    _run(scenario())
 
 
 def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:

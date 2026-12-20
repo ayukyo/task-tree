@@ -525,6 +525,46 @@ def build_parser() -> argparse.ArgumentParser:
     )
     diff.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
 
+    output = sub.add_parser(
+        "output",
+        help="Read one output's complete record by id, including its full summary and ref.",
+    )
+    output.add_argument("output_id", help="Output id from task-tree search or show.")
+    output.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    output.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow reading an output whose leaf is archived.",
+    )
+    output.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
+
+    sediment = sub.add_parser(
+        "sediment",
+        help="Read one sediment's complete record by id without loading source bodies.",
+    )
+    sediment.add_argument("sediment_id", help="Sediment id from task-tree search or show.")
+    sediment.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    sediment.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow reading a sediment whose target branch is archived.",
+    )
+    sediment.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
+
     revisions = sub.add_parser(
         "revisions",
         help="List one document's revision metadata, newest or oldest first, without content bodies.",
@@ -1051,6 +1091,37 @@ def _print_diff(payload: dict[str, object]) -> None:
         print(payload["diff"])
 
 
+def _print_output(payload: dict[str, object]) -> None:
+    output = payload["output"]
+    print(f"task-tree output {__version__}")
+    print(f"Workspace: {payload['workspace']}")
+    print(f"Output: {output['id']}")
+    print(f"Node: {output['node_id']}")
+    print(f"Kind: {output['kind']}")
+    print(f"Title: {output['title']}")
+    print(f"Recorded by {output['created_by']} at {output['created_at']}")
+    print(f"Ref: {output['ref'] if output['ref'] is not None else '(none)'}")
+    if output["summary"]:
+        print("Summary:")
+        _print_indented_block(output["summary"])
+    else:
+        print("Summary: (empty)")
+
+
+def _print_sediment(payload: dict[str, object]) -> None:
+    sediment = payload["sediment"]
+    print(f"task-tree sediment {__version__}")
+    print(f"Workspace: {payload['workspace']}")
+    print(f"Sediment: {sediment['id']}")
+    print(f"Target: {sediment['target_node_id']}")
+    print(f"Source: {sediment['source_node_id']}")
+    print(f"Source output: {sediment['source_output_id'] or '(none)'}")
+    print(f"Source doc revision: {sediment['source_doc_revision_id'] or '(none)'}")
+    print(f"Recorded by {sediment['created_by']} at {sediment['created_at']}")
+    print("Summary:")
+    _print_indented_block(sediment["summary"])
+
+
 def _print_history(payload: dict[str, object]) -> None:
     project = payload["project"]
     events = payload["events"]
@@ -1356,6 +1427,64 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_diff(payload)
+        return 0
+    if args.command == "output":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.output_get(
+                    args.output_id,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            _report_error(exc, json_mode=args.json)
+            return 1
+        payload = {
+            "command": "output",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_output(payload)
+        return 0
+    if args.command == "sediment":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.sediment_get(
+                    args.sediment_id,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            _report_error(exc, json_mode=args.json)
+            return 1
+        payload = {
+            "command": "sediment",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_sediment(payload)
         return 0
     if args.command == "revisions":
         configured = _workspace_from_argument(args.path)

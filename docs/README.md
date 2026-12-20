@@ -2,7 +2,7 @@
 
 > 语言 / Language：**简体中文** | [English README](../README.md)
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.35.0`（2026-12-20）让同一文档的两个修订可直接按行比较**：领域、MCP 与终端新增只读 `doc_diff`/`diff`，返回有界统一格式文本差异、上下文、增删行数及截断信息，不执行语义判断、审查、合并或回滚。归档默认拒绝且不泄漏正文；未知修订和非法参数走既定错误信封。此前 `v0.34.0` 的祖先摘要文档元数据、`v0.33.0` 的祖先路径、`v0.32.0` 的不可变修订 UUID 直读及续页上下文绑定继续保留。MCP 工具面为 24 个、schema v3，无新表、迁移或写入口。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.36.0`（2026-12-20）让完整产出与沉淀可直接按 ID 读取**：领域、MCP 与终端新增只读 `output_get`/`sediment_get`（CLI `output`/`sediment`），返回未截断摘要与引用，不加载父节点或来源正文、不泄漏认领凭据。归档门禁按产出所属叶子或沉淀目标分支执行，来源状态不隐藏已沉淀结论。此前修订文本差异、祖先摘要、不可变修订 UUID 直读及续页上下文绑定继续保留。MCP 工具面为 26 个、schema v3，无新表、迁移或写入口。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 
@@ -59,7 +59,8 @@
 51. [v0.33.0 发布验证记录](evidence/v0.33.0-release-verification.md) —— 节点读取返回祖先路径；领域、CLI、MCP 与技能回归、分发、安装与真实树回填。
 52. [v0.34.0 发布验证记录](evidence/v0.34.0-release-verification.md) —— 祖先路径返回当前摘要文档元数据指针；领域、CLI、MCP、发布安装与真实树回填。
 53. [v0.35.0 发布验证记录](evidence/v0.35.0-release-verification.md) —— 文档修订只读文本差异；领域先红后绿、CLI/MCP 回归、分发安装、宿主与真实树回填。
-54. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+54. [v0.36.0 发布验证记录](evidence/v0.36.0-release-verification.md) —— 完整产出与沉淀按 ID 直读；领域/CLI 先红后绿、MCP 回归、分发安装、宿主与真实树回填。
+55. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -67,11 +68,11 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.18.0` 的读写增强、审计筛选与包元数据已实装，`v0.19.0` 至 `v0.27.1` 的筛选、回放、续读、错误指引与 MCP 只读入口增量、`v0.28.0` MCP 审计时间线、`v0.29.x` 分支焦点总览契约、`v0.30.0` 续页游标范围绑定、`v0.31.0` 树总览续页上下文绑定、`v0.32.0` 不可变修订 UUID 直读、`v0.33.0` 节点祖先路径、`v0.34.0` 祖先摘要文档元数据与 `v0.35.0` 修订只读文本差异已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
-| [architecture.md](architecture.md) | 实现说明 v0.9；schema v3 与 24 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索类型分面与分支范围/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端视图、审计时间线、修订比较、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.35.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.35.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
-| [development.md](development.md) | 随 `0.35.0` 发布同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
+| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.35.0` 的读写增强、审计筛选、导航、修订比较等增量与 `v0.36.0` 完整产出/沉淀直读已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
+| [architecture.md](architecture.md) | 实现说明 v0.9；schema v3 与 26 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索类型分面与分支范围/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端视图、审计时间线、修订比较、完整记录直读、SKILL 协议、安全与分发。 |
+| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.36.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.36.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
+| [development.md](development.md) | 随 `0.36.0` 发布同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
 | [v0.2.0-selfhost-and-host-retest.md](evidence/v0.2.0-selfhost-and-host-retest.md) | 已完成的复测证据摘要 | 2026-12-17 两个 Codex 独立会话自举、Cursor 配额阻断、CI 与证据文件哈希；不包含原始日志。 |
 | [v0.3.0-distribution-verification.md](evidence/v0.3.0-distribution-verification.md) | 已完成的本地与远端验证摘要 | 2026-12-17 发布工作流、132/123 自动化、干净 venv 与 `uvx` 冒烟、PyPI 未启用状态与证据哈希。 |
@@ -117,6 +118,7 @@
 | [v0.33.0-release-verification.md](evidence/v0.33.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.33.0` 在节点读取中返回祖先路径；记录回归、分发安装、真实宿主定点读取与真实树回填。 |
 | [v0.34.0-release-verification.md](evidence/v0.34.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.34.0` 在祖先路径中返回当前摘要文档元数据；记录回归、分发安装、宿主读取与真实树回填。 |
 | [v0.35.0-release-verification.md](evidence/v0.35.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.35.0` 为同一文档的两个修订提供有界只读文本差异；记录回归、分发安装、真实宿主比较与真实树回填。 |
+| [v0.36.0-release-verification.md](evidence/v0.36.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.36.0` 按 ID 提供完整产出与沉淀读取；记录回归、分发安装、真实宿主边界与真实树回填。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | 各已发布版本的变更、测试、边界与已知限制。 |
 
 ## 维护约定

@@ -52,7 +52,7 @@ def test_tool_reference_covers_every_exposed_tool(tmp_path: Path) -> None:
     exposed = sorted(tool.name for tool in server._tool_manager.list_tools())
     reference = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
     documented = sorted(re.findall(r"^\| `([a-z_]+)` \|", reference, flags=re.MULTILINE))
-    assert len(exposed) == 24
+    assert len(exposed) == 26
     assert documented == exposed
 
 

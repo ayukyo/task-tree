@@ -3434,6 +3434,37 @@ class TaskTree:
             )
             return result
 
+    def output_get(self, output_id: str, *, include_archived: bool = False) -> dict[str, Any]:
+        """Return one output's complete record, including its full summary and ref.
+
+        This is a read-only lookup for an id returned by search or node_get. It never
+        exposes the claim credential that authorized creation of the output.
+        """
+
+        output_key = _require_id(output_id, "output_id")
+        include_archived = require_bool(include_archived, "include_archived")
+        with self.db.read_tx() as conn:
+            row = conn.execute(
+                """
+                SELECT id, node_id, kind, title, summary, ref, created_by, created_at
+                FROM outputs WHERE id = ?
+                """,
+                (output_key,),
+            ).fetchone()
+            if row is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Output was not found.",
+                    details={"entity": "output", "id": output_key},
+                )
+            if not include_archived and self._is_archived(conn, row["node_id"]):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The output's leaf is archived. Re-read with include_archived=true to inspect it.",
+                    details={"node_id": row["node_id"]},
+                )
+            return {"output": dict(row)}
+
     def sediment_add(
         self,
         target_node_id: str,
@@ -3629,6 +3660,38 @@ class TaskTree:
                 now=now,
             )
             return result
+
+    def sediment_get(self, sediment_id: str, *, include_archived: bool = False) -> dict[str, Any]:
+        """Return one sediment's complete record without loading its source bodies.
+
+        Visibility follows the target node. References to evidence remain readable even
+        when a source node is archived or has since been promoted.
+        """
+
+        sediment_key = _require_id(sediment_id, "sediment_id")
+        include_archived = require_bool(include_archived, "include_archived")
+        with self.db.read_tx() as conn:
+            row = conn.execute(
+                """
+                SELECT id, target_node_id, source_node_id, source_output_id,
+                       source_doc_revision_id, summary, created_by, created_at
+                FROM sediments WHERE id = ?
+                """,
+                (sediment_key,),
+            ).fetchone()
+            if row is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Sediment was not found.",
+                    details={"entity": "sediment", "id": sediment_key},
+                )
+            if not include_archived and self._is_archived(conn, row["target_node_id"]):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The sediment's target branch is archived. Re-read with include_archived=true to inspect it.",
+                    details={"node_id": row["target_node_id"]},
+                )
+            return {"sediment": dict(row)}
 
     # ------------------------------------------------------------------
     # Portable snapshots (M3)

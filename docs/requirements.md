@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 草案 v0.9（`v0.4.x` 至 `v0.16.2` 已交付只读视图、工作队列、审计筛选与包元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加审计方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在审计回执中补齐上下界，`v0.24.0` 增加终端分页人读续读指引，`v0.25.0` 增加终端领域错误可操作提示，`v0.26.0` 增加文档修订正序回放与定向续读，`v0.27.0` 增加 MCP 修订目录、`v0.27.1` 修复安装冒烟工具清单、`v0.28.0` 增加 MCP 脱敏审计时间线、`v0.29.0` 增加树总览分支焦点与有界子树，`v0.29.1` 补齐其深度零与游标绑定契约，`v0.30.0` 为列表续页增加规范化查询范围绑定，`v0.31.0` 为树总览续页绑定完整渲染上下文，`v0.32.0` 增加按不可变修订 UUID 直接读取历史正文、与按文档和修订号读取兼容的入口，`v0.33.0` 为节点读取增加从根到直接父节点的只读祖先摘要，`v0.34.0` 在祖先摘要中增加当前摘要文档元数据指针，`v0.35.0` 为同一文档的修订增加有界只读文本差异；当前为 24 个 MCP 工具、schema v3；其余 M4 候选待反馈评审） |
+| 文档状态 | 草案 v0.9（`v0.4.x` 至 `v0.16.2` 已交付只读视图、工作队列、审计筛选与包元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加审计方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在审计回执中补齐上下界，`v0.24.0` 增加终端分页人读续读指引，`v0.25.0` 增加终端领域错误可操作提示，`v0.26.0` 增加文档修订正序回放与定向续读，`v0.27.0` 增加 MCP 修订目录、`v0.27.1` 修复安装冒烟工具清单、`v0.28.0` 增加 MCP 脱敏审计时间线、`v0.29.0` 增加树总览分支焦点与有界子树，`v0.29.1` 补齐其深度零与游标绑定契约，`v0.30.0` 为列表续页增加规范化查询范围绑定，`v0.31.0` 为树总览续页绑定完整渲染上下文，`v0.32.0` 增加按不可变修订 UUID 直接读取历史正文、与按文档和修订号读取兼容的入口，`v0.33.0` 为节点读取增加从根到直接父节点的只读祖先摘要，`v0.34.0` 在祖先摘要中增加当前摘要文档元数据指针，`v0.35.0` 为同一文档的修订增加有界只读文本差异，`v0.36.0` 增加按 ID 完整读取产出与沉淀；当前为 26 个 MCP 工具、schema v3；其余 M4 候选待反馈评审） |
 | 更新日期 | 2026-12-20 |
 | 适用范围 | task-tree v0.x 的产品定义与验收依据 |
 | 相关文档 | [架构设计草案](architecture.md) · [开发计划](development-plan.md) |
@@ -447,3 +447,7 @@ CLI 用户已能用 `history` 核对事件，但 MCP 客户端仍需另起终端
 ### 9.37 v0.35.0 文档修订只读文本差异（2026-12-20）
 
 已知文档和两个修订号仍需要分别读取两份正文才能核对改动。现在 `TaskTree.doc_diff`、只读 MCP 工具 `doc_diff` 与 CLI `task-tree diff` 比较同一文档的 `from_revision`、`to_revision`：用统一格式逐行比较正文，返回固定 `document`、`latest_revision`、`from_revision`、`to_revision`、`context_lines`、`max_lines`、`changed`、`diff`、`total_lines`、`returned_lines`、`omitted_lines`、`truncated`。`context_lines` 默认 3、允许 0–20；`max_lines` 默认 80、允许 1–500，只截断 `diff` 行列表并保留完整差异行数。方向由参数决定，不要求旧到新；相同修订或同文异号可为空差异，不将无文本差异等同于元数据相同。它是文本比较，不是语义判断、审查、合并、回退或写入入口；未知修订与非法参数沿用 `NOT_FOUND`/`INVALID_ARGUMENT`，归档文档默认拒绝且不泄漏正文，`include_archived=true` 才比较归档资料。CLI 参数错误即使带 `--json` 也返回结构化错误且不初始化工作区。仍 schema v3，无新表、迁移或写路径。验证见[v0.35.0 发布验证记录](evidence/v0.35.0-release-verification.md)。
+
+### 9.38 v0.36.0 完整产出与沉淀直读（2026-12-20）
+
+检索和节点列表只返回有界摘要片段，读者若已从调用回执、沉淀来源或文档取得一条产出/沉淀的不可变 ID，仍需逐叶翻查或被迫读取父节点才能拼回完整结论。现在 `TaskTree.output_get(output_id, include_archived=False)`、`sediment_get(sediment_id, include_archived=False)`、MCP 第 25/26 个只读工具以及 CLI `task-tree output <output_id> [path]`、`task-tree sediment <sediment_id> [path]` 按 ID 直读完整记录。产出固定返回 `id,node_id,kind,title,summary,ref,created_by,created_at`，不加载所属节点，不返回认领或幂等凭据；默认按所属叶子归档门禁拒绝（`ARCHIVED`，`details.node_id` 为叶子），显式 `include_archived=true`/`--include-archived` 才可读。沉淀固定返回 `id,target_node_id,source_node_id,source_output_id,source_doc_revision_id,summary,created_by,created_at`，不加载来源节点、产出或文档正文；可见性仅按目标分支，来源归档或升格不隐藏已沉淀结论。摘要不截断，空摘要与可空来源由调用方按字段处理；非法/未知 ID 为 `INVALID_ARGUMENT`/`NOT_FOUND`，归档拒绝不泄漏字段，查询不写事件。CLI `--json` 在领域结果上增加 `command/version/workspace`，缺库不初始化。仍 schema v3，无新表、迁移或写入口；回归见 `tests/test_outputs_sediments.py`、`tests/test_cli_output_sediment.py`、`tests/test_mcp.py`、`tests/test_skill.py` 与[v0.36.0 发布验证记录](evidence/v0.36.0-release-verification.md)。

@@ -774,6 +774,53 @@ class TaskTreeMCPServer(MCPServer):
             )
 
         @server.tool(
+            name="output_get",
+            description=(
+                "Read one output's complete record by id, including its full summary and ref, "
+                "without loading its parent node or exposing claim credentials. Archived "
+                "evidence is hidden unless include_archived=true."
+            ),
+            annotations=_read_annotations("Read complete output record"),
+            structured_output=False,
+        )
+        def output_get(
+            output_id: Annotated[
+                str, Field(description="Output id from task-tree search or show.")
+            ],
+            include_archived: Annotated[
+                bool,
+                Field(description="Allow reading an output whose leaf is archived."),
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.output_get(output_id, include_archived=include_archived)
+            )
+
+        @server.tool(
+            name="sediment_get",
+            description=(
+                "Read one sediment's complete record by id, including its full summary and "
+                "source references, without loading source bodies. Visibility follows only the "
+                "target branch; archived sources or later promotions do not hide it. Archived "
+                "targets require include_archived=true."
+            ),
+            annotations=_read_annotations("Read complete sediment record"),
+            structured_output=False,
+        )
+        def sediment_get(
+            sediment_id: Annotated[
+                str, Field(description="Sediment id from task-tree search or show.")
+            ],
+            include_archived: Annotated[
+                bool,
+                Field(description="Allow reading a sediment whose target branch is archived."),
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.sediment_get(sediment_id, include_archived=include_archived)
+            )
+
+        @server.tool(
             name="branch_add",
             description=(
                 "Add a branch below the trunk or another branch to group related task lines."

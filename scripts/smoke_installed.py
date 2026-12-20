@@ -31,6 +31,8 @@ EXPECTED_TOOLS = [
     "doc_diff",
     "doc_revisions",
     "event_list",
+    "output_get",
+    "sediment_get",
     "branch_add",
     "leaf_add",
     "leaf_edit",

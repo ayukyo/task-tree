@@ -2,6 +2,19 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.36.0] - 2026-12-20
+
+### 新增
+
+- **不必再靠列表里的截断片段拼回一条产出或沉淀。** 新增领域方法 `TaskTree.output_get(output_id, include_archived=False)`、`TaskTree.sediment_get(sediment_id, include_archived=False)`，第 25、26 个只读 MCP 工具 `output_get`、`sediment_get`，以及只读 CLI `task-tree output <output-id> [path]`、`task-tree sediment <sediment-id> [path]`。两条记录均按不可变 ID 直接取得完整摘要与引用，摘要不受列表或搜索的片段上限影响。
+- 产出返回 `id`、`node_id`、`kind`、`title`、`summary`、`ref`、`created_by`、`created_at`；不加载所属节点，不返回 `claim_id`、fence 或幂等键。默认拒绝读取归档叶子上的产出（`ARCHIVED`，`details.node_id` 指出叶子），显式 `include_archived=true`/`--include-archived` 才可读。
+- 沉淀返回 `id`、`target_node_id`、`source_node_id`、`source_output_id`、`source_doc_revision_id`、`summary`、`created_by`、`created_at`；不加载来源节点、产出或文档正文，不解析来源是否已归档或升格。可见性只按目标分支：目标归档需显式包含，来源状态不隐藏已沉淀结论。两条读取均不写事件，非法/未知 ID 分别返回 `INVALID_ARGUMENT`/`NOT_FOUND`，归档拒绝不泄漏记录字段；仍为 schema v3，无新表、迁移或写入口。
+- CLI `--json` 在领域结果上增加 `command`、`version`、`workspace`；人读输出完整打印摘要、空摘要占位和缺失引用占位，对归档拒绝给出相同领域错误信封，缺库不初始化。技能、工具参考、恢复提示、README 与架构/需求/兼容/开发文档已同步。
+
+### 测试与文档
+
+- 领域与 CLI 先加入正例和边界测试并因旧实现没有新入口而失败，再实现服务与终端；MCP 正例与技能工具面在实现后补齐，不记为先红后绿。CLI 首轮实现后的回归修正了测试夹具把活跃证据误放归档分支的问题，未放宽归档门禁。回归覆盖完整多行摘要/引用、空摘要与可空来源、隐藏归档及显式包含、来源归档/目标仍活跃、非法/未知 ID、只读快照、CLI 人读/JSON/缺库不初始化，以及 MCP 工具面/真实 stdio。Windows 非 MCP 335 passed，WSL2 完整 352 passed，发布与回填证据见[v0.36.0 发布验证记录](docs/evidence/v0.36.0-release-verification.md)。
+
 ## [0.35.0] - 2026-12-20
 
 ### 新增

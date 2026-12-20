@@ -21,6 +21,7 @@ from .limits import (
     DEFAULT_DIFF_CONTEXT_LINES,
     DEFAULT_DIFF_MAX_LINES,
     DEFAULT_DOC_EXCERPT_LINES,
+    DEFAULT_DOC_FIND_CONTEXT_LINES,
     DEFAULT_DOC_FIND_LIMIT,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
@@ -32,6 +33,7 @@ from .limits import (
     DEFAULT_REVISION_LIST_LIMIT,
     DEFAULT_SEARCH_LIMIT,
     DEFAULT_SEDIMENTS_LIMIT,
+    MAX_DOC_FIND_CONTEXT_LINES,
     MAX_DORMANT_AFTER_DAYS,
     MAX_LIST_LIMIT,
     MAX_OVERVIEW_DEPTH,
@@ -596,6 +598,16 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_DOC_FIND_LIMIT,
         help=f"Maximum matching lines returned (default: {DEFAULT_DOC_FIND_LIMIT}).",
+    )
+    find.add_argument(
+        "--context",
+        dest="context_lines",
+        type=int,
+        default=DEFAULT_DOC_FIND_CONTEXT_LINES,
+        help=(
+            "Preview lines before and after each shown match "
+            f"(0-{MAX_DOC_FIND_CONTEXT_LINES}; default: {DEFAULT_DOC_FIND_CONTEXT_LINES})."
+        ),
     )
     find.add_argument(
         "--include-archived",
@@ -1217,8 +1229,18 @@ def _print_find(payload: dict[str, object]) -> None:
             f"from line {payload['start_line']} (limit {payload['limit']}; "
             f"{payload['omitted_matches']} omitted)"
         )
+        if payload["context_lines"]:
+            unit = "line" if payload["context_lines"] == 1 else "lines"
+            print(
+                f"Context preview: {payload['context_lines']} {unit} before and after each "
+                "shown match (normalized snippets; may repeat)"
+            )
         for match in payload["matches"]:
+            for context in match["context_before"]:
+                print(f"    {context['line_no']} (before): {context['snippet']}")
             print(f"  {match['line_no']}: {match['snippet']}")
+            for context in match["context_after"]:
+                print(f"    {context['line_no']} (after): {context['snippet']}")
     elif payload["total_matches"]:
         print(
             f"Matches: none returned from line {payload['start_line']} "
@@ -1622,6 +1644,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     revision_no=args.revision_no,
                     start_line=args.start_line,
                     limit=args.limit,
+                    context_lines=args.context_lines,
                     include_archived=args.include_archived,
                 )
         except TaskTreeError as exc:

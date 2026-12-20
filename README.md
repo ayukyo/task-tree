@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.38.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.39.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.38.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.38.0" task-tree`.
+The version command should print `task-tree 0.39.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.39.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -161,7 +161,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.38.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **28 MCP tools**; schema is v3. `doc_find` locates case-insensitive text in the logical lines of one document revision and returns only matching line numbers and bounded single-line snippets, without fetching the whole body. It can search the latest or a chosen historical revision from a specified line onward, and returns `next_start_line` for continuation. The CLI `find` command exposes the same read-only search. `doc_excerpt` still reads exact neighboring lines and `doc_get` returns the full stored text. `output_get`, `sediment_get`, `doc_diff`, immutable revision lookup, ancestor summary-document pointers, archive gates, and query-bound pagination cursors remain available. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
+**v0.39.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **28 MCP tools**; schema is v3. `doc_find` locates case-insensitive text in the logical lines of one document revision and returns only matching line numbers and bounded single-line snippets, without fetching the whole body. Each shown match can optionally carry independent, bounded previews of adjacent logical lines through `context_lines` (0–5, default 0; CLI `--context`): `context_before` and `context_after` contain normalized `{line_no,snippet}` items and may overlap between matches. Context previews decorate the current page only and do not change match counts or pagination. `doc_find` can search the latest or a chosen historical revision from a specified line onward, and returns `next_start_line` for continuation. The CLI `find` command exposes the same read-only search. `doc_excerpt` reads exact neighboring lines and `doc_get` returns the full stored text; the normalized preview snippets are not a substitute for either. `output_get`, `sediment_get`, `doc_diff`, immutable revision lookup, ancestor summary-document pointers, archive gates, and query-bound pagination cursors remain available. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

@@ -29,6 +29,7 @@ from ..limits import (
     DEFAULT_DIFF_CONTEXT_LINES,
     DEFAULT_DIFF_MAX_LINES,
     DEFAULT_DOC_EXCERPT_LINES,
+    DEFAULT_DOC_FIND_CONTEXT_LINES,
     DEFAULT_DOC_FIND_LIMIT,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
@@ -49,6 +50,7 @@ from ..limits import (
     MAX_DIFF_LINES,
     MAX_DOC_CONTENT_LENGTH,
     MAX_DOC_EXCERPT_LINES,
+    MAX_DOC_FIND_CONTEXT_LINES,
     MAX_DOC_FIND_LIMIT,
     MAX_DOC_NOTE_LENGTH,
     MAX_DONE_CRITERIA_LENGTH,
@@ -1683,6 +1685,7 @@ class TaskTree:
         revision_no: int | None = None,
         start_line: int = 1,
         limit: int = DEFAULT_DOC_FIND_LIMIT,
+        context_lines: int = DEFAULT_DOC_FIND_CONTEXT_LINES,
         include_archived: bool = False,
     ) -> dict[str, Any]:
         """Locate case-insensitive query matches in one revision's logical lines.
@@ -1692,8 +1695,10 @@ class TaskTree:
         within a line. ``total_matches`` counts all lines from ``start_line``
         onward. Page with the explicit ``next_start_line`` and keep the
         returned revision number when a stable traversal across new revisions
-        matters. The revision metadata contains no full body, and the read
-        never writes.
+        matters. ``context_lines`` adds independently bounded before/after
+        previews around each page match; these previews do not affect match
+        counts or paging and may repeat lines between nearby matches. The
+        revision metadata contains no full body, and the read never writes.
         """
 
         query_value = require_text(
@@ -1708,6 +1713,12 @@ class TaskTree:
             "limit",
             minimum=1,
             maximum=MAX_DOC_FIND_LIMIT,
+        )
+        context = require_int(
+            context_lines,
+            "context_lines",
+            minimum=0,
+            maximum=MAX_DOC_FIND_CONTEXT_LINES,
         )
         fetched = self.doc_get(
             document_id,
@@ -1746,8 +1757,26 @@ class TaskTree:
             "query": query_value,
             "start_line": first_line,
             "limit": match_budget,
+            "context_lines": context,
             "matches": [
-                {"line_no": line_no, "snippet": _make_snippet(line, query_value)}
+                {
+                    "line_no": line_no,
+                    "snippet": _make_snippet(line, query_value),
+                    "context_before": [
+                        {
+                            "line_no": before_no,
+                            "snippet": _make_snippet(logical_lines[before_no - 1], query_value),
+                        }
+                        for before_no in range(max(1, line_no - context), line_no)
+                    ],
+                    "context_after": [
+                        {
+                            "line_no": after_no,
+                            "snippet": _make_snippet(logical_lines[after_no - 1], query_value),
+                        }
+                        for after_no in range(line_no + 1, min(total_lines, line_no + context) + 1)
+                    ],
+                }
                 for line_no, line in page
             ],
             "returned_matches": returned_matches,

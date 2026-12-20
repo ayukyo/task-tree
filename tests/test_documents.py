@@ -173,6 +173,134 @@ def test_doc_get_locates_an_immutable_revision_without_its_document_id(tree, roo
     assert tree.export_snapshot()["data"] == before
 
 
+def test_doc_find_returns_bounded_independent_context_previews(tree, root_id):
+    long_context = "  spaced   neighbour   " + "y" * 260
+    created = tree.doc_create(
+        root_id,
+        title="Context guide",
+        content="\r\n".join(
+            [
+                long_context,
+                "Alpha first needle",
+                "alpha second needle",
+                "plain crust",
+                "final ALPHA",
+            ]
+        )
+        + "\r\n",
+    )
+    document_id = created["document"]["id"]
+    before = tree.export_snapshot()["data"]
+
+    default = tree.doc_find(document_id, "alpha", limit=2)
+    assert default["context_lines"] == 0
+    assert default["matches"] == [
+        {
+            "line_no": 2,
+            "snippet": "Alpha first needle",
+            "context_before": [],
+            "context_after": [],
+        },
+        {
+            "line_no": 3,
+            "snippet": "alpha second needle",
+            "context_before": [],
+            "context_after": [],
+        },
+    ]
+
+    page = tree.doc_find(document_id, "  alpha  ", limit=2, context_lines=1)
+    assert page["context_lines"] == 1
+    assert page["total_matches"] == 3
+    assert page["returned_matches"] == 2
+    assert page["omitted_matches"] == 1
+    assert page["has_more"] is True
+    assert page["next_start_line"] == 4
+    first_context = page["matches"][0]["context_before"][0]["snippet"]
+    assert len(first_context) == 200
+    assert first_context.startswith("spaced neighbour")
+    assert first_context.endswith("…")
+    assert page["matches"] == [
+        {
+            "line_no": 2,
+            "snippet": "Alpha first needle",
+            "context_before": [{"line_no": 1, "snippet": first_context}],
+            "context_after": [{"line_no": 3, "snippet": "alpha second needle"}],
+        },
+        {
+            "line_no": 3,
+            "snippet": "alpha second needle",
+            "context_before": [{"line_no": 2, "snippet": "Alpha first needle"}],
+            "context_after": [{"line_no": 4, "snippet": "plain crust"}],
+        },
+    ]
+
+    tail = tree.doc_find(
+        document_id,
+        "alpha",
+        start_line=page["next_start_line"],
+        context_lines=1,
+    )
+    assert tail["matches"] == [
+        {
+            "line_no": 5,
+            "snippet": "final ALPHA",
+            "context_before": [{"line_no": 4, "snippet": "plain crust"}],
+            "context_after": [],
+        }
+    ]
+    assert tail["total_matches"] == 1
+    assert tail["omitted_matches"] == 0
+    assert tail["has_more"] is False
+
+    no_match = tree.doc_find(document_id, "absent", context_lines=5)
+    assert no_match["context_lines"] == 5
+    assert no_match["matches"] == []
+    assert no_match["total_matches"] == 0
+    assert tree.export_snapshot()["data"] == before
+
+
+def test_doc_find_context_validates_budget_and_handles_empty_archived(tree, root_id):
+    empty = tree.doc_create(root_id, title="Empty", content="")
+    found = tree.doc_find(empty["document"]["id"], "anything", context_lines=2)
+    assert found["context_lines"] == 2
+    assert found["matches"] == []
+
+    archived_branch = tree.branch_add(root_id, title="Archived context")
+    archived = tree.doc_create(
+        archived_branch["id"], title="Old context", content="secret\nkept ALPHA\n"
+    )
+    tree.branch_archive(archived_branch["id"])
+    before = tree.export_snapshot()["data"]
+    for bad in (-1, 6, True, False, "1", 1.5):
+        invalid = expect_error(
+            ErrorCode.INVALID_ARGUMENT,
+            tree.doc_find,
+            archived["document"]["id"],
+            "alpha",
+            include_archived=True,
+            context_lines=bad,
+        )
+        assert invalid.details["field"] == "context_lines"
+    archived_error = expect_error(
+        ErrorCode.ARCHIVED, tree.doc_find, archived["document"]["id"], "alpha", context_lines=1
+    )
+    assert archived_error.details == {"node_id": archived_branch["id"]}
+    included = tree.doc_find(
+        archived["document"]["id"], "ALPHA", include_archived=True, context_lines=1
+    )
+    assert included["context_lines"] == 1
+    assert included["matches"] == [
+        {
+            "line_no": 2,
+            "snippet": "kept ALPHA",
+            "context_before": [{"line_no": 1, "snippet": "secret"}],
+            "context_after": [],
+        }
+    ]
+    assert tree.export_snapshot()["data"] == before
+
+
 def test_doc_diff_reports_compact_unified_line_changes_and_directions(tree, root_id):
     first = tree.doc_create(
         root_id,

@@ -63,9 +63,27 @@ def test_skill_documents_bounded_document_line_find() -> None:
     assert "task-tree find" in skill
     assert "doc_find" in tools
     assert "task-tree find" in tools
-    for flag in ("--revision", "--start-line", "--limit", "--include-archived", "--json"):
+    assert "context_lines" in skill
+    assert "context_before" in tools
+    assert "context_after" in tools
+    for flag in (
+        "--revision",
+        "--start-line",
+        "--limit",
+        "--context",
+        "--include-archived",
+        "--json",
+    ):
         assert flag in tools
-    for phrase in ("不区分大小写", "next_start_line", "同一修订号", "不写"):
+    for phrase in (
+        "不区分大小写",
+        "next_start_line",
+        "同一修订号",
+        "不写",
+        "0–5",
+        "默认 0",
+        "不改变匹配计数或分页",
+    ):
         assert phrase in tools
 
 

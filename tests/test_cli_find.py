@@ -59,11 +59,22 @@ def test_cli_find_json_and_human_output_share_bounded_domain_result(
     assert payload["query"] == "alpha"
     assert payload["start_line"] == 1
     assert payload["limit"] == 2
+    assert payload["context_lines"] == 0
     assert payload["total_lines"] == 5
     assert payload["total_matches"] == 3
     assert payload["matches"] == [
-        {"line_no": 2, "snippet": "Keep ALPHA here"},
-        {"line_no": 4, "snippet": "Another alpha line"},
+        {
+            "line_no": 2,
+            "snippet": "Keep ALPHA here",
+            "context_before": [],
+            "context_after": [],
+        },
+        {
+            "line_no": 4,
+            "snippet": "Another alpha line",
+            "context_before": [],
+            "context_after": [],
+        },
     ]
     assert payload["returned_matches"] == 2
     assert payload["omitted_matches"] == 1
@@ -79,6 +90,7 @@ def test_cli_find_json_and_human_output_share_bounded_domain_result(
     assert "Revision: 1 of 2 (not latest)" in output
     assert "Query: alpha" in output
     assert "Matches: 2 shown of 3 from line 1 (limit 2; 1 omitted)" in output
+    assert "Context preview:" not in output
     assert "  2: Keep ALPHA here" in output
     assert "  4: Another alpha line" in output
     assert "Next page: --start-line 5 --revision 1" in output
@@ -99,7 +111,14 @@ def test_cli_find_json_and_human_output_share_bounded_domain_result(
     assert main([*tail_args, "--json"]) == 0
     tail = json.loads(capsys.readouterr().out)
     assert tail["query"] == "alpha"
-    assert tail["matches"] == [{"line_no": 5, "snippet": "ALPHA final"}]
+    assert tail["matches"] == [
+        {
+            "line_no": 5,
+            "snippet": "ALPHA final",
+            "context_before": [],
+            "context_after": [],
+        }
+    ]
     assert tail["returned_matches"] == 1
     assert tail["total_matches"] == 1
     assert tail["omitted_matches"] == 0
@@ -110,7 +129,14 @@ def test_cli_find_json_and_human_output_share_bounded_domain_result(
     latest = json.loads(capsys.readouterr().out)
     assert latest["revision"]["revision_no"] == 2
     assert latest["is_latest"] is True
-    assert latest["matches"] == [{"line_no": 1, "snippet": "alpha latest"}]
+    assert latest["matches"] == [
+        {
+            "line_no": 1,
+            "snippet": "alpha latest",
+            "context_before": [],
+            "context_after": [],
+        }
+    ]
     assert latest["has_more"] is False
     assert latest["limit"] == 20
 
@@ -126,7 +152,14 @@ def test_cli_find_json_and_human_output_share_bounded_domain_result(
     assert error["error"]["code"] == "ARCHIVED"
     assert main([*archived_args, "--include-archived"]) == 0
     restored = json.loads(capsys.readouterr().out)
-    assert restored["matches"] == [{"line_no": 2, "snippet": "alpha archived"}]
+    assert restored["matches"] == [
+        {
+            "line_no": 2,
+            "snippet": "alpha archived",
+            "context_before": [],
+            "context_after": [],
+        }
+    ]
     assert restored["document"]["id"] == archived_document_id
 
 
@@ -157,6 +190,10 @@ def test_cli_find_validation_errors_are_machine_readable(workspace, db_path, cap
     error = json.loads(capsys.readouterr().out)
     assert error["error"]["details"]["field"] == "limit"
 
+    assert main(["find", document_id, "alpha", str(workspace), "--context", "6", "--json"]) == 1
+    error = json.loads(capsys.readouterr().out)
+    assert error["error"]["details"]["field"] == "context_lines"
+
     monkeypatch.setattr(sys, "argv", ["task-tree", "find", "--json"])
     try:
         main(["find", "--json"])
@@ -167,3 +204,54 @@ def test_cli_find_validation_errors_are_machine_readable(workspace, db_path, cap
     error = json.loads(capsys.readouterr().out)
     assert error["ok"] is False
     assert error["error"]["code"] == "INVALID_ARGUMENT"
+
+
+def test_cli_find_context_previews_are_optional_and_do_not_change_paging(
+    workspace, db_path, capsys, monkeypatch
+):
+    document_id, _ = _seed(workspace, db_path)
+    monkeypatch.setenv("TASK_TREE_ACTOR", "cli-context-reader")
+    args = [
+        "find",
+        document_id,
+        "alpha",
+        str(workspace),
+        "--revision",
+        "1",
+        "--limit",
+        "2",
+        "--context",
+        "1",
+    ]
+    assert main([*args, "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["context_lines"] == 1
+    assert payload["total_matches"] == 3
+    assert payload["returned_matches"] == 2
+    assert payload["omitted_matches"] == 1
+    assert payload["next_start_line"] == 5
+    assert payload["matches"] == [
+        {
+            "line_no": 2,
+            "snippet": "Keep ALPHA here",
+            "context_before": [{"line_no": 1, "snippet": "Intro"}],
+            "context_after": [{"line_no": 3, "snippet": "plain"}],
+        },
+        {
+            "line_no": 4,
+            "snippet": "Another alpha line",
+            "context_before": [{"line_no": 3, "snippet": "plain"}],
+            "context_after": [{"line_no": 5, "snippet": "ALPHA final"}],
+        },
+    ]
+
+    assert main(args) == 0
+    output = capsys.readouterr().out
+    assert "Context preview: 1 line before and after each shown match" in output
+    assert "    1 (before): Intro" in output
+    assert "  2: Keep ALPHA here" in output
+    assert "    3 (after): plain" in output
+    assert "    3 (before): plain" in output
+    assert "  4: Another alpha line" in output
+    assert "    5 (after): ALPHA final" in output
+    assert "Next page: --start-line 5 --revision 1" in output

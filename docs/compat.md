@@ -307,6 +307,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.37.0` 让领域 `TaskTree.doc_excerpt`、第 27 个只读 MCP 工具 `doc_excerpt` 与 CLI `excerpt` 按逻辑行返回有界正文窗口、总行数与 `next_start_line`；LF 归一且省去末尾换行，不替代 `doc_get` 的精确原文。领域与 CLI 先红后绿，MCP 与技能在实现后补齐；仍 27 个工具、schema v3，无新表、迁移或写入口。本地 Windows 非 MCP **339 passed**、WSL2 完整 **357 passed**，发布、安装、宿主边界与真实树回填见[v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md)。
 
+### v0.39.0 文档定位的邻接上下文预览（2026-12-20）
+
+`v0.39.0` 为 `TaskTree.doc_find`、MCP `doc_find` 与 CLI `find` 增加可选 `context_lines`（CLI `--context`，0–5，默认 0）。每个当页匹配的 `context_before`/`context_after` 各自只取命中前后的文档逻辑行，至多 N 项，使用与命中相同的有界规范化片段；窗口可跨匹配重复，不改变匹配计数、`omitted_matches`、`has_more` 或 `next_start_line`，不替代 `doc_excerpt`/`doc_get`。查询只读，仍 28 个工具、schema v3，无新表、迁移或写入口。先红覆盖领域、CLI 参数与技能文档，MCP 正例回归在实现后补齐；本地 Windows 非 MCP **347 passed**、WSL2 完整 **366 passed**。发布、安装、宿主边界与真实树回填见[v0.39.0 发布验证记录](evidence/v0.39.0-release-verification.md)。
+
 ### v0.38.0 文档修订有界行定位（2026-12-20）
 
 `v0.38.0` 让领域 `TaskTree.doc_find`、第 28 个只读 MCP 工具 `doc_find` 与 CLI `find` 在单个文档修订的逻辑行中不区分大小写定位文本，仅返回匹配行号、有界单行片段与计数及 `next_start_line`，不返回整篇正文；可固定历史修订、从指定行开始或显式包含归档。查询不修改修订、任务或事件，不新增表、迁移或写入口，仍 28 个工具、schema v3。领域、CLI 与技能文档契约先红后绿，MCP 与其正例在实现后补齐；本地 Windows 非 MCP **344 passed**、WSL2 完整 **363 passed**。发布、安装、宿主边界与真实树回填见[v0.38.0 发布验证记录](evidence/v0.38.0-release-verification.md)。

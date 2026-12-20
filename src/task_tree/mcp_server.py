@@ -23,7 +23,12 @@ from pydantic import Field, ValidationError
 from . import __version__
 from .core.service import TaskTree
 from .errors import ErrorCode, TaskTreeError
-from .limits import DEFAULT_DOC_EXCERPT_LINES, DEFAULT_DOC_FIND_LIMIT, MAX_ACTOR_LENGTH
+from .limits import (
+    DEFAULT_DOC_EXCERPT_LINES,
+    DEFAULT_DOC_FIND_CONTEXT_LINES,
+    DEFAULT_DOC_FIND_LIMIT,
+    MAX_ACTOR_LENGTH,
+)
 
 logger = logging.getLogger("task_tree.mcp")
 
@@ -634,10 +639,13 @@ class TaskTreeMCPServer(MCPServer):
             description=(
                 "Locate case-insensitive text in the logical lines of one document revision "
                 "without returning the full body. Returns line numbers and bounded single-line "
-                "snippets; counts matching lines, not repeated occurrences within a line. "
+                "snippets, plus optional independently bounded before/after previews controlled "
+                "by context_lines (0-5; default 0). Counts matching lines, not repeated "
+                "occurrences within a line. Preview snippets are normalized, may repeat between "
+                "nearby matches, and do not change match counts or paging. "
                 "total_matches covers lines from start_line onward. Continue with "
                 "next_start_line and, for a stable traversal across revisions, retain the "
-                "returned revision number. Use doc_excerpt for exact neighboring lines. "
+                "returned revision number. Use doc_excerpt for exact full neighboring lines. "
                 "This read creates no revision or event."
             ),
             annotations=_read_annotations("Locate text in a bounded document revision"),
@@ -667,6 +675,14 @@ class TaskTreeMCPServer(MCPServer):
                 int,
                 Field(description=("Maximum matching lines returned (1-50; default 20).")),
             ] = DEFAULT_DOC_FIND_LIMIT,
+            context_lines: Annotated[
+                int,
+                Field(
+                    description=(
+                        "Preview lines before and after each shown match (0-5; default 0)."
+                    )
+                ),
+            ] = DEFAULT_DOC_FIND_CONTEXT_LINES,
             include_archived: Annotated[
                 bool,
                 Field(description="Allow searching a document from an archived node."),
@@ -679,6 +695,7 @@ class TaskTreeMCPServer(MCPServer):
                     revision_no=revision_no,
                     start_line=start_line,
                     limit=limit,
+                    context_lines=context_lines,
                     include_archived=include_archived,
                 )
             )

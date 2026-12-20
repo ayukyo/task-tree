@@ -135,6 +135,7 @@ EXPECTED_PARAMETERS = {
         "revision_no",
         "start_line",
         "limit",
+        "context_lines",
         "include_archived",
     },
     "doc_revisions": {
@@ -478,11 +479,22 @@ def test_doc_find_returns_bounded_matching_lines_and_errors_through_mcp(tmp_path
         assert first["query"] == "alpha"
         assert first["start_line"] == 1
         assert first["limit"] == 2
+        assert first["context_lines"] == 0
         assert first["total_lines"] == 5
         assert first["total_matches"] == 3
         assert first["matches"] == [
-            {"line_no": 2, "snippet": "Keep ALPHA here"},
-            {"line_no": 4, "snippet": "Another alpha line"},
+            {
+                "line_no": 2,
+                "snippet": "Keep ALPHA here",
+                "context_before": [],
+                "context_after": [],
+            },
+            {
+                "line_no": 4,
+                "snippet": "Another alpha line",
+                "context_before": [],
+                "context_after": [],
+            },
         ]
         assert first["returned_matches"] == 2
         assert first["omitted_matches"] == 1
@@ -499,7 +511,14 @@ def test_doc_find_returns_bounded_matching_lines_and_errors_through_mcp(tmp_path
                 limit=2,
             )
         )["data"]
-        assert second["matches"] == [{"line_no": 5, "snippet": "ALPHA final"}]
+        assert second["matches"] == [
+            {
+                "line_no": 5,
+                "snippet": "ALPHA final",
+                "context_before": [],
+                "context_after": [],
+            }
+        ]
         assert second["returned_matches"] == 1
         assert second["total_matches"] == 1
         assert second["omitted_matches"] == 0
@@ -509,7 +528,14 @@ def test_doc_find_returns_bounded_matching_lines_and_errors_through_mcp(tmp_path
         latest = _success(await call("doc_find", document_id=document_id, query="alpha"))["data"]
         assert latest["revision"]["revision_no"] == 2
         assert latest["is_latest"] is True
-        assert latest["matches"] == [{"line_no": 1, "snippet": "alpha latest"}]
+        assert latest["matches"] == [
+            {
+                "line_no": 1,
+                "snippet": "alpha latest",
+                "context_before": [],
+                "context_after": [],
+            }
+        ]
         assert latest["limit"] == 20
         assert latest["has_more"] is False
 
@@ -518,6 +544,11 @@ def test_doc_find_returns_bounded_matching_lines_and_errors_through_mcp(tmp_path
             "INVALID_ARGUMENT",
         )
         assert invalid["error"]["details"]["field"] == "limit"
+        invalid_context = _error(
+            await call("doc_find", document_id=document_id, query="alpha", context_lines=6),
+            "INVALID_ARGUMENT",
+        )
+        assert invalid_context["error"]["details"]["field"] == "context_lines"
         beyond = _error(
             await call("doc_find", document_id=document_id, query="alpha", start_line=6),
             "INVALID_ARGUMENT",
@@ -538,8 +569,45 @@ def test_doc_find_returns_bounded_matching_lines_and_errors_through_mcp(tmp_path
                 include_archived=True,
             )
         )["data"]
-        assert included["matches"] == [{"line_no": 2, "snippet": "alpha kept"}]
+        assert included["matches"] == [
+            {
+                "line_no": 2,
+                "snippet": "alpha kept",
+                "context_before": [],
+                "context_after": [],
+            }
+        ]
         assert included["returned_matches"] == 1
+
+        contextual = _success(
+            await call(
+                "doc_find",
+                document_id=document_id,
+                query="alpha",
+                revision_no=1,
+                limit=2,
+                context_lines=1,
+            )
+        )["data"]
+        assert contextual["context_lines"] == 1
+        assert contextual["total_matches"] == 3
+        assert contextual["returned_matches"] == 2
+        assert contextual["omitted_matches"] == 1
+        assert contextual["next_start_line"] == 5
+        assert contextual["matches"] == [
+            {
+                "line_no": 2,
+                "snippet": "Keep ALPHA here",
+                "context_before": [{"line_no": 1, "snippet": "Intro"}],
+                "context_after": [{"line_no": 3, "snippet": "plain"}],
+            },
+            {
+                "line_no": 4,
+                "snippet": "Another alpha line",
+                "context_before": [{"line_no": 3, "snippet": "plain"}],
+                "context_after": [{"line_no": 5, "snippet": "ALPHA final"}],
+            },
+        ]
 
     _run(scenario())
     with TaskTree.open(db_path, actor="owner") as tree:

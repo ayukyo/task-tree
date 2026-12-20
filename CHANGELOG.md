@@ -2,6 +2,16 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.39.0] - 2026-12-20
+
+### 新增
+
+- **定位到命中行后，可以按需预览有界邻接上下文，不必立即切换到正文窗口。** `TaskTree.doc_find(document_id, query, *, revision_no=None, start_line=1, limit=20, context_lines=0, include_archived=False)`、MCP `doc_find` 与 CLI `task-tree find --context N` 增加可选邻接预览；`context_lines` 为 0–5 的严格整数且默认 0，旧调用无需改参。每个返回的匹配增加 `context_before`/`context_after`，各为至多 N 项 `{line_no,snippet}`，只取命中行前/后的文档逻辑行；默认 0 时两列表为空。邻接片段独立于命中片段，沿用规范化与至多 200 字符的有界片段，不同匹配可重复同一邻行；仅装饰当页匹配，不改变 `total_matches`、`omitted_matches`、`has_more` 或 `next_start_line`，不返回整篇正文，也不替代 `doc_excerpt` 的精确相邻行与 `doc_get` 的精确原文。查询仍只读，无新表、迁移、缓存或写入口；仍 28 个 MCP 工具、schema v3。
+
+### 测试与文档
+
+- 先补领域与 CLI 契约及技能文档检查再运行目标测试，旧实现因缺参数而真实失败；实现后补齐 MCP 正例断言并修正旧响应的精确字段断言，不放宽校验，不把实现后的回归补测记作先红后绿。覆盖默认关闭、前后窗口独立、文档边界、跨匹配重复邻行、规范化片段与长行省略、归档门禁、无效预算的严格整数边界、计数/分页/续读不变、只读快照、CLI 人读/JSON/参数错误及真实 MCP/stdio。最终 Windows 非 MCP **347 passed**、WSL2 完整 **366 passed**；发布、安装、宿主边界与真实树回填见[v0.39.0 发布验证记录](docs/evidence/v0.39.0-release-verification.md)。
+
 ## [0.38.0] - 2026-12-20
 
 ### 新增

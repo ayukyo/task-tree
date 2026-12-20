@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.37.0] - 2026-12-20
+
+### 新增
+
+- **大文档可以按逻辑行分段阅读，不必为几行内容取回整篇正文。** 新增领域方法 `TaskTree.doc_excerpt(document_id, *, revision_no=None, start_line=1, max_lines=80, include_archived=False)`、第 27 个只读 MCP 工具 `doc_excerpt` 与 CLI `task-tree excerpt`。`start_line` 从 1 开始，`max_lines` 为 1–500；可读最新修订或指定修订，窗口至多返回 `max_lines` 个逻辑行，并报告文档和修订身份、`is_latest`、`start_line`、`end_line`、`total_lines`、`returned_lines`、`omitted_lines`、`has_more` 与 `next_start_line`。
+- 正文行使用 Python `str.splitlines()` 划分，以 LF 连接并省去文档末尾换行，因此窗口是阅读结果，不是可原样回写的存储文本；需要整篇或精确原文仍用 `doc_get`。空文档的起点 1 合法并返回空窗；非空文档起点超过 `total_lines` 返回 `INVALID_ARGUMENT`（`details.field=start_line`）；非法行预算、未知文档或修订、默认归档门禁及显式 `include_archived=true` 沿用既有领域规则。查询不修改修订、任务或事件，无新表、迁移、缓存或写入口，仍为 schema v3。
+- MCP 第 27 个工具是薄封装并沿用只读、幂等、非破坏注解；CLI 透传参数，`--json` 增 `command="excerpt"`、`version`、`workspace`，人读显示窗口和下一段行号，不冒充完整正文。技能、工具参考、恢复提示、README 与项目/架构/需求/计划/开发文档同步说明分段滚动与 `doc_get` 的精确原文边界。
+
+### 测试与文档
+
+- 先补领域与 CLI 契约再运行目标测试，旧实现缺入口而真实失败；实现后修正空文档行预算边界与 CLI 人读标题断言，不把初次测试的环境或预期错误计作有效红测。MCP 契约在实现后补齐。覆盖最新与历史修订、空文档、越界起点、行预算、跨空白行分页、窗口外的 `omitted_lines`、LF 归一与末尾换行省略、归档显式包含、只读快照及真实 MCP/stdio。最终 Windows 非 MCP **339 passed**、WSL2 完整 **357 passed**，发布与回填证据见[v0.37.0 发布验证记录](docs/evidence/v0.37.0-release-verification.md)。
+
 ## [0.36.0] - 2026-12-20
 
 ### 新增

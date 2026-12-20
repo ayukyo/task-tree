@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（第 6.31 节），`v0.27.1` 修复安装冒烟清单的工具遗漏（不改变运行时工具面），`v0.28.0` 新增只读 MCP 工具 `event_list`（第 6.32 节），`v0.29.0` 在领域、MCP 与 CLI 的树总览增加分支焦点与有界子树（第 6.33 节），`v0.29.1` 补齐该契约的深度零、帮助文字与焦点绑定游标；`v0.30.0` 将叶子队列、检索与节点各分节的续页游标绑定到规范化查询范围（第 6.34 节），`v0.31.0` 让树总览游标同时绑定深度、归档与休眠选项（第 6.35 节），`v0.32.0` 让领域、MCP 与终端可按不可变修订 UUID 直接读取历史正文（第 6.36 节），`v0.33.0` 让 `node_get` 返回根到直接父节点的轻量祖先路径（第 6.37 节），`v0.34.0` 让每个祖先附带当前摘要文档的元数据指针（第 6.38 节），`v0.35.0` 让领域、MCP 与终端比较同一文档两个修订的有界文本差异（第 6.39 节），`v0.36.0` 让领域、MCP 与终端按 ID 完整读取产出与沉淀（第 6.40 节），共 26 个工具；schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（第 6.31 节），`v0.27.1` 修复安装冒烟清单的工具遗漏（不改变运行时工具面），`v0.28.0` 新增只读 MCP 工具 `event_list`（第 6.32 节），`v0.29.0` 在领域、MCP 与 CLI 的树总览增加分支焦点与有界子树（第 6.33 节），`v0.29.1` 补齐该契约的深度零、帮助文字与焦点绑定游标；`v0.30.0` 将叶子队列、检索与节点各分节的续页游标绑定到规范化查询范围（第 6.34 节），`v0.31.0` 让树总览游标同时绑定深度、归档与休眠选项（第 6.35 节），`v0.32.0` 让领域、MCP 与终端可按不可变修订 UUID 直接读取历史正文（第 6.36 节），`v0.33.0` 让 `node_get` 返回根到直接父节点的轻量祖先路径（第 6.37 节），`v0.34.0` 让每个祖先附带当前摘要文档的元数据指针（第 6.38 节），`v0.35.0` 让领域、MCP 与终端比较同一文档两个修订的有界文本差异（第 6.39 节），`v0.36.0` 让领域、MCP 与终端按 ID 完整读取产出与沉淀（第 6.40 节），`v0.37.0` 让领域、MCP 与终端按有界逻辑行窗口读取文档正文（第 6.41 节），共 27 个工具；schema v3 与写路径不变 |
 | 更新日期 | 2026-12-20 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -373,7 +373,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 
 ## 7. MCP 工具面（已实装）
 
-入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 26 个（17 个 P0 + 3 个 M3 开发版工具 + `v0.5.0` 的 `leaf_list` + `v0.27.0` 的 `doc_revisions` + `v0.28.0` 的 `event_list` + `v0.35.0` 的 `doc_diff` + `v0.36.0` 的 `output_get`、`sediment_get`）。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
+入口为 `task-tree mcp`（`task_tree.mcp_server`），通过 stdio 启动；工具定义由 `TaskTreeMCPServer._register_tools()` 注册，共 27 个（17 个 P0 + 3 个 M3 开发版工具 + `v0.5.0` 的 `leaf_list` + `v0.27.0` 的 `doc_revisions` + `v0.28.0` 的 `event_list` + `v0.35.0` 的 `doc_diff` + `v0.36.0` 的 `output_get`、`sediment_get` + `v0.37.0` 的 `doc_excerpt`）。原则是“一个工具对应一个清楚的领域动作”，不把数据库表直接暴露为增删改查。
 
 | 类别 | 工具 | 已实装作用与要点 |
 | --- | --- | --- |
@@ -381,6 +381,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 | 读取 | `node_get` | 节点元数据、有效状态、认领摘要（仅 actor/expires_at）与子节点/文档/产出/沉淀分页列表；不含文档正文。 |
 | 读取 | `doc_get` | 读取最新或指定修订的标题、正文、哈希与元数据；`document_id` 与不可变 `revision_id` 至少给一个，同给须一致，`revision_no` 与 `revision_id` 互斥；归档节点文档默认拒绝，可显式 `include_archived`。 |
 | 读取 | `doc_diff` | 比较同一文档的两个修订，返回有界统一格式文本差异及截断信息；`document_id`、`from_revision`、`to_revision` 必填，`context_lines` 默认 3（0–20）、`max_lines` 默认 80（1–500）；不写状态，归档默认拒绝。 |
+| 读取 | `doc_excerpt` | 从某文档修订按逻辑行读取有界正文窗口：`document_id` 必填，`revision_no` 可选（缺省最新），`start_line` 默认 1，`max_lines` 默认 80（1–500），`include_archived` 默认拒绝归档；返回窗口及 `has_more`/`next_start_line`，不返回整篇，只读无写入。 |
 | 读取 | `doc_revisions` | 只读修订目录元数据：`document_id`、`limit`（默认 20，1–100）、严格排他 `before`/`after`、`order`（`desc` 默认或 `asc`）与 `include_archived`；按方向返回 `next_before`/`next_after`，元数据含标题与内容 SHA-256，不读取或返回正文、正文片段，不写任何状态。 |
 | 读取 | `event_list` | 只读审计元数据：`limit`（默认 20，1–100）、严格排他 `before_seq`/`after_seq`、`order`（`desc` 默认或 `asc`）、时间窗、实体与事件类型过滤；历史标签使用 `event_actor`/`event_actors`，不改变调用身份。认领类事件只返回叶子引用，不返回认领 ID、fence、载荷或正文；不写任何状态。 |
 | 读取 | `search` | 只读检索节点、当前文档修订、产出与沉淀摘要；返回有界片段、定位信息与分页游标，默认隐藏归档子树。 |
@@ -679,3 +680,9 @@ MCP 第 24 个只读工具 `doc_diff` 以薄封装委托该领域方法，参数
 `v0.36.0` 的 `TaskTree.output_get(output_id, include_archived=False)` 与 `sediment_get(sediment_id, include_archived=False)` 在开启只读事务前以既有 `_require_id` 校验不可变 UUID、以 `require_bool` 校验归档布尔。产出查询按主键读取 `outputs.id,node_id,kind,title,summary,ref,created_by,created_at`，再查所属节点的 `archived_at`：默认归档返回 `ARCHIVED`，`details.node_id` 指向叶子；显式包含才返回 `{"output": ...}`。不连接节点资料、不选择 `claim_id/fence` 或幂等键；未知 ID 为 `NOT_FOUND`，非法布尔不做隐式字符串强转。沉淀查询按主键读取 `sediments.id,target_node_id,source_node_id,source_output_id,source_doc_revision_id,summary,created_by,created_at`，只按目标分支归档状态门禁，显式包含才返回 `{"sediment": ...}`；不连接来源节点/产出/文档，不推断来源状态或升格影响。两者无写语句、无事件、无缓存，仍 schema v3。
 
 MCP 第 25、26 个工具 `output_get`、`sediment_get` 是薄封装，必填字符串 ID、可选布尔 `include_archived=False`，沿用只读注解与领域错误信封；注册面本章从 24 增至 26，旧工具输入输出不变。CLI 新增只读 `task-tree output OUTPUT_ID [PATH] [--include-archived] [--json]`、`sediment ...`，完整打印摘要与引用、空摘要 `(empty)` 与缺失引用 `(none)`，JSON 只增加 `command/version/workspace`，缺库不初始化。技能主入口保持 ≤10000 UTF-8 字节，详细参数、归档恢复提示放在 `references/tools.md` 与 `references/recovery.md`。证据见[v0.36.0 发布验证记录](evidence/v0.36.0-release-verification.md)。
+
+## 6.41 v0.37.0 文档正文有界行窗口
+
+`TaskTree.doc_excerpt(document_id, *, revision_no=None, start_line=1, max_lines=80, include_archived=False)` 在委托完整 `doc_get` 前校验 `start_line` 为至少 1 的整数、`max_lines` 为 1–500 的整数；未知文档或修订、归档门禁与 `include_archived` 的严格布尔检查由同一读取路径保持。`doc_get` 仍返回完整正文，`doc_excerpt` 只把它的正文按 Python `str.splitlines()` 切成逻辑行并移除返回窗口的最后一层正文，保留 `revision` 身份、`latest_revision`、`is_latest` 及文档信息，不返回完整正文副本。`start_line` 允许空文档从 1 读取空窗；非空文档起点超过 `total_lines` 时返回 `INVALID_ARGUMENT`，`details.field="start_line"` 并给出起点和总行数。窗口的 `end_line` 是包含式末端，空窗为 `null`；`content` 为最多 `max_lines` 个逻辑行以 LF 连接（末尾无换行），`returned_lines` 是窗口行数，`total_lines` 是整篇逻辑行数，`omitted_lines` 为窗口外的总行数，`has_more` 判断是否还有后继，`next_start_line` 在尚有后继时是下一窗口起点，否则为 `null`。这些字段让读者只携带文档 ID、所选修订与归档意图继续滚动，不改变修订或缓存窗口；需要保留原换行或精确原文必须调用 `doc_get`。它不观测文档在两次调用间的版本需求，因为修订不可变，指定修订号即可继续同一历史版本。
+
+MCP 第 27 个只读工具 `doc_excerpt` 以薄封装委托该领域方法，必填字符串 `document_id`，可选 `revision_no`、`start_line`、`max_lines`、`include_archived`，沿用只读、幂等、非破坏注解与结构化错误信封。CLI `task-tree excerpt <document_id> [path] [--revision N] [--start-line N] [--max-lines N] [--include-archived] [--json]` 透传同一约束；`--json` 保留领域结果并附加 `command="excerpt"`、`version` 和 `workspace`，缺库返回 `NOT_FOUND` 且不初始化。人读输出身份、窗口行范围、总行数、截断/后续提示与窗口正文，提示下一次用 `--start-line <next_start_line>`，并要求仍带正确的文档 ID、修订号与归档选项。该窗口不是 diff、搜索、修订目录或精确原文回读；不写任务、文档修订或事件，无新表、迁移、缓存或写入口，schema v3 与旧工具不变。证据见[v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md)。

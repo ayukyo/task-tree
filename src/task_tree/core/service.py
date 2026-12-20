@@ -28,6 +28,7 @@ from ..limits import (
     DEFAULT_CHILDREN_LIMIT,
     DEFAULT_DIFF_CONTEXT_LINES,
     DEFAULT_DIFF_MAX_LINES,
+    DEFAULT_DOC_EXCERPT_LINES,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_EVENT_LIST_LIMIT,
@@ -46,6 +47,7 @@ from ..limits import (
     MAX_DIFF_CONTEXT_LINES,
     MAX_DIFF_LINES,
     MAX_DOC_CONTENT_LENGTH,
+    MAX_DOC_EXCERPT_LINES,
     MAX_DOC_NOTE_LENGTH,
     MAX_DONE_CRITERIA_LENGTH,
     MAX_DORMANT_AFTER_DAYS,
@@ -1608,6 +1610,68 @@ class TaskTree:
                 "omitted_lines": total - len(page),
                 "truncated": len(page) < total,
             }
+
+    def doc_excerpt(
+        self,
+        document_id: str,
+        *,
+        revision_no: int | None = None,
+        start_line: int = 1,
+        max_lines: int = DEFAULT_DOC_EXCERPT_LINES,
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        """Read a bounded window of logical lines from one document revision.
+
+        ``start_line`` is one-based and ``max_lines`` bounds the returned
+        window. Line endings are normalized to ``\\n`` and the final newline is
+        not returned; use ``doc_get`` when exact stored text is required. The
+        revision metadata contains no full body, and the read never writes.
+        """
+
+        first_line = require_int(start_line, "start_line", minimum=1)
+        line_budget = require_int(
+            max_lines,
+            "max_lines",
+            minimum=1,
+            maximum=MAX_DOC_EXCERPT_LINES,
+        )
+        fetched = self.doc_get(
+            document_id,
+            revision_no=revision_no,
+            include_archived=include_archived,
+        )
+        revision = dict(fetched["revision"])
+        logical_lines = revision.pop("content").splitlines()
+        total_lines = len(logical_lines)
+        if first_line > max(1, total_lines):
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "start_line is beyond the document's logical lines.",
+                details={
+                    "field": "start_line",
+                    "start_line": first_line,
+                    "total_lines": total_lines,
+                },
+            )
+        end_index = min(total_lines, first_line - 1 + line_budget)
+        window = logical_lines[first_line - 1 : end_index] if total_lines else []
+        returned_lines = len(window)
+        has_more = end_index < total_lines
+        return {
+            "document": fetched["document"],
+            "revision": revision,
+            "latest_revision": fetched["latest_revision"],
+            "is_latest": fetched["is_latest"],
+            "start_line": first_line,
+            "end_line": end_index if window else None,
+            "max_lines": line_budget,
+            "content": "\n".join(window),
+            "returned_lines": returned_lines,
+            "total_lines": total_lines,
+            "omitted_lines": total_lines - returned_lines,
+            "has_more": has_more,
+            "next_start_line": end_index + 1 if has_more else None,
+        }
 
     def doc_revisions(
         self,

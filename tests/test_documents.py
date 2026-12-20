@@ -368,6 +368,156 @@ def test_doc_diff_bounds_validation_archived_gate_and_read_only(tree, root_id):
     assert tree.export_snapshot()["data"] == before
 
 
+def test_doc_excerpt_returns_bounded_logical_line_windows_in_any_revision(tree, root_id):
+    first = tree.doc_create(
+        root_id,
+        title="Long guide",
+        content="  header  \r\nkeep one\r\n\r\nold\r\nfooter\r\n",
+        note="before",
+    )
+    document_id = first["document"]["id"]
+    revised = tree.doc_revise(
+        document_id,
+        base_revision=1,
+        title="Long guide revised",
+        content="header\nkeep one\nnew\nfooter\n",
+        note="after",
+    )
+
+    window = tree.doc_excerpt(
+        document_id,
+        revision_no=1,
+        start_line=2,
+        max_lines=2,
+    )
+    assert window["document"] == first["document"]
+    assert window["revision"] == first["revision"]
+    assert "content" not in window["revision"]
+    assert window["latest_revision"] == 2
+    assert window["is_latest"] is False
+    assert window["start_line"] == 2
+    assert window["end_line"] == 3
+    assert window["max_lines"] == 2
+    assert window["content"] == "keep one\n"
+    assert window["returned_lines"] == 2
+    assert window["total_lines"] == 5
+    assert window["omitted_lines"] == 3
+    assert window["has_more"] is True
+    assert window["next_start_line"] == 4
+
+    tail = tree.doc_excerpt(document_id, revision_no=1, start_line=4, max_lines=10)
+    assert tail["content"] == "old\nfooter"
+    assert tail["start_line"] == 4
+    assert tail["end_line"] == 5
+    assert tail["max_lines"] == 10
+    assert tail["returned_lines"] == 2
+    assert tail["omitted_lines"] == 3
+    assert tail["has_more"] is False
+    assert tail["next_start_line"] is None
+
+    latest = tree.doc_excerpt(document_id, start_line=2, max_lines=2)
+    assert latest["revision"] == revised["revision"]
+    assert latest["latest_revision"] == 2
+    assert latest["is_latest"] is True
+    assert latest["content"] == "keep one\nnew"
+    assert latest["end_line"] == 3
+    assert latest["total_lines"] == 4
+    assert latest["omitted_lines"] == 2
+    assert latest["has_more"] is True
+    assert latest["next_start_line"] == 4
+
+    exact_tail = tree.doc_excerpt(document_id, start_line=4, max_lines=1)
+    assert exact_tail["content"] == "footer"
+    assert exact_tail["returned_lines"] == 1
+    assert exact_tail["has_more"] is False
+    assert exact_tail["next_start_line"] is None
+
+    whole = tree.doc_excerpt(document_id)
+    assert whole["start_line"] == 1
+    assert whole["end_line"] == 4
+    assert whole["content"] == "header\nkeep one\nnew\nfooter"
+    assert whole["returned_lines"] == whole["total_lines"] == 4
+    assert whole["omitted_lines"] == 0
+    assert whole["has_more"] is False
+    assert whole["next_start_line"] is None
+    assert whole["max_lines"] == 80
+
+
+def test_doc_excerpt_validates_empty_documents_archived_and_read_only(tree, root_id):
+    empty = tree.doc_create(root_id, title="Empty", content="")
+    empty_id = empty["document"]["id"]
+    excerpt = tree.doc_excerpt(empty_id)
+    assert excerpt["revision"] == empty["revision"]
+    assert excerpt["content"] == ""
+    assert excerpt["start_line"] == 1
+    assert excerpt["end_line"] is None
+    assert excerpt["returned_lines"] == 0
+    assert excerpt["total_lines"] == 0
+    assert excerpt["omitted_lines"] == 0
+    assert excerpt["has_more"] is False
+    assert excerpt["next_start_line"] is None
+    beyond_empty = expect_error(
+        ErrorCode.INVALID_ARGUMENT, tree.doc_excerpt, empty_id, start_line=2
+    )
+    assert beyond_empty.details["field"] == "start_line"
+
+    created = tree.doc_create(root_id, title="Lines", content="one\ntwo\nthree\n")
+    document_id = created["document"]["id"]
+    archived_branch = tree.branch_add(root_id, title="Archived excerpt")
+    archived = tree.doc_create(archived_branch["id"], title="Old", content="secret\nkept\n")
+    archived_id = archived["document"]["id"]
+    tree.branch_archive(archived_branch["id"])
+    before = tree.export_snapshot()["data"]
+
+    for point in ("start_line",):
+        for bad in (0, -1, True, "2", 1.5):
+            invalid = expect_error(
+                ErrorCode.INVALID_ARGUMENT, tree.doc_excerpt, document_id, **{point: bad}
+            )
+            assert invalid.details["field"] == point
+    beyond = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_excerpt, document_id, start_line=4)
+    assert beyond.details["field"] == "start_line"
+    for bad in (0, -1, 501, False, "2", 2.5):
+        invalid = expect_error(
+            ErrorCode.INVALID_ARGUMENT, tree.doc_excerpt, document_id, max_lines=bad
+        )
+        assert invalid.details["field"] == "max_lines"
+    for bad in (0, -1, True, "1"):
+        invalid = expect_error(
+            ErrorCode.INVALID_ARGUMENT, tree.doc_excerpt, document_id, revision_no=bad
+        )
+        assert invalid.details["field"] == "revision_no"
+    invalid_bool = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_excerpt,
+        document_id,
+        include_archived="yes",
+    )
+    assert invalid_bool.details["field"] == "include_archived"
+    for bad in ("", "not-a-document", 123, True):
+        invalid = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_excerpt, bad)
+        assert invalid.details["field"] == "document_id"
+
+    archived_error = expect_error(ErrorCode.ARCHIVED, tree.doc_excerpt, archived_id)
+    assert archived_error.details == {"node_id": archived_branch["id"]}
+    included = tree.doc_excerpt(archived_id, start_line=2, max_lines=1, include_archived=True)
+    assert included["content"] == "kept"
+    assert included["returned_lines"] == 1
+    assert included["start_line"] == 2
+    assert included["end_line"] == 2
+
+    unknown_document = "00000000-0000-0000-0000-000000000000"
+    absent = expect_error(ErrorCode.NOT_FOUND, tree.doc_excerpt, unknown_document)
+    assert absent.details == {"entity": "document", "id": unknown_document}
+    missing = expect_error(ErrorCode.NOT_FOUND, tree.doc_excerpt, document_id, revision_no=2)
+    assert missing.details == {
+        "entity": "document_revision",
+        "document_id": document_id,
+        "revision_no": 2,
+    }
+    assert tree.export_snapshot()["data"] == before
+
+
 def test_revise_is_append_only_and_optimistic(tree, root_id, db_path, clock):
     created = tree.doc_create(root_id, title="Guide", content="v1 body", note="first")
     doc_id = created["document"]["id"]

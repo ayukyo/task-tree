@@ -20,6 +20,7 @@ from .limits import (
     DEFAULT_CHILDREN_LIMIT,
     DEFAULT_DIFF_CONTEXT_LINES,
     DEFAULT_DIFF_MAX_LINES,
+    DEFAULT_DOC_EXCERPT_LINES,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_EVENT_LIST_LIMIT,
@@ -524,6 +525,45 @@ def build_parser() -> argparse.ArgumentParser:
         help="Allow comparing revisions of a document from an archived branch.",
     )
     diff.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
+
+    excerpt = sub.add_parser(
+        "excerpt",
+        help="Read a bounded window of logical lines from one document revision.",
+    )
+    excerpt.add_argument("document_id", help="Document id from task-tree show.")
+    excerpt.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    excerpt.add_argument(
+        "--revision",
+        dest="revision_no",
+        type=int,
+        default=None,
+        help="Specific revision number to read; omit for the latest revision.",
+    )
+    excerpt.add_argument(
+        "--start-line",
+        type=int,
+        default=1,
+        help="One-based logical line where the returned window starts (default: 1).",
+    )
+    excerpt.add_argument(
+        "--max-lines",
+        type=int,
+        default=DEFAULT_DOC_EXCERPT_LINES,
+        help=f"Maximum logical lines returned (default: {DEFAULT_DOC_EXCERPT_LINES}).",
+    )
+    excerpt.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow reading a document from an archived branch.",
+    )
+    excerpt.add_argument(
+        "--json", action="store_true", help="Print one machine-readable JSON object."
+    )
 
     output = sub.add_parser(
         "output",
@@ -1091,6 +1131,33 @@ def _print_diff(payload: dict[str, object]) -> None:
         print(payload["diff"])
 
 
+def _print_excerpt(payload: dict[str, object]) -> None:
+    document = payload["document"]
+    revision = payload["revision"]
+    latest = payload["latest_revision"]
+    state = "latest" if payload["is_latest"] else "not latest"
+    print(f"task-tree excerpt {__version__}")
+    print(f"Workspace: {payload['workspace']}")
+    print(f"Document: {document['id']}")
+    print(f"Latest revision: {latest}")
+    print(f"Revision: {revision['revision_no']} of {latest} ({state})")
+    print(f"Revision ID: {revision['id']}")
+    print(f"Title: {revision['title']}")
+    print(f"Content SHA-256: {revision['content_sha256']}")
+    if payload["returned_lines"]:
+        print(
+            f"Lines: {payload['start_line']}-{payload['end_line']} shown of "
+            f"{payload['total_lines']} (limit {payload['max_lines']}; "
+            f"{payload['omitted_lines']} not in this window)"
+        )
+    else:
+        print(f"Lines: none (document has {payload['total_lines']} logical lines)")
+    if payload["has_more"]:
+        print(f"Next window: --start-line {payload['next_start_line']}")
+    print("Content:")
+    print(payload["content"])
+
+
 def _print_output(payload: dict[str, object]) -> None:
     output = payload["output"]
     print(f"task-tree output {__version__}")
@@ -1427,6 +1494,38 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_diff(payload)
+        return 0
+    if args.command == "excerpt":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.doc_excerpt(
+                    args.document_id,
+                    revision_no=args.revision_no,
+                    start_line=args.start_line,
+                    max_lines=args.max_lines,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            _report_error(exc, json_mode=args.json)
+            return 1
+        payload = {
+            "command": "excerpt",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_excerpt(payload)
         return 0
     if args.command == "output":
         configured = _workspace_from_argument(args.path)

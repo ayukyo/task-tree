@@ -37,6 +37,7 @@ READ_TOOLS = {
     "node_get",
     "doc_get",
     "doc_diff",
+    "doc_excerpt",
     "doc_revisions",
     "event_list",
     "search",
@@ -56,6 +57,7 @@ EXPECTED_TOOL_NAMES = [
     "node_get",
     "doc_get",
     "doc_diff",
+    "doc_excerpt",
     "doc_revisions",
     "event_list",
     "output_get",
@@ -115,6 +117,13 @@ EXPECTED_PARAMETERS = {
         "from_revision",
         "to_revision",
         "context_lines",
+        "max_lines",
+        "include_archived",
+    },
+    "doc_excerpt": {
+        "document_id",
+        "revision_no",
+        "start_line",
         "max_lines",
         "include_archived",
     },
@@ -192,6 +201,7 @@ EXPECTED_REQUIRED = {
     "node_get": ["node_id"],
     "doc_get": [],
     "doc_diff": ["document_id", "from_revision", "to_revision"],
+    "doc_excerpt": ["document_id"],
     "doc_revisions": ["document_id"],
     "event_list": [],
     "output_get": ["output_id"],
@@ -300,6 +310,113 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     descriptions = {tool.name: tool.description for tool in tools}
     assert "one-way transition" in descriptions["leaf_promote"]
     assert "no-op" in descriptions["branch_restore"]
+
+
+def test_doc_excerpt_returns_windows_and_errors_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="owner") as tree:
+        created = tree.doc_create(
+            root_id,
+            title="Long guide",
+            content="header\nkeep one\nold\nkeep two\nfooter\n",
+        )
+        document_id = created["document"]["id"]
+        tree.doc_revise(
+            document_id,
+            base_revision=1,
+            title="Long guide revised",
+            content="header\nkeep one\nnew\nkeep two\nfooter\n",
+        )
+        archived_branch = tree.branch_add(root_id, title="Archived notes")
+        archived_doc = tree.doc_create(
+            archived_branch["id"], title="Old notes", content="secret\nkept\n"
+        )
+        archived_document_id = archived_doc["document"]["id"]
+        tree.branch_archive(archived_branch["id"])
+        before = tree.export_snapshot()["data"]
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        first = _success(
+            await call(
+                "doc_excerpt",
+                document_id=document_id,
+                revision_no=1,
+                start_line=2,
+                max_lines=2,
+            )
+        )["data"]
+        assert first["document"]["id"] == document_id
+        assert first["revision"]["revision_no"] == 1
+        assert "content" not in first["revision"]
+        assert first["latest_revision"] == 2
+        assert first["is_latest"] is False
+        assert first["content"] == "keep one\nold"
+        assert first["start_line"] == 2
+        assert first["end_line"] == 3
+        assert first["returned_lines"] == 2
+        assert first["total_lines"] == 5
+        assert first["omitted_lines"] == 3
+        assert first["has_more"] is True
+        assert first["next_start_line"] == 4
+
+        second = _success(
+            await call(
+                "doc_excerpt",
+                document_id=document_id,
+                revision_no=1,
+                start_line=first["next_start_line"],
+                max_lines=2,
+            )
+        )["data"]
+        assert second["content"] == "keep two\nfooter"
+        assert second["start_line"] == 4
+        assert second["end_line"] == 5
+        assert second["returned_lines"] == 2
+        assert second["omitted_lines"] == 3
+        assert second["has_more"] is False
+        assert second["next_start_line"] is None
+
+        latest = _success(await call("doc_excerpt", document_id=document_id))["data"]
+        assert latest["revision"]["revision_no"] == 2
+        assert latest["is_latest"] is True
+        assert latest["content"] == "header\nkeep one\nnew\nkeep two\nfooter"
+        assert latest["start_line"] == 1
+        assert latest["end_line"] == 5
+        assert latest["max_lines"] == 80
+        assert latest["omitted_lines"] == 0
+        assert latest["has_more"] is False
+
+        beyond = _error(
+            await call("doc_excerpt", document_id=document_id, start_line=6),
+            "INVALID_ARGUMENT",
+        )
+        assert beyond["error"]["details"]["field"] == "start_line"
+        archived = _error(
+            await call("doc_excerpt", document_id=archived_document_id),
+            "ARCHIVED",
+        )
+        assert archived["error"]["details"] == {"node_id": archived_branch["id"]}
+        included = _success(
+            await call(
+                "doc_excerpt",
+                document_id=archived_document_id,
+                start_line=2,
+                max_lines=1,
+                include_archived=True,
+            )
+        )["data"]
+        assert included["content"] == "kept"
+        assert included["returned_lines"] == 1
+
+    _run(scenario())
+    with TaskTree.open(db_path, actor="owner") as tree:
+        assert tree.export_snapshot()["data"] == before
 
 
 def test_output_and_sediment_get_through_mcp(tmp_path: Path) -> None:

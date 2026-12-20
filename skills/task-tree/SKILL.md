@@ -21,8 +21,8 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 ## 1. 先读树，再行动
 
 1. 先读 `tree_overview` 骨架；更多节点传 `next_cursor`；截断页非全树，`active_claim` 看占用。按状态（可多选）、认领人或分支筛叶子用 `leaf_list`（默认略归档、不含凭据），不要逐叶读取；认领前用 `node_get` 核对目标。无 MCP 时用 `task-tree overview`、`task-tree leaves`、`task-tree show`、`task-tree doc`、`task-tree revision`、`task-tree revisions`、`task-tree history` 只读查看。
-2. 检索用 `search`（CLI `task-tree search`）查节点、文档、摘要；`types`/`branch_id`（subtree）先过滤。完整产出或沉淀按 ID 用 `output_get`/`sediment_get`（CLI `output`/`sediment`），不加载来源正文；归档默认隐藏。**续页游标绑定查询范围**：保留筛选、分支、节点分节与归档选项，可改 `limit`；换范围须从头读。
-3. 用 `node_get` 看节点元数据；`ancestors` 是根到父路径，每项 `summary_document` 是当前摘要元数据或 null。用 `doc_get` 读资料或摘要；修订差异用 `doc_diff`（CLI `task-tree diff`）。`node_get` 不含正文，四节游标不可互用。沉淀的 `source_doc_revision_id` 可传给 `doc_get(revision_id=...)` 或 `task-tree revision`。总览的 `archived`/`dormant` 仅提示：`dormant` 表示子树久无活动，不是禁止认领。`source_update.stale=true` 表示来源已更新；重读后决定。
+2. 检索用 `search`（CLI `task-tree search`）查节点、文档、摘要；`types`/`branch_id`/subtree先过滤。完整产出或沉淀按 ID 用 `output_get`/`sediment_get`（CLI `output`/`sediment`），不加载来源；归档隐藏。续页游标绑定范围：保留筛选、分支、节点分节与归档选项，可改 `limit`；换范围须重读。
+3. 用 `node_get` 看元数据；`ancestors` 是根到父路径，每项 `summary_document` 是当前摘要元数据或 null。用 `doc_get` 读资料或摘要；大文档用 `doc_excerpt`（CLI `task-tree excerpt`）按行读窗口，`next_start_line` 续读，精确原文仍用 `doc_get`。修订差异用 `doc_diff`（CLI `task-tree diff`）。它不含正文，四节游标勿混用。沉淀的 `source_doc_revision_id` 可传给 `doc_get(revision_id=...)` 或 `task-tree revision`。总览的 `archived`/`dormant` 仅作提示；`dormant` 不禁止认领。`source_update.stale=true` 表示来源已更新，先重读。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：
    - 用 `branch_add` 在主干或分支下建立长期主题；一次只建必要的层级。
    - 用 `leaf_add` 在分支下建立有边界的任务，标题必填，尽量补全 `brief` 与可检验的 `done_criteria`。内核也允许在主干直接建叶子，但为保持主干是共性底座，默认先建或选择合适分支，不要把一次性任务直接堆在主干。
@@ -43,13 +43,13 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 2. 关键结论、文件位置、提交、测试证据或外部链接，用 `output_add` 记到当前叶子；`ref` 只写真实、可再次定位的引用，不写密钥或凭证。
 3. 阶段成果一到就记录，不要只留到最后。`output_add` 不改变叶子状态；做完实际工作和验证前，不声称完成。
 4. 其他会话可能正在改其他叶子或文档。做关键决定前重新读取相关节点；不要假定开工时看到的摘要仍然最新。
-5. 写入超时后重试 `output_add` 或 `sediment_add` 时使用同一个 `idempotency_key`：参数完全相同会返回首次结果，不重复追加；参数不同会得到 `IDEMPOTENCY_CONFLICT`，先查现有记录，不要换键盲目重写。
+5. 写入超时后重试 `output_add` 或 `sediment_add`，使用同一个 `idempotency_key`：参数完全相同返回首次结果，不重复追加；参数不同得到 `IDEMPOTENCY_CONFLICT`，先查现有记录，别换键重写。
 
 ## 4. 把可复用结论沉淀回去
 
 1. 能帮助后续任务的结论，用 `sediment_add` 记录到所属分支，必要时记录到主干。`target_node_id` 必须是未归档的分支或主干；`source_node_id` 是来源叶子或已升格的分支。
 2. `source_output_id` 与 `source_doc_revision_id` 二选一，指向真实来源；`summary` 写边界清楚、可复用的结论，不复制整篇聊天记录。
-3. 完成叶子不会自动更新分支摘要或主干文档。若需要改摘要/共性资料，先用 `doc_get` 读最新修订，再在获得用户或资料维护者授权后用 `doc_revise` 基于 `base_revision` 提交完整新修订；保留旧修订，不覆盖历史。
+3. 完成叶子不会自动更新分支摘要或主干文档。若需要改摘要/共性资料，先用 `doc_get` 读最新修订，再在获得用户授权后用 `doc_revise` 基于 `base_revision` 提交完整新修订；保留旧修订，不覆盖历史。
 4. `role="summary"` 可以建在主干或分支上，每个节点只有一个摘要文档，后续用新修订更新；叶子不能创建摘要文档，只能使用 `role="material"`。
 5. 未获授权时，只用 `sediment_add` 留下结论并告诉用户需要谁来决定摘要或主干是否更新。
 
@@ -76,6 +76,6 @@ MCP 结果以 `ok` 区分成功/失败，失败时看稳定的 `error.code`；`m
 
 ## 边界
 
-- 不直接写 `.task-tree/tree.db`，不伪造工具结果，不把 `claim_id` 当密码到处传播，也不声称提示词能替代内核的独占认领与 fencing。
+- 不直接写 `.task-tree/tree.db`，不伪造工具结果，不把 `claim_id` 当密码到处传播，也不声称提示词可替代内核的独占认领与 fencing。
 - 不因为拿到叶子凭证就获得额外权限：用户与宿主没有授权的部署、推送、外部写入仍然不能做。
 - 多个会话可以并行做不同叶子；不要悄悄改别人正在做的叶子来“帮忙”。

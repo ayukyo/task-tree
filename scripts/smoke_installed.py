@@ -29,6 +29,7 @@ EXPECTED_TOOLS = [
     "node_get",
     "doc_get",
     "doc_diff",
+    "doc_excerpt",
     "doc_revisions",
     "event_list",
     "output_get",

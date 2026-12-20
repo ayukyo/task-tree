@@ -23,7 +23,7 @@ from pydantic import Field, ValidationError
 from . import __version__
 from .core.service import TaskTree
 from .errors import ErrorCode, TaskTreeError
-from .limits import MAX_ACTOR_LENGTH
+from .limits import DEFAULT_DOC_EXCERPT_LINES, MAX_ACTOR_LENGTH
 
 logger = logging.getLogger("task_tree.mcp")
 
@@ -580,6 +580,50 @@ class TaskTreeMCPServer(MCPServer):
                     from_revision=from_revision,
                     to_revision=to_revision,
                     context_lines=context_lines,
+                    max_lines=max_lines,
+                    include_archived=include_archived,
+                )
+            )
+
+        @server.tool(
+            name="doc_excerpt",
+            description=(
+                "Read a bounded window of logical lines from one document revision without "
+                "returning the full body. Content uses LF newlines and omits the document's "
+                "final newline. Use start_line and next_start_line to continue, or doc_get "
+                "for the exact raw body. Returns revision metadata without a second content copy."
+            ),
+            annotations=_read_annotations("Read a bounded document line window"),
+            structured_output=False,
+        )
+        def doc_excerpt(
+            document_id: Annotated[str, Field(description="Document id from node_get.")],
+            revision_no: Annotated[
+                int | None,
+                Field(description="Positive revision number; omit for the latest revision."),
+            ] = None,
+            start_line: Annotated[
+                int,
+                Field(description="First logical line to return (1-based; default 1)."),
+            ] = 1,
+            max_lines: Annotated[
+                int,
+                Field(
+                    description=(
+                        "Maximum logical lines returned in this window (1-500; default 80)."
+                    )
+                ),
+            ] = DEFAULT_DOC_EXCERPT_LINES,
+            include_archived: Annotated[
+                bool,
+                Field(description="Allow reading a document from an archived node."),
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.doc_excerpt(
+                    document_id,
+                    revision_no=revision_no,
+                    start_line=start_line,
                     max_lines=max_lines,
                     include_archived=include_archived,
                 )

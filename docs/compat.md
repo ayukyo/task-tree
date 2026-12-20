@@ -303,6 +303,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.36.0` 让 `TaskTree.output_get`/`sediment_get`、第 25/26 个只读 MCP 工具与 CLI `output`/`sediment` 按不可变 ID 完整读取摘要与引用，不加载父节点或来源正文、不泄漏认领凭据。产出取所属叶子归档门禁；沉淀仅看目标分支，来源归档或升格不隐藏结论；显式包含才读归档目标。非法/未知 ID 沿用结构化错误，只读无事件，仍 schema v3。领域和 CLI 首红后绿，MCP/技能在实现后补齐；最终本地验证、安装、宿主边界与真实树回填见[v0.36.0 发布验证记录](evidence/v0.36.0-release-verification.md)。
 
+### v0.37.0 文档正文有界行窗口（2026-12-20）
+
+`v0.37.0` 让领域 `TaskTree.doc_excerpt`、第 27 个只读 MCP 工具 `doc_excerpt` 与 CLI `excerpt` 按逻辑行返回有界正文窗口、总行数与 `next_start_line`；LF 归一且省去末尾换行，不替代 `doc_get` 的精确原文。领域与 CLI 先红后绿，MCP 与技能在实现后补齐；仍 27 个工具、schema v3，无新表、迁移或写入口。本地 Windows 非 MCP **339 passed**、WSL2 完整 **357 passed**，发布、安装、宿主边界与真实树回填见[v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md)。
+
 ### v0.32.0 按不可变修订 ID 读取历史正文（2026-12-20）
 
 `v0.32.0` 让 `TaskTree.doc_get`、MCP `doc_get` 与终端 `revision` 接受不可变修订 UUID。`revision_id` 可单独定位所属文档并读取当时修订；与 `document_id` 同用时须匹配，`revision_no` 与 `revision_id` 互斥；归档门禁、响应形状、旧按文档读取与只读性质保持，仍 23 个 MCP 工具、schema v3，不增写入口。完整源码基线、失败尝试、验证范围、分发、安装、宿主与真实树回填见[v0.32.0 发布验证记录](evidence/v0.32.0-release-verification.md)。

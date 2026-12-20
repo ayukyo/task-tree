@@ -713,6 +713,40 @@ class TaskTree:
         return row
 
     @staticmethod
+    def _latest_leaf_finish_times(
+        conn: Any, project_id: str, node_id: str | None = None
+    ) -> dict[str, str]:
+        """Return only each leaf's latest terminal event timestamp.
+
+        Finish receipts retain their event timestamp, while the event payload
+        contains claim credentials and an optional private closing note. Read
+        models therefore project ``created_at`` alone and never parse or return
+        the payload. Reopening followed by another finish selects the newer
+        event by append sequence; callers still decide whether the node is
+        currently terminal.
+        """
+
+        sql = """
+            SELECT entity_id, created_at
+            FROM events
+            WHERE seq IN (
+                SELECT MAX(seq)
+                FROM events
+                WHERE project_id = ?
+                  AND entity_type = 'node'
+                  AND type = 'leaf.finished'
+        """
+        params: tuple[str, ...] = (project_id,)
+        if node_id is not None:
+            sql += " AND entity_id = ?"
+            params += (node_id,)
+        sql += " GROUP BY entity_id)"
+        return {
+            event["entity_id"]: event["created_at"]
+            for event in conn.execute(sql, params).fetchall()
+        }
+
+    @staticmethod
     def _node_dict(row: Any) -> dict[str, Any]:
         kind = row["kind"]
         source = None
@@ -1317,6 +1351,7 @@ class TaskTree:
                     "expires_at": claim["expires_at"],
                 }
 
+            finish_times = self._latest_leaf_finish_times(conn, project["id"])
             matches: list[dict[str, Any]] = []
             for row in all_rows:
                 if row["kind"] != "leaf":
@@ -1342,6 +1377,11 @@ class TaskTree:
                         "archived": archived,
                         "active_claim": claim,
                         "updated_at": row["updated_at"],
+                        "closed_at": (
+                            finish_times.get(row["id"])
+                            if row["effective_status"] in TERMINAL_STATUSES
+                            else None
+                        ),
                     }
                 )
 
@@ -1429,6 +1469,7 @@ class TaskTree:
                 )
 
             active_claim = None
+            closed_at = None
             if row["kind"] == "leaf":
                 claim = conn.execute(
                     """
@@ -1443,6 +1484,10 @@ class TaskTree:
                         "actor": claim["actor"],
                         "expires_at": claim["expires_at"],
                     }
+                if row["effective_status"] in TERMINAL_STATUSES:
+                    closed_at = self._latest_leaf_finish_times(
+                        conn, row["project_id"], node_key
+                    ).get(node_key)
 
             child_sql = _NODE_SELECT + " WHERE n.parent_id = ?"
             if not include_archived:
@@ -1532,6 +1577,7 @@ class TaskTree:
                 "node": self._node_dict(row),
                 "ancestors": ancestors,
                 "effective_status": row["effective_status"],
+                "closed_at": closed_at,
                 "active_claim": active_claim,
                 "source_update": source_update,
                 "children": _section(

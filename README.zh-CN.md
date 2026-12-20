@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.43.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.44.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.43.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.43.0" task-tree`。
+版本命令应输出 `task-tree 0.44.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.44.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -139,8 +139,8 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 | 命令 | 用途 |
 | --- | --- |
 | `task-tree overview [path]` | 以人读形式查看可见的主干、分支和叶子，可限制深度与数量。`--branch <分支ID>` 聚焦一个分支并只统计该子树。 |
-| `task-tree leaves [path] --status open --status blocked` | 查看工作队列。可重复 `--status` 同时匹配多个状态。 |
-| `task-tree show <node-id> [path]` | 查看单个节点的祖先路径、有效状态、子节点、文档元数据、产出和沉淀。 |
+| `task-tree leaves [path] --status open --status blocked` | 查看工作队列。可重复 `--status` 同时匹配多个状态；终态行还会显示派生完成时间 `closed_at`。 |
+| `task-tree show <node-id> [path]` | 查看单个节点的祖先路径、有效状态、子节点、文档元数据、产出和沉淀；终态叶子还会显示派生的完成时间。 |
 | `task-tree doc <document-id> [path] [--revision N]` | 读取文档正文，默认读取最新修订。 |
 | `task-tree diff <document-id> [path] --from-revision N --to-revision N` | 比较同一文档的两个修订，返回有界的统一格式文本差异。需要时可加 `--context`、`--max-lines`、`--include-archived`。 |
 | `task-tree excerpt <document-id> [path] --start-line N --max-lines N` | 只读取一个修订的有限逻辑行窗口，不打印整篇正文。按返回的 `next_start_line` 传给下一次 `--start-line`；需要精确原文时用 `doc`。 |
@@ -162,7 +162,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.43.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **29 个 MCP 工具**，schema 为 v3。`doc_outline` 只读列出某个文档修订的有界 Markdown ATX 与单行 Setext 标题而不返回正文：每项含一基逻辑行号、1–6 级层级、规范化且至多 200 字符的单行标题预览，以及闭区间 `section_end_line`。ATX 标题取自身行；单行 Setext 标题取紧邻上方的普通文本行，等号或连字符下划线分别表示 1 或 2 级。可选 `min_level` 与 `max_level` 是 1–6 的严格整数，默认分别为 1 与 6，且必须满足 `min_level <= max_level`；它们在计数与分页之前只保留该闭区间级别的标题，响应回显规范化边界。`section_end_line` 是后续第一个同级或更高级标题的前一行，无则取文档最后逻辑行；它始终由整篇修订的完整已识别标题结构计算，因此级别筛选、起点与分页都不会缩短父章节。可从 `start_line`（默认 1）起读取，每次至多返回 100 个标题（默认 20），可用 `revision_no` 固定历史修订或显式包含归档文档；沿 `next_start_line` 续读时保留同一修订号与两个级别边界。命令行接受 `--min-level`/`--max-level`，显示每个标题的闭区间行范围，并在级别范围非默认时显示当前范围。它是轻量结构预览而非完整 Markdown 解析器：不承诺识别多行 Setext、列表项文本或缩进/围栏代码与引用中的标题，也不专门解析 HTML 结构或渲染行内 Markdown；需要精确文本仍用 `doc_excerpt` 或 `doc_get`。读取不写事件、表、迁移或任何写入路径。既有可带可选有界邻接上下文的 `doc_find`、`doc_diff`、不可变修订读取、`output_get`、`sediment_get`、祖先摘要文档指针、归档门禁及绑定查询的续页游标继续可用。各版本范围与未验证边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
+**v0.44.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **29 个 MCP 工具**，schema 为 v3。已完成或已放弃的叶子现在会在 `leaf_list` 每项、`node_get` 顶层，经两个同名 MCP 工具以及 CLI `leaves`/`show` 暴露可空的 `closed_at`。它是按追加序号选出的最新一次 `leaf.finished` 事件的 UTC 时间戳，只投影事件时间，不返回认领凭据或关闭备注。待办、进行中、阻塞、重开或已升格的节点为 `null`；没有完成事件的旧终态叶子也为 `null`；重开后再完成则取较新的完成事件。它是当前状态的派生读模型，不是永久不变的关闭日期，也不会改写 `updated_at`、修订、事件或旧库。筛选、排序、分页、归档可见性、认领摘要和既有字段保持不变。既有能力仍可用，包括保守识别 Markdown ATX 与单行 Setext、返回整篇计算的 `section_end_line` 并可按闭区间 `min_level`/`max_level` 筛选的 `doc_outline`，以及可带可选有界邻接上下文的 `doc_find`、`doc_diff`、不可变修订读取、`output_get`、`sediment_get` 与祖先摘要文档元数据。读取不写事件、表、迁移或任何写入路径。各版本范围与边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

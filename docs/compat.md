@@ -307,6 +307,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.37.0` 让领域 `TaskTree.doc_excerpt`、第 27 个只读 MCP 工具 `doc_excerpt` 与 CLI `excerpt` 按逻辑行返回有界正文窗口、总行数与 `next_start_line`；LF 归一且省去末尾换行，不替代 `doc_get` 的精确原文。领域与 CLI 先红后绿，MCP 与技能在实现后补齐；仍 27 个工具、schema v3，无新表、迁移或写入口。本地 Windows 非 MCP **339 passed**、WSL2 完整 **357 passed**，发布、安装、宿主边界与真实树回填见[v0.37.0 发布验证记录](evidence/v0.37.0-release-verification.md)。
 
+### v0.44.0 终态叶子完成时间读模型（2026-12-20）
+
+`v0.44.0` 在既有 `TaskTree.leaf_list` 每项和 `node_get` 顶层增加可空 `closed_at`，MCP 同名只读工具与 CLI `leaves`/`show` 同步，是向后兼容的响应字段增量。当前为 `done`/`dropped` 时投影最新 `leaf.finished` 事件按最大序号的 UTC 时间，只读事件时间、不读载荷；非终态、旧记录无事件、重开或升格为 `null`，再次完成后取新值。它是可随状态改变而隐藏的派生读模型，不替代 `updated_at`，不补写旧库，仍 29 工具、schema v3，无新表、迁移或写入口，筛选、计数、分页、归档、认领摘要与旧客户端字段兼容。领域、CLI、真实 MCP/stdio 与技能回归边界见[v0.44.0 发布验证记录](evidence/v0.44.0-release-verification.md)。
+
 ### v0.43.0 只读文档大纲按标题级别闭区间筛选（2026-12-20）
 
 `v0.43.0` 为 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 增加可选 `min_level`/`max_level`（CLI `--min-level`/`--max-level`，严格 1–6、默认 1/6、min 不大于 max），是向后兼容的参数与响应字段增量。级别范围在计数与分页前筛选标题，响应回显规范化边界；`section_end_line` 仍按整篇完整未筛选标题计算，过滤不截断父节。空文档/无匹配范围返回空列表，默认调用保持旧结果与字段，续读保留同一修订、两边界与归档选项，CLI 人读仅非默认范围显示级别。错误边界、历史/归档、只读快照及真实 MCP/stdio 回归见[v0.43.0 发布验证记录](evidence/v0.43.0-release-verification.md)。

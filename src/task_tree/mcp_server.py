@@ -370,7 +370,9 @@ class TaskTreeMCPServer(MCPServer):
                 "details. Filters by one or several effective statuses, current active claimant, or a branch "
                 "and all its descendant branches; filters are AND-combined. Returns blocked "
                 "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
-                "with stable creation-order pagination. Archived leaves and subtrees are hidden "
+                "with stable creation-order pagination. Each item also carries closed_at: the "
+                "latest leaf.finished event time for currently done or dropped leaves, otherwise "
+                "null. Archived leaves and subtrees are hidden "
                 "by default; dormant hints and full criteria are not included."
             ),
             annotations=_read_annotations("List leaves"),
@@ -442,7 +444,8 @@ class TaskTreeMCPServer(MCPServer):
             description=(
                 "Read one node's metadata, ordered root-to-parent ancestor briefs, "
                 "each with current summary-document metadata or null, "
-                "effective status, active claim summary, and "
+                "effective status, terminal closure time (closed_at, derived without exposing "
+                "event payloads; null for nonterminal nodes and branches), active claim summary, and "
                 "paginated lists of child nodes, document metadata, outputs and sediments. "
                 "Document bodies are not included; use doc_get with the returned summary "
                 "document id. For a leaf created from a "

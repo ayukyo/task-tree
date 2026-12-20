@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.44.0] - 2026-12-20
+
+### 新增
+
+- **查看已完成或已放弃的叶子时，现在能直接看到它的完成时间，不必再翻审计事件或从更新时间猜测。** `TaskTree.leaf_list` 的每项和 `TaskTree.node_get` 的顶层新增可空只读字段 `closed_at`；MCP `leaf_list`/`node_get` 的响应和 CLI `leaves`/`show` 同步透传，终态的人读行也会显示派生完成时间。它在当前有效状态为 `done` 或 `dropped` 时，取该叶最新一条 `leaf.finished` 事件按追加序号胜出的 `created_at`（UTC）；不解析或返回事件载荷，不暴露 `claim_id`、fence 或关闭备注。
+- 非终态、无完成事件的旧终态叶子、已重开或已升格的节点返回 `null`；重开后再次完成取新的完成事件。`closed_at` 是当前状态的派生读模型，可能随重开而从有值变回 `null`，不等于 `updated_at`，也不保证永久不变；不补写旧库、不新增表、迁移、事件或写入口。有效状态、筛选、计数、创建顺序分页、归档规则、认领摘要与所有旧字段保持兼容，仍 29 个 MCP 工具、schema v3。
+
+### 测试与文档
+
+- 先扩充领域、CLI、真实 MCP/stdio 与技能契约，旧实现缺 `closed_at` 而失败；实现后不放宽断言，并修正旧精确字段集测试以接纳新增顶层字段。覆盖 done/dropped 与 null 边界、最新完成事件、重开后隐藏并再次完成取新时间、归档后显式回读、升格、同页混合状态、不泄漏凭据与备注、只读快照及 CLI JSON/人读/MCP 一致性；既有筛选、分页与归档回归通过。最终 Windows 非 MCP **358 passed**、WSL2 完整（含真实 MCP/stdio）**379 passed**；发布、安装、宿主边界与真实树回填见[v0.44.0 发布验证记录](docs/evidence/v0.44.0-release-verification.md)。
+
 ## [0.43.0] - 2026-12-20
 
 ### 新增

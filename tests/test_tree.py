@@ -70,6 +70,7 @@ def test_node_get_returns_root_to_parent_ancestors(tree, root_id):
     assert set(root_detail) == {
         "node",
         "effective_status",
+        "closed_at",
         "active_claim",
         "source_update",
         "ancestors",

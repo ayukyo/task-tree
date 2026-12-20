@@ -2681,3 +2681,85 @@ def test_node_get_ancestors_include_summary_pointer_through_mcp(tmp_path: Path) 
         assert document["revision"]["content"] == "Read this shared context first."
 
     _run(scenario())
+
+
+def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    async def scenario() -> None:
+        parameters = StdioServerParameters(
+            command=sys.executable,
+            args=[
+                "-m",
+                "task_tree",
+                "mcp",
+                "--workspace",
+                str(workspace),
+                "--actor",
+                "mcp-closed-at",
+            ],
+            cwd=str(workspace),
+            env=_stdio_environment(),
+        )
+        async with (
+            stdio_client(parameters) as (read_stream, write_stream),
+            ClientSession(read_stream, write_stream, read_timeout_seconds=15.0) as session,
+        ):
+            await session.initialize()
+            listed = await session.list_tools()
+            tools = {tool.name: tool for tool in listed.tools}
+            assert list(tools) == EXPECTED_TOOL_NAMES
+            assert "closed_at" in tools["leaf_list"].description
+            assert "closed_at" in tools["node_get"].description
+
+            async def call(name: str, **arguments: Any) -> Any:
+                return await session.call_tool(name, arguments)
+
+            branch = _success(await call("branch_add", parent_id=root_id, title="MCP delivery"))[
+                "data"
+            ]
+            leaf = _success(
+                await call("leaf_add", parent_id=branch["id"], title="Finished over stdio")
+            )["data"]
+            before = _success(await call("node_get", node_id=leaf["id"]))["data"]
+            assert before["closed_at"] is None
+            claim = _success(await call("leaf_claim", leaf_id=leaf["id"]))["data"]
+            finished = _success(
+                await call(
+                    "leaf_finish",
+                    leaf_id=leaf["id"],
+                    claim_id=claim["claim_id"],
+                    fence=claim["fence"],
+                    outcome="done",
+                    closing_note="MCP-PRIVATE-NOTE",
+                )
+            )["data"]
+            finished_at = finished["closed_at"]
+
+            detail = _success(await call("node_get", node_id=leaf["id"]))["data"]
+            assert detail["effective_status"] == "done"
+            assert detail["closed_at"] == finished_at
+            assert "closed_at" not in detail["node"]
+            listed_done = _success(await call("leaf_list", status="done"))["data"]
+            assert [(item["id"], item["closed_at"]) for item in listed_done["leaves"]] == [
+                (leaf["id"], finished_at)
+            ]
+            serialized = json.dumps([detail, listed_done])
+            assert claim["claim_id"] not in serialized
+            assert '"fence"' not in serialized
+            assert '"closing_note"' not in serialized
+            assert "MCP-PRIVATE-NOTE" not in serialized
+
+            _success(await call("leaf_reopen", leaf_id=leaf["id"]))
+            reopened = _success(await call("node_get", node_id=leaf["id"]))["data"]
+            assert reopened["effective_status"] == "open"
+            assert reopened["closed_at"] is None
+            reopened_queue = _success(await call("leaf_list", status="open"))["data"]
+            assert (
+                next(item for item in reopened_queue["leaves"] if item["id"] == leaf["id"])[
+                    "closed_at"
+                ]
+                is None
+            )
+
+    _run(scenario())

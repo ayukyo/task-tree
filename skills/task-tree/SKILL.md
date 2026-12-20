@@ -20,8 +20,8 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 ## 1. 先读树，再行动
 
-1. 先读 `tree_overview` 骨架；更多节点传 `next_cursor`；截断页非全树，`active_claim` 看占用。按状态（可多选）、认领人或分支筛叶子用 `leaf_list`（默认略归档、不含凭据），不要逐叶读取；认领前用 `node_get` 核对目标。无 MCP 时用 `task-tree overview`、`task-tree leaves`、`task-tree show`、`task-tree doc`、`task-tree revision`、`task-tree revisions`、`task-tree history` 只读查看。
-2. 检索用 `search`（CLI `task-tree search`）查节点、文档、摘要；`types`/`branch_id`/subtree先过滤。完整产出或沉淀按 ID 用 `output_get`/`sediment_get`（CLI `output`/`sediment`），不加载来源；归档隐藏。续页游标绑定范围：保留筛选、分支、节点分节与归档选项，可改 `limit`；换范围须重读。
+1. 先读 `tree_overview` 骨架；更多节点传 `next_cursor`；截断页非全树，`active_claim` 看占用。按状态（可多选）筛叶子用 `leaf_list`（默认略归档、不含凭据），认领前用 `node_get` 核对。无 MCP 时用 `task-tree overview`、`task-tree leaves`、`task-tree show`、`task-tree doc`、`task-tree revision`、`task-tree revisions`、`task-tree history` 只读查看。
+2. 检索用 `search`（CLI `task-tree search`）查节点、文档、摘要；`types`/`branch_id`/subtree先过滤。完整产出或沉淀按 ID 用 `output_get`/`sediment_get`（CLI `output`/`sediment`），不加载来源；归档隐藏。续页保留筛选、分支、分节与归档选项；可改 `limit`，换范围须重读。
 3. 用 `node_get` 看元数据与 `ancestors`（根到父）、`summary_document`（摘要/null）。`doc_get` 读资料，`doc_excerpt` 按行读，`doc_find`（CLI `task-tree find`）定位匹配行；`context_lines`（0–5，默认0）加邻接预览，计数分页不变。`doc_outline`（CLI `task-tree outline`）列 ATX/单行 Setext；`min_level`/`max_level`（默认1/6）先筛级别再计数分页，`section_end_line` 仍按全篇算（含子节），跳过围栏，HTML/多行 Setext 不解析。`next_start_line`续读保留同修订号，不替代正文；差异用 `doc_diff`。四节游标勿混；沉淀的 `source_doc_revision_id` 用 `doc_get(revision_id=...)`/`task-tree revision`。总览 `archived`/`dormant` 仅提示，后者可认领；`source_update.stale=true` 先重读。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：
    - 用 `branch_add` 在主干或分支下建立长期主题；一次只建必要的层级。
@@ -55,7 +55,7 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 ## 5. 完成、升格或释放
 
-- 满足完成标准且产出已记录后，用 `leaf_finish(outcome="done", closing_note=...)`。确实不做时用 `outcome="dropped"` 并说明原因。
+- 满足完成标准且产出已记录后，用 `leaf_finish(outcome="done", closing_note=...)`。确实不做时用 `outcome="dropped"` 并说明原因。`closed_at` 取最新 `leaf.finished` 事件，重开或升格后为空；它是派生值，非永久关闭日。
 - 暂时不继续但仍是未完成任务时用 `leaf_release`，叶子回到可认领的 `open` 状态；不要用 `done` 或 `dropped` 掩盖未完成工作。
 - 未认领的叶子确有具体阻碍时可用 `leaf_block(reason=...)`；阻碍解除后若仍适合做，用 `leaf_reopen`。`leaf_reopen` 也可以把误标为完成/放弃且无有效认领的叶子重新打开。
 - 持续主题在终态且无有效认领后用 `leaf_promote` 原地升格为分支；**单向不可逆**，叶子专属字段会被清空，需要时先另存。不要升格普通一次性任务。
@@ -64,13 +64,13 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 ## 6. 导出、审阅与恢复（仅按明确请求）
 
-只经已安装的 `task-tree` CLI 或 Python 门面执行，**不是 MCP 工具**；仅在明确请求时操作，别擅自导出或外发。**JSON 是唯一可导入格式且含完整历史与活动认领凭证**，按敏感文件保管；Markdown 仅审阅、不能恢复且含内部资料。导入只接受全新/空工作区，不覆盖或合并；禁删协作者工作区或改库绕过。快照不是实时热备、同步或认证；限制见 `references/tools.md`。
+只经已安装的 `task-tree` CLI 或 Python 门面执行，**不是 MCP 工具**；仅在明确请求时操作，不擅自导出或外发。**JSON 是唯一可导入格式且含完整历史与活动认领凭证**，按敏感文件保管；Markdown 仅审阅、不能恢复且含内部资料。导入只接受全新/空工作区，不覆盖或合并；禁删协作者工作区或改库绕过。快照不是实时热备、同步或认证；限制见 `references/tools.md`。
 
 ## 7. 冲突与异常时先停写
 
 MCP 结果以 `ok` 区分成功/失败，失败时看稳定的 `error.code`；`message`/`hint` 仅辅助，不解析文案，也不在未判断前重试写入。逐错误码动作与分页/截断恢复按需读 `references/recovery.md`；参数与返回结构见 [references/tools.md](references/tools.md)，恢复速查见 [references/recovery.md](references/recovery.md)。
 
-- `CLAIM_EXPIRED`、`FENCE_STALE`、`INVALID_CLAIM`：**立即停止所有交付性写入**。不要用旧 `fence` 重试 `output_add`、`renew` 或 `finish`；重新读叶子，只有确认仍可认领且你确实要继续时才重新 `leaf_claim`，拿到新凭证。若已被接手，停止并如实报告。
+- `CLAIM_EXPIRED`、`FENCE_STALE`、`INVALID_CLAIM`：**立即停止所有交付性写入**。不要用旧 `fence` 重试；重新读叶子，确认仍可认领且确实要继续时才重新 `leaf_claim` 获取新凭证。若已被接手，停止并如实报告。
 - `REVISION_CONFLICT`、`NODE_REVISION_CONFLICT`：并发修改或版本过期。重新用 `doc_get` / `node_get` 读取最新文档或节点，审阅后用新的 `base_revision` / `revision` 提交，不盲重发旧内容。
 - 其他错误（认领占用、状态不允许、幂等冲突、归档、存储忙碌、schema 过新等）先按 `references/recovery.md` 的对应决策处理；不要盲重试、直接改库或猜测写入成功。
 

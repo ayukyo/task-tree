@@ -910,6 +910,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
         print(f"  {leaf['title']}")
         if leaf["effective_status"] == "blocked" and leaf["blocked_reason"]:
             print(f"  blocked: {leaf['blocked_reason']}")
+        if leaf["closed_at"] is not None:
+            print(f"  closed: {leaf['closed_at']}")
     if payload["truncated"]:
         print(f"More results available; next cursor: {payload['next_cursor']}")
         print(
@@ -1085,6 +1087,8 @@ def _print_show(payload: dict[str, object]) -> None:
     print(f"Revision: {node['revision']}")
     if node["archived_at"] is not None:
         print(f"Archived at: {node['archived_at']}")
+    if payload["closed_at"] is not None:
+        print(f"Closed at: {payload['closed_at']}")
     claim = payload["active_claim"]
     if claim is None:
         print("Active claim: none")

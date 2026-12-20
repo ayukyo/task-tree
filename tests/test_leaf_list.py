@@ -93,6 +93,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "archived",
         "active_claim",
         "updated_at",
+        "closed_at",
     }
     assert by_id[open_leaf["id"]]["effective_status"] == "open"
     assert by_id[open_leaf["id"]]["active_claim"] is None

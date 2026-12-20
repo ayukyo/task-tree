@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.35.0] - 2026-12-20
+
+### 新增
+
+- **直接查看两版文档的文本差异，不必并排读两份完整正文。** 新增领域方法 `TaskTree.doc_diff(document_id, from_revision=..., to_revision=..., context_lines=3, max_lines=80, include_archived=False)`、第 24 个只读 MCP 工具 `doc_diff` 和 CLI `task-tree diff <document-id> [path] --from-revision N --to-revision N`。它读取同一文档的两个修订，以 Python 标准库 `difflib.unified_diff` 返回带 `rN` 文件标签、增删行和上下文的文本差异；比较方向是 `from_revision` → `to_revision`，不要求修订号递增。
+- 差异是逐行文本比较，不是语义 diff、审查结论或合并工具。`context_lines` 取 0–20、`max_lines` 取 1–500；`diff` 最多返回 `max_lines` 行，完整差异行数另存于 `total_lines`，并给出 `changed`、`returned_lines`、`omitted_lines`、`truncated`。相同修订或同文异号得到空差异；不等修订仍可能无文本差异。未知修订沿用 `NOT_FOUND`，非法参数沿用 `INVALID_ARGUMENT`，归档文档默认拒绝且不泄漏正文；显式 `include_archived=true` 才比较归档资料。仍为 schema v3，无新表、迁移、写入口或修订内容修改。
+- CLI 的 `--json` 输出领域结果与 `command="diff"`、`version`、`workspace`；人读显示比较方向、修订号、上下文、差异行数和截断提示。`--from-revision` 与 `--to-revision` 缺少所需值时由 argparse 拒绝，即使带 `--json` 也返回结构化错误且不初始化缺失工作区。技能文档、工具参考与恢复提示同步说明差异容量和门禁边界。
+
+### 测试与文档
+
+- 先以失败的领域与 CLI 测试锁定缺失的 `doc_diff`，再实现服务与终端；MCP 正例与技能工具面在实现后补齐，不记为先红后绿。回归覆盖定向新增/删除、反向比较、同文异号、相同修订、修订缺失、上下文与最大行限制、截断计数、归档门禁及 CLI 人读/JSON 错误。Windows 非 MCP 331 passed，WSL2 完整 347 passed，发布与回填证据见[v0.35.0 发布验证记录](docs/evidence/v0.35.0-release-verification.md)。
+
 ## [0.34.0] - 2026-12-20
 
 ### 新增

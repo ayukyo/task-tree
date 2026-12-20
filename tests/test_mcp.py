@@ -35,6 +35,7 @@ READ_TOOLS = {
     "leaf_list",
     "node_get",
     "doc_get",
+    "doc_diff",
     "doc_revisions",
     "event_list",
     "search",
@@ -51,6 +52,7 @@ EXPECTED_TOOL_NAMES = [
     "leaf_list",
     "node_get",
     "doc_get",
+    "doc_diff",
     "doc_revisions",
     "event_list",
     "branch_add",
@@ -103,6 +105,14 @@ EXPECTED_PARAMETERS = {
         "include_archived",
     },
     "doc_get": {"document_id", "revision_no", "revision_id", "include_archived"},
+    "doc_diff": {
+        "document_id",
+        "from_revision",
+        "to_revision",
+        "context_lines",
+        "max_lines",
+        "include_archived",
+    },
     "doc_revisions": {
         "document_id",
         "limit",
@@ -174,6 +184,7 @@ EXPECTED_REQUIRED = {
     "leaf_list": [],
     "node_get": ["node_id"],
     "doc_get": [],
+    "doc_diff": ["document_id", "from_revision", "to_revision"],
     "doc_revisions": ["document_id"],
     "event_list": [],
     "branch_add": ["parent_id", "title"],
@@ -717,6 +728,67 @@ def test_all_tools_workflow_guards_and_persistence(tmp_path: Path) -> None:
         assert latest_by_id["document"]["id"] == document_id
         assert latest_by_id["revision"]["revision_no"] == 2
         assert latest_by_id["is_latest"] is True
+        diff = _success(
+            await call(
+                "doc_diff",
+                document_id=document_id,
+                from_revision=1,
+                to_revision=2,
+                context_lines=1,
+            )
+        )["data"]
+        assert diff["changed"] is True
+        assert diff["document"]["id"] == document_id
+        assert diff["from_revision"]["revision_no"] == 1
+        assert diff["to_revision"]["revision_no"] == 2
+        assert "content" not in diff["from_revision"]
+        assert "content" not in diff["to_revision"]
+        assert diff["diff"].splitlines()[:2] == ["--- r1", "+++ r2"]
+        assert "-Version one body." in diff["diff"]
+        assert "+Version two body." in diff["diff"]
+        assert diff["truncated"] is False
+        clipped = _success(
+            await call(
+                "doc_diff",
+                document_id=document_id,
+                from_revision=1,
+                to_revision=2,
+                context_lines=1,
+                max_lines=3,
+            )
+        )["data"]
+        assert clipped["returned_lines"] == 3
+        assert clipped["truncated"] is True
+        assert clipped["diff"] == "\n".join(diff["diff"].splitlines()[:3])
+        no_change = _success(
+            await call(
+                "doc_diff",
+                document_id=document_id,
+                from_revision=2,
+                to_revision=2,
+            )
+        )["data"]
+        assert no_change["changed"] is False
+        assert no_change["diff"] == ""
+        _error(
+            await call(
+                "doc_diff",
+                document_id=document_id,
+                from_revision=1,
+                to_revision=2,
+                context_lines=21,
+            ),
+            "INVALID_ARGUMENT",
+        )
+        _error(
+            await call(
+                "doc_diff",
+                document_id=document_id,
+                from_revision=1,
+                to_revision=99,
+            ),
+            "NOT_FOUND",
+        )
         _error(await call("doc_get"), "INVALID_ARGUMENT")
         _error(
             await call("doc_get", revision_id=first_revision_id, revision_no=1),

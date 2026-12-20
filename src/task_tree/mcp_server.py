@@ -537,6 +537,55 @@ class TaskTreeMCPServer(MCPServer):
             )
 
         @server.tool(
+            name="doc_diff",
+            description=(
+                "Compare two numbered revisions of one document as a bounded, read-only "
+                "unified line diff. Returns revision metadata without bodies, deterministic "
+                "r<n> headers, and hunk statistics. Line endings and final-newline-only "
+                "differences are ignored; compare content_sha256 for raw byte equality. "
+                "Use doc_revisions to discover revision numbers and doc_get to read a body."
+            ),
+            annotations=_read_annotations("Compare document revisions"),
+            structured_output=False,
+        )
+        def doc_diff(
+            document_id: Annotated[str, Field(description="Document id from node_get.")],
+            from_revision: Annotated[
+                int, Field(description="Positive revision number for the left/old side.")
+            ],
+            to_revision: Annotated[
+                int, Field(description="Positive revision number for the right/new side.")
+            ],
+            context_lines: Annotated[
+                int,
+                Field(description=("Unchanged lines shown around each change (0-20; default 3).")),
+            ] = 3,
+            max_lines: Annotated[
+                int,
+                Field(
+                    description=(
+                        "Maximum unified-diff lines returned, including headers and hunks "
+                        "(1-500; default 80). A clipped result has truncated=true."
+                    )
+                ),
+            ] = 80,
+            include_archived: Annotated[
+                bool,
+                Field(description="Allow comparing revisions of a document on an archived node."),
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.doc_diff(
+                    document_id,
+                    from_revision=from_revision,
+                    to_revision=to_revision,
+                    context_lines=context_lines,
+                    max_lines=max_lines,
+                    include_archived=include_archived,
+                )
+            )
+
+        @server.tool(
             name="doc_revisions",
             description=(
                 "List metadata for revisions of one document without returning change bodies. "

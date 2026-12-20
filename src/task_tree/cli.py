@@ -18,6 +18,8 @@ from .diagnostics import diagnose_workspace
 from .errors import ErrorCode, TaskTreeError
 from .limits import (
     DEFAULT_CHILDREN_LIMIT,
+    DEFAULT_DIFF_CONTEXT_LINES,
+    DEFAULT_DIFF_MAX_LINES,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_EVENT_LIST_LIMIT,
@@ -476,6 +478,52 @@ def build_parser() -> argparse.ArgumentParser:
     revision.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
+
+    diff = sub.add_parser(
+        "diff",
+        help="Compare two revisions of one document as a bounded read-only line diff.",
+    )
+    diff.add_argument("document_id", help="Document id from task-tree show.")
+    diff.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    diff.add_argument(
+        "--from-revision",
+        type=int,
+        required=True,
+        help="Positive revision number for the left/old side.",
+    )
+    diff.add_argument(
+        "--to-revision",
+        type=int,
+        required=True,
+        help="Positive revision number for the right/new side.",
+    )
+    diff.add_argument(
+        "--context",
+        dest="context_lines",
+        type=int,
+        default=DEFAULT_DIFF_CONTEXT_LINES,
+        help=(f"Unchanged lines around each change (default: {DEFAULT_DIFF_CONTEXT_LINES})."),
+    )
+    diff.add_argument(
+        "--max-lines",
+        type=int,
+        default=DEFAULT_DIFF_MAX_LINES,
+        help=(
+            "Maximum unified-diff lines returned, including headers and hunks "
+            f"(default: {DEFAULT_DIFF_MAX_LINES})."
+        ),
+    )
+    diff.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow comparing revisions of a document from an archived branch.",
+    )
+    diff.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
 
     revisions = sub.add_parser(
         "revisions",
@@ -979,6 +1027,30 @@ def _print_revisions(payload: dict[str, object]) -> None:
         )
 
 
+def _print_diff(payload: dict[str, object]) -> None:
+    document = payload["document"]
+    before = payload["from_revision"]
+    after = payload["to_revision"]
+    print(f"task-tree diff {__version__}")
+    print(f"Workspace: {payload['workspace']}")
+    print(f"Document: {document['id']}")
+    print(f"Latest revision: {payload['latest_revision']}")
+    print(
+        f"Comparing: r{before['revision_no']} ({before['id']}) -> "
+        f"r{after['revision_no']} ({after['id']})"
+    )
+    print(f"Changed: {'yes' if payload['changed'] else 'no (logical content lines)'}")
+    print(
+        f"Context: {payload['context_lines']}; diff lines: "
+        f"{payload['returned_lines']} shown of {payload['total_lines']} "
+        f"(limit {payload['max_lines']})"
+    )
+    if payload["truncated"]:
+        print(f"Truncated: {payload['omitted_lines']} diff lines omitted")
+    if payload["diff"]:
+        print(payload["diff"])
+
+
 def _print_history(payload: dict[str, object]) -> None:
     project = payload["project"]
     events = payload["events"]
@@ -1251,6 +1323,39 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_doc(payload)
+        return 0
+    if args.command == "diff":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.doc_diff(
+                    args.document_id,
+                    from_revision=args.from_revision,
+                    to_revision=args.to_revision,
+                    context_lines=args.context_lines,
+                    max_lines=args.max_lines,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            _report_error(exc, json_mode=args.json)
+            return 1
+        payload = {
+            "command": "diff",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_diff(payload)
         return 0
     if args.command == "revisions":
         configured = _workspace_from_argument(args.path)

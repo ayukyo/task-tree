@@ -173,6 +173,201 @@ def test_doc_get_locates_an_immutable_revision_without_its_document_id(tree, roo
     assert tree.export_snapshot()["data"] == before
 
 
+def test_doc_diff_reports_compact_unified_line_changes_and_directions(tree, root_id):
+    first = tree.doc_create(
+        root_id,
+        title="Shared notes",
+        content="header\nkeep one\nold\nkeep two\nfooter\n",
+        note="before",
+    )
+    document_id = first["document"]["id"]
+    second = tree.doc_revise(
+        document_id,
+        base_revision=1,
+        title="Shared notes revised",
+        content="header\nkeep one\nnew\nkeep two\nfooter\n",
+        note="clarify",
+    )
+    expected_diff = "\n".join(
+        [
+            "--- r1",
+            "+++ r2",
+            "@@ -2,3 +2,3 @@",
+            " keep one",
+            "-old",
+            "+new",
+            " keep two",
+        ]
+    )
+
+    diff = tree.doc_diff(document_id, from_revision=1, to_revision=2, context_lines=1)
+
+    assert diff["document"] == first["document"]
+    assert diff["latest_revision"] == 2
+    assert diff["from_revision"] == {
+        **first["revision"],
+        "revision_no": 1,
+    }
+    assert diff["from_revision"]["title"] == "Shared notes"
+    assert diff["from_revision"]["note"] == "before"
+    assert diff["to_revision"] == {
+        **second["revision"],
+        "revision_no": 2,
+    }
+    assert "content" not in diff["from_revision"]
+    assert "content" not in diff["to_revision"]
+    assert diff["context_lines"] == 1
+    assert diff["max_lines"] == 80
+    assert diff["changed"] is True
+    assert diff["diff"] == expected_diff
+    assert diff["total_lines"] == 7
+    assert diff["returned_lines"] == 7
+    assert diff["omitted_lines"] == 0
+    assert diff["truncated"] is False
+
+    reverse = tree.doc_diff(document_id, from_revision=2, to_revision=1, context_lines=1)
+    assert reverse["changed"] is True
+    assert reverse["from_revision"]["revision_no"] == 2
+    assert reverse["to_revision"]["revision_no"] == 1
+    assert reverse["diff"].splitlines()[:3] == ["--- r2", "+++ r1", "@@ -2,3 +2,3 @@"]
+    assert "-new" in reverse["diff"] and "+old" in reverse["diff"]
+
+    revised = tree.doc_revise(
+        document_id,
+        base_revision=2,
+        title="Retitled with same prose",
+        content="header\nkeep one\nnew\nkeep two\nfooter\n",
+    )
+    unchanged = tree.doc_diff(document_id, from_revision=2, to_revision=3)
+    assert unchanged["changed"] is False
+    assert unchanged["diff"] == ""
+    assert unchanged["total_lines"] == unchanged["returned_lines"] == 0
+    assert unchanged["omitted_lines"] == 0
+    assert unchanged["truncated"] is False
+    assert unchanged["from_revision"]["content_sha256"] == second["revision"]["content_sha256"]
+    assert unchanged["to_revision"]["title"] == revised["revision"]["title"]
+    assert "content" not in unchanged["to_revision"]
+
+    same = tree.doc_diff(document_id, from_revision=3, to_revision=3)
+    assert same["changed"] is False
+    assert same["diff"] == ""
+    assert same["from_revision"] == same["to_revision"]
+
+
+def test_doc_diff_bounds_validation_archived_gate_and_read_only(tree, root_id):
+    first = tree.doc_create(root_id, title="Notes", content="a\nb\nc\nd\ne\n")
+    document_id = first["document"]["id"]
+    tree.doc_revise(document_id, base_revision=1, title="Notes 2", content="a\nB\nc\nd\nAND\n")
+    full = tree.doc_diff(document_id, from_revision=1, to_revision=2)
+    assert full["total_lines"] > 8
+
+    clipped = tree.doc_diff(document_id, from_revision=1, to_revision=2, max_lines=4)
+    assert clipped["changed"] is True
+    assert clipped["diff"] == "\n".join(full["diff"].splitlines()[:4])
+    assert clipped["max_lines"] == 4
+    assert clipped["total_lines"] == full["total_lines"]
+    assert clipped["returned_lines"] == 4
+    assert clipped["omitted_lines"] == full["total_lines"] - 4
+    assert clipped["truncated"] is True
+    exact_limit = tree.doc_diff(
+        document_id,
+        from_revision=1,
+        to_revision=2,
+        max_lines=full["total_lines"],
+    )
+    assert exact_limit["truncated"] is False
+    assert exact_limit["omitted_lines"] == 0
+
+    no_context = tree.doc_diff(
+        document_id,
+        from_revision=1,
+        to_revision=2,
+        context_lines=0,
+        max_lines=500,
+    )
+    assert no_context["context_lines"] == 0
+    assert " b" not in no_context["diff"].splitlines()
+    assert no_context["truncated"] is False
+
+    archived_branch = tree.branch_add(root_id, title="Archived notes")
+    archived = tree.doc_create(archived_branch["id"], title="Old", content="one\ntwo\n")
+    archived_doc = archived["document"]["id"]
+    tree.doc_revise(archived_doc, base_revision=1, title="Old", content="one\nthree\n")
+    tree.branch_archive(archived_branch["id"])
+    before = tree.export_snapshot()["data"]
+
+    archived_error = expect_error(
+        ErrorCode.ARCHIVED,
+        tree.doc_diff,
+        archived_doc,
+        from_revision=1,
+        to_revision=2,
+    )
+    assert archived_error.details == {"node_id": archived_branch["id"]}
+    included = tree.doc_diff(
+        archived_doc,
+        from_revision=1,
+        to_revision=2,
+        include_archived=True,
+    )
+    assert included["changed"] is True
+    assert "-two" in included["diff"] and "+three" in included["diff"]
+
+    for bad in ("", "not-a-document", 123, True):
+        invalid = expect_error(
+            ErrorCode.INVALID_ARGUMENT,
+            tree.doc_diff,
+            bad,
+            from_revision=1,
+            to_revision=2,
+        )
+        assert invalid.details["field"] == "document_id"
+    for field in ("from_revision", "to_revision"):
+        for bad in (0, -1, True, "2"):
+            kwargs = {"from_revision": 1, "to_revision": 2, field: bad}
+            invalid = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_diff, document_id, **kwargs)
+            assert invalid.details["field"] == field
+    for field, bad in (
+        ("context_lines", -1),
+        ("context_lines", 21),
+        ("context_lines", True),
+        ("max_lines", 0),
+        ("max_lines", 501),
+        ("max_lines", False),
+    ):
+        kwargs = {"from_revision": 1, "to_revision": 2, "include_archived": False, field: bad}
+        invalid = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_diff, document_id, **kwargs)
+        assert invalid.details["field"] == field
+    invalid_bool = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_diff,
+        document_id,
+        from_revision=1,
+        to_revision=2,
+        include_archived="yes",
+    )
+    assert invalid_bool.details["field"] == "include_archived"
+
+    unknown_document = "00000000-0000-0000-0000-000000000000"
+    absent = expect_error(
+        ErrorCode.NOT_FOUND,
+        tree.doc_diff,
+        unknown_document,
+        from_revision=1,
+        to_revision=2,
+    )
+    assert absent.details == {"entity": "document", "id": unknown_document}
+    for field, revision_no in (("from_revision", 3), ("to_revision", 3)):
+        kwargs = {"from_revision": 1, "to_revision": 2, field: revision_no}
+        absent_revision = expect_error(ErrorCode.NOT_FOUND, tree.doc_diff, document_id, **kwargs)
+        assert absent_revision.details == {
+            "entity": "document_revision",
+            "document_id": document_id,
+            "revision_no": revision_no,
+        }
+    assert tree.export_snapshot()["data"] == before
+
+
 def test_revise_is_append_only_and_optimistic(tree, root_id, db_path, clock):
     created = tree.doc_create(root_id, title="Guide", content="v1 body", note="first")
     doc_id = created["document"]["id"]

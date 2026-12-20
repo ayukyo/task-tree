@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.34.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.35.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.34.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.34.0" task-tree`.
+The version command should print `task-tree 0.35.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.35.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -142,6 +142,7 @@ The CLI is useful for checking the tree without opening an agent session. Add `-
 | `task-tree leaves [path] --status open --status blocked` | Show the work queue. Repeat `--status` to match several states. |
 | `task-tree show <node-id> [path]` | Show one node's root-to-parent ancestor path, status, children, document metadata, outputs, and sediments. |
 | `task-tree doc <document-id> [path] [--revision N]` | Read a document revision, newest by default. |
+| `task-tree diff <document-id> [path] --from-revision N --to-revision N` | Compare two revisions of one document as a bounded unified text diff. Use `--context`, `--max-lines`, and `--include-archived` when needed. |
 | `task-tree revision <revision-id> [path]` | Read a historical revision directly from its immutable UUID without first locating its document. |
 | `task-tree revisions <document-id> [path]` | List a document's revision metadata without bodies. Add `--order asc` and revision bounds to replay oldest first. |
 | `task-tree search "release" [path] --branch <branch-id> --type document` | Search nodes, documents, outputs, and sediments. Repeat `--type` to combine kinds; `--branch` limits results to that branch subtree. |
@@ -156,7 +157,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.34.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **23 MCP tools**; schema is v3. `node_get` returns an ordered `ancestors` path from the root to the direct parent. Each ancestor carries its id, kind, title, own archive marker, and `summary_document`: metadata for the current `summary` document revision, or `null` when there is none. A caller holding only a leaf id can select the nearest shared context by metadata, then request its body explicitly with `doc_get`; material documents are not selected and bodies are never inlined. Archived ancestors can still report metadata, while reading their bodies remains gated by archive state. CLI `show` also prints one metadata-only summary line per matching ancestor. `doc_get` can locate and read one historical revision from its immutable UUID. Opaque pagination cursors remain bound to their producing query and render contexts; revision and event pages use explicit bounds. The read-only `event_list` MCP tool exposes sanitized audit metadata only. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
+**v0.35.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **24 MCP tools**; schema is v3. `doc_diff` compares two revisions of one document and returns an ordered unified text diff with bounded context and lines; it is not a semantic diff, approval, or merge. The CLI `diff` command exposes the same read-only comparison. `node_get` still returns each ancestor's `summary_document` metadata, and `doc_get` can read a revision by its immutable UUID. Archived content remains behind the archive gate. Opaque pagination cursors remain bound to their producing query and render contexts; revision and event pages use explicit bounds. The read-only `event_list` MCP tool exposes sanitized audit metadata only. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

@@ -22,7 +22,7 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 1. 先读 `tree_overview` 骨架；更多节点传 `next_cursor`；截断页非全树，`active_claim` 看占用。按状态（可多选）、认领人或分支筛叶子用 `leaf_list`（默认略归档、不含凭据），不要逐叶读取；认领前用 `node_get` 核对目标。无 MCP 时用 `task-tree overview`、`task-tree leaves`、`task-tree show`、`task-tree doc`、`task-tree revision`、`task-tree revisions` 与 `task-tree history` 只读查看。
 2. 检索用 `search`（CLI `task-tree search`）查节点、文档、产出、沉淀摘要；默认隐藏归档，历史设 `include_archived=true`；`types`/`--type` 与 `branch_id`/`--branch`（subtree；归档分支需显式包含）先过滤再分页。**续页游标绑定查询范围**：保留筛选、分支、节点分节与归档选项，可改 `limit`；换范围须从头读。
-3. 用 `node_get` 看节点元数据；`ancestors` 是根到父路径，每项 `summary_document` 是当前摘要元数据或 null。用 `doc_get` 读资料或摘要全文；`node_get` 不含正文，四节游标不可互用。沉淀的 `source_doc_revision_id` 可传给 `doc_get(revision_id=...)` 或终端 `task-tree revision`，无需定位文档。总览的 `archived`/`dormant` 仅提示：`dormant` 表示子树久无活动，不是禁止认领。文档来源叶子 `source_update.stale=true` 表示来源已更新；重读后决定，不自动改来源。
+3. 用 `node_get` 看节点元数据；`ancestors` 是根到父路径，每项 `summary_document` 是当前摘要元数据或 null。用 `doc_get` 读资料或摘要；修订差异用 `doc_diff`（CLI `task-tree diff`）。`node_get` 不含正文，四节游标不可互用。沉淀的 `source_doc_revision_id` 可传给 `doc_get(revision_id=...)` 或 `task-tree revision`。总览的 `archived`/`dormant` 仅提示：`dormant` 表示子树久无活动，不是禁止认领。`source_update.stale=true` 表示来源已更新；重读后决定。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：
    - 用 `branch_add` 在主干或分支下建立长期主题；一次只建必要的层级。
    - 用 `leaf_add` 在分支下建立有边界的任务，标题必填，尽量补全 `brief` 与可检验的 `done_criteria`。内核也允许在主干直接建叶子，但为保持主干是共性底座，默认先建或选择合适分支，不要把一次性任务直接堆在主干。

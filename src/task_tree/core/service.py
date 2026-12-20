@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import binascii
 import contextlib
+import difflib
 import hashlib
 import json
 import os
@@ -25,6 +26,8 @@ from ..errors import ErrorCode, TaskTreeError
 from ..limits import (
     DEFAULT_BUSY_TIMEOUT_MS,
     DEFAULT_CHILDREN_LIMIT,
+    DEFAULT_DIFF_CONTEXT_LINES,
+    DEFAULT_DIFF_MAX_LINES,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_EVENT_LIST_LIMIT,
@@ -40,6 +43,8 @@ from ..limits import (
     MAX_BLOCKED_REASON_LENGTH,
     MAX_BRIEF_LENGTH,
     MAX_CLOSING_NOTE_LENGTH,
+    MAX_DIFF_CONTEXT_LINES,
+    MAX_DIFF_LINES,
     MAX_DOC_CONTENT_LENGTH,
     MAX_DOC_NOTE_LENGTH,
     MAX_DONE_CRITERIA_LENGTH,
@@ -1496,6 +1501,112 @@ class TaskTree:
                 "revision": dict(revision),
                 "latest_revision": latest,
                 "is_latest": requested == latest,
+            }
+
+    def doc_diff(
+        self,
+        document_id: str,
+        *,
+        from_revision: int,
+        to_revision: int,
+        context_lines: int = DEFAULT_DIFF_CONTEXT_LINES,
+        max_lines: int = DEFAULT_DIFF_MAX_LINES,
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        """Compare logical lines of two revisions of one document, read-only.
+
+        The unified diff has one deterministic header per side and is clipped to
+        ``max_lines`` without extending the requested context. ``changed`` and
+        the stats describe content lines, not metadata or raw byte formatting.
+        """
+
+        doc_key = _require_id(document_id, "document_id")
+        from_no = require_int(from_revision, "from_revision", minimum=1)
+        to_no = require_int(to_revision, "to_revision", minimum=1)
+        context = require_int(
+            context_lines,
+            "context_lines",
+            minimum=0,
+            maximum=MAX_DIFF_CONTEXT_LINES,
+        )
+        line_budget = require_int(max_lines, "max_lines", minimum=1, maximum=MAX_DIFF_LINES)
+        include_archived = require_bool(include_archived, "include_archived")
+
+        with self.db.read_tx() as conn:
+            doc = conn.execute(
+                "SELECT id, node_id, role, created_by, created_at FROM documents WHERE id = ?",
+                (doc_key,),
+            ).fetchone()
+            if doc is None:
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "Document was not found.",
+                    details={"entity": "document", "id": doc_key},
+                )
+            if not include_archived and self._is_archived(conn, doc["node_id"]):
+                raise TaskTreeError(
+                    ErrorCode.ARCHIVED,
+                    "The document's branch is archived. Re-read with include_archived=true "
+                    "to inspect it.",
+                    details={"node_id": doc["node_id"]},
+                )
+            latest = int(
+                conn.execute(
+                    "SELECT MAX(revision_no) FROM document_revisions WHERE document_id = ?",
+                    (doc_key,),
+                ).fetchone()[0]
+            )
+            revisions: list[dict[str, Any]] = []
+            for revision_no in (from_no, to_no):
+                row = conn.execute(
+                    """
+                    SELECT id, revision_no, title, content, content_sha256, note,
+                           created_by, created_at
+                    FROM document_revisions
+                    WHERE document_id = ? AND revision_no = ?
+                    """,
+                    (doc_key, revision_no),
+                ).fetchone()
+                if row is None:
+                    raise TaskTreeError(
+                        ErrorCode.NOT_FOUND,
+                        "Document revision was not found.",
+                        details={
+                            "entity": "document_revision",
+                            "document_id": doc_key,
+                            "revision_no": revision_no,
+                        },
+                    )
+                revisions.append(dict(row))
+
+            before, after = revisions
+            unified = list(
+                difflib.unified_diff(
+                    before["content"].splitlines(),
+                    after["content"].splitlines(),
+                    fromfile=f"r{from_no}",
+                    tofile=f"r{to_no}",
+                    n=context,
+                    lineterm="",
+                )
+            )
+            page = unified[:line_budget]
+            total = len(unified)
+            before.pop("content")
+            after.pop("content")
+            return {
+                "document": dict(doc),
+                "latest_revision": latest,
+                "from_revision": before,
+                "to_revision": after,
+                "context_lines": context,
+                "max_lines": line_budget,
+                "changed": bool(unified),
+                "diff": "\n".join(page),
+                "total_lines": total,
+                "returned_lines": len(page),
+                "omitted_lines": total - len(page),
+                "truncated": len(page) < total,
             }
 
     def doc_revisions(

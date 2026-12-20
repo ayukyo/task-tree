@@ -28,6 +28,7 @@ EXPECTED_TOOLS = [
     "leaf_list",
     "node_get",
     "doc_get",
+    "doc_diff",
     "doc_revisions",
     "event_list",
     "branch_add",

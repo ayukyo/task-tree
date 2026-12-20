@@ -295,6 +295,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.34.0` 在每个祖先上增加 `summary_document`：当前 `role="summary"` 文档最新修订的元数据或 `null`，不计 `material`，不含正文；CLI JSON 同增且人读逐行展示仅元数据的 `Ancestor summary:`。归档祖先只报告自身标记与摘要元数据，读取摘要正文仍受归档门禁保护。领域和 CLI 先红后绿（旧实现缺少字段），随后实现并补齐 MCP 正例；仍 23 个 MCP 工具、schema v3，四节分页、游标和写路径不变。完整验证、安装与真实树回填见[v0.34.0 发布验证记录](evidence/v0.34.0-release-verification.md)。
 
+### v0.35.0 文档修订只读文本差异（2026-12-20）
+
+`v0.35.0` 让 `TaskTree.doc_diff`、第 24 个只读 MCP 工具 `doc_diff` 与 CLI `diff` 比较同一文档的两个指定修订，返回有界统一格式逐行文本差异、增删计数、上下文和截断信息。`context_lines` 默认 3（0–20）、`max_lines` 默认 80（1–500），方向可指定且不要求旧到新，同文异号可为空差异但不代表元数据相同。未知修订、非法参数、归档默认拒绝及显式包含沿用既有边界；仅文本比较，不评审、合并、回滚或写状态。领域与 CLI 先红后绿，MCP 与技能说明在实现后补齐；仍 schema v3、无新表、迁移或写入口。本地 Windows 非 MCP **331 passed**、WSL2 完整含 MCP/真实 stdio **347 passed**，Ruff 与格式检查通过。分发、安装、宿主和真实树回填边界见[v0.35.0 发布验证记录](evidence/v0.35.0-release-verification.md)。
+
 ### v0.32.0 按不可变修订 ID 读取历史正文（2026-12-20）
 
 `v0.32.0` 让 `TaskTree.doc_get`、MCP `doc_get` 与终端 `revision` 接受不可变修订 UUID。`revision_id` 可单独定位所属文档并读取当时修订；与 `document_id` 同用时须匹配，`revision_no` 与 `revision_id` 互斥；归档门禁、响应形状、旧按文档读取与只读性质保持，仍 23 个 MCP 工具、schema v3，不增写入口。完整源码基线、失败尝试、验证范围、分发、安装、宿主与真实树回填见[v0.32.0 发布验证记录](evidence/v0.32.0-release-verification.md)。

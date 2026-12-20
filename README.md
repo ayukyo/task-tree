@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.48.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.49.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.48.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.48.0" task-tree`.
+The version command should print `task-tree 0.49.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.49.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -138,7 +138,7 @@ The CLI is useful for checking the tree without opening an agent session. Add `-
 
 | Command | What it does |
 | --- | --- |
-| `task-tree overview [path]` | Print the visible trunk, branches, and leaves, with depth and count limits. `--branch <branch-id>` focuses on one branch and counts only that subtree. |
+| `task-tree overview [path]` | Print the visible trunk, branches, and leaves, with depth and count limits. `--branch <branch-id>` focuses on one branch and counts only that subtree. Branch lines summarize current leaf states across each whole visible subtree, even when deeper nodes are not shown. |
 | `task-tree leaves [path] --status open --status blocked` | Show the work queue. Repeat `--status` to match several states; terminal rows also show their derived `closed_at`. |
 | `task-tree show <node-id> [path]` | Show one node's root-to-parent ancestor path, status, children, document metadata, outputs, and sediments; terminal leaves also show their derived completion time. |
 | `task-tree doc <document-id> [path] [--revision N]` | Read a document revision, newest by default. |
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.48.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `leaf_list` now accepts `sort`: `created` (default) preserves stable creation order, `updated` orders each leaf by its own `updated_at` descending, and `closed` puts currently done or dropped leaves with a derived `closed_at` first by latest terminal finish descending, followed by leaves without `closed_at`; ties and the trailing group preserve creation order. All ordering happens after filters and before pagination. `closed` does not infer closure from `updated_at`, aggregate subtree activity, or change matches, counts, pagination, status/claim/archive semantics, or existing fields. The response echoes `sort`, and `next_cursor` binds it; repeat the same value for later pages (older cursors are rejected), while `limit` may change. CLI `task-tree leaves --sort {created,updated,closed}` and MCP expose the option. Existing capabilities remain available, including bounded reading, revision comparison, document outlines, terminal leaf `closed_at`, and ancestry summaries. Reads do not write events, tables, migrations, or task data. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.49.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `tree_overview` now gives every returned node a `subtree_leaf_status_counts` object for its whole currently visible subtree, with counts for `open`, `in_progress`, `blocked`, `done`, and `dropped` leaves. The existing top-level `leaf_status_counts` still counts only leaves visible in the depth-limited view; the per-node rollup also includes descendants below `max_depth`, outside the current page, and in nested branches, while a leaf node's own count is one. An archived subtree contributes nothing unless `include_archived=true`, in which case it is included. Counts are derived from effective states and active leases at read time; pagination, ordering, filters, and existing fields are unchanged, and reads write no events or task data. CLI `task-tree overview` shows nonzero rollups on branch lines (`leaves: none` when empty); MCP and `--json` return the full object. Existing capabilities remain available, including bounded reading, revision comparison, document outlines, terminal leaf `closed_at`, and ancestry summaries. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

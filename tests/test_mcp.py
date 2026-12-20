@@ -2579,6 +2579,28 @@ def test_tree_overview_can_focus_a_branch_subtree_through_mcp(tmp_path: Path) ->
         assert whole["total_visible_nodes"] == 6
         assert whole["leaf_status_counts"]["open"] == 2
         assert whole["leaf_status_counts"]["in_progress"] == 1
+        whole_by_id = {node["id"]: node for node in whole["nodes"]}
+        assert whole_by_id[root_id]["subtree_leaf_status_counts"] == {
+            "open": 2,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert whole_by_id[branch["id"]]["subtree_leaf_status_counts"] == {
+            "open": 1,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert whole_by_id[deep_leaf["id"]]["subtree_leaf_status_counts"] == {
+            "open": 0,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
 
         scoped = _success(await call("tree_overview", branch_id=branch["id"], max_depth=1))["data"]
         assert scoped["branch_id"] == branch["id"]
@@ -2590,6 +2612,20 @@ def test_tree_overview_can_focus_a_branch_subtree_through_mcp(tmp_path: Path) ->
         assert [node["depth"] for node in scoped["nodes"]] == [0, 1, 1]
         assert scoped["nodes"][0]["parent_id"] == root_id
         assert scoped["nodes"][2]["child_count"] == 1
+        assert scoped["nodes"][0]["subtree_leaf_status_counts"] == {
+            "open": 1,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert scoped["nodes"][2]["subtree_leaf_status_counts"] == {
+            "open": 0,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
         assert scoped["total_visible_nodes"] == 3
         assert scoped["leaf_status_counts"] == {
             "open": 1,
@@ -2627,6 +2663,20 @@ def test_tree_overview_can_focus_a_branch_subtree_through_mcp(tmp_path: Path) ->
         ]
         assert first_page["total_visible_nodes"] == 4
         assert first_page["next_cursor"] is not None
+        assert first_page["nodes"][0]["subtree_leaf_status_counts"] == {
+            "open": 1,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert first_page["nodes"][1]["subtree_leaf_status_counts"] == {
+            "open": 1,
+            "in_progress": 0,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
         remaining = _success(
             await call(
                 "tree_overview",
@@ -2640,6 +2690,20 @@ def test_tree_overview_can_focus_a_branch_subtree_through_mcp(tmp_path: Path) ->
         assert remaining["total_visible_nodes"] == 4
         assert remaining["next_cursor"] is None
         assert remaining["truncated"] is False
+        assert remaining["nodes"][0]["subtree_leaf_status_counts"] == {
+            "open": 0,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert remaining["nodes"][1]["subtree_leaf_status_counts"] == {
+            "open": 0,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
 
         wrong_kind = await call("tree_overview", branch_id=first_leaf["id"])
         error = _error(wrong_kind, "INVALID_NODE_KIND")
@@ -2669,6 +2733,13 @@ def test_tree_overview_focus_header_and_cursor_binding_through_mcp(tmp_path: Pat
         header = _success(await call("tree_overview", branch_id=first["id"], max_depth=0))["data"]
         assert [node["id"] for node in header["nodes"]] == [first["id"]]
         assert header["nodes"][0]["child_count"] == 2
+        assert header["nodes"][0]["subtree_leaf_status_counts"] == {
+            "open": 2,
+            "in_progress": 0,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
         assert header["truncated_reasons"] == ["max_depth"]
         assert all(value == 0 for value in header["leaf_status_counts"].values())
 

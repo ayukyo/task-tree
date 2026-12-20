@@ -191,6 +191,12 @@ def test_overview_json_scope_pagination_dormancy_and_read_only(workspace, db_pat
     assert pages == 5
     assert paged_ids == expected_visible_ids
     assert _database_counts(db_path) == before_counts
+    assert main(["overview", str(workspace)]) == 0
+    human_lines = capsys.readouterr().out.splitlines()
+    assert (
+        f"    - [branch; children=0; leaves: none] Nested A ({nodes['nested']['id']})"
+        in human_lines
+    )
 
 
 def test_overview_human_output_hierarchy_filters_and_environment(
@@ -227,10 +233,17 @@ def test_overview_human_output_hierarchy_filters_and_environment(
     assert lines[1] == "Project: 首次接入项目 (schema v3)"
     assert lines[2] == "Tree: 6 shown, 6 visible (max depth 2, limit 100)"
     assert lines[3] == "Leaf status: open=1, in_progress=1, blocked=1, done=0, dropped=0"
-    assert lines[4] == f"- [branch; children=2] 首次接入项目 ({root_id})"
-    assert lines[5] == f"  - [branch; children=1; dormant] 休眠分支 ({dormant_branch['id']})"
+    assert lines[4] == (
+        f"- [branch; children=2; leaves: open=1, in_progress=1, blocked=1] 首次接入项目 ({root_id})"
+    )
+    assert lines[5] == (
+        f"  - [branch; children=1; leaves: open=1; dormant] 休眠分支 ({dormant_branch['id']})"
+    )
     assert lines[6] == f"    - [leaf; open] 旧叶子 ({dormant_leaf['id']})"
-    assert lines[7] == f"  - [branch; children=2] 交付分支 ({active_branch['id']})"
+    assert lines[7] == (
+        f"  - [branch; children=2; leaves: in_progress=1, blocked=1] "
+        f"交付分支 ({active_branch['id']})"
+    )
     assert lines[8] == (
         f"    - [leaf; in_progress; claimed by owner until {running_claim['expires_at']}] "
         f"正在执行的叶子 ({running_leaf['id']})"
@@ -245,6 +258,30 @@ def test_overview_human_output_hierarchy_filters_and_environment(
     assert "Truncated: max_depth" in shallow
     assert "More results available" not in shallow
     assert "To continue:" not in shallow
+    assert main(["overview", "--max-depth", "1", "--json"]) == 0
+    shallow_json = _json(capsys)
+    assert shallow_json["leaf_status_counts"] == {
+        "open": 0,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    shallow_by_id = {node["id"]: node for node in shallow_json["nodes"]}
+    assert shallow_by_id[root_id]["subtree_leaf_status_counts"] == {
+        "open": 1,
+        "in_progress": 1,
+        "blocked": 1,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert shallow_by_id[active_branch["id"]]["subtree_leaf_status_counts"] == {
+        "open": 0,
+        "in_progress": 1,
+        "blocked": 1,
+        "done": 0,
+        "dropped": 0,
+    }
 
     assert main(["overview", "--limit", "2"]) == 0
     first_page = capsys.readouterr().out
@@ -262,7 +299,7 @@ def test_overview_human_output_hierarchy_filters_and_environment(
     assert main(["overview", "--dormant-after-days", "3650"]) == 0
     tuned = capsys.readouterr().out
     assert "Filters: dormant_after_days=3650" in tuned
-    assert f"  - [branch; children=1] 休眠分支 ({dormant_branch['id']})" in tuned
+    assert f"  - [branch; children=1; leaves: open=1] 休眠分支 ({dormant_branch['id']})" in tuned
     assert "[branch; children=1; dormant]" not in tuned
 
     assert main(["overview", "--include-archived", "--json"]) == 0
@@ -332,6 +369,20 @@ def test_overview_branch_scope_json_depth_counts_pagination_and_human(workspace,
     by_id = {node["id"]: node for node in payload["nodes"]}
     assert by_id[nodes["branch_a"]["id"]]["parent_id"] == nodes["root"]["id"]
     assert by_id[nodes["nested"]["id"]]["child_count"] == 1
+    assert by_id[nodes["branch_a"]["id"]]["subtree_leaf_status_counts"] == {
+        "open": 2,
+        "in_progress": 1,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert by_id[nodes["nested"]["id"]]["subtree_leaf_status_counts"] == {
+        "open": 1,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
     assert nodes["root"]["id"] not in by_id
     assert nodes["branch_b"]["id"] not in by_id
     assert nodes["open_leaf"]["id"] in by_id
@@ -364,6 +415,21 @@ def test_overview_branch_scope_json_depth_counts_pagination_and_human(workspace,
     assert shallow["leaf_status_counts"]["in_progress"] == 1
     assert shallow["truncated_reasons"] == ["max_depth"]
     assert grandchild["id"] not in {node["id"] for node in shallow["nodes"]}
+    shallow_by_id = {node["id"]: node for node in shallow["nodes"]}
+    assert shallow_by_id[nodes["branch_a"]["id"]]["subtree_leaf_status_counts"] == {
+        "open": 2,
+        "in_progress": 1,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert shallow_by_id[nodes["nested"]["id"]]["subtree_leaf_status_counts"] == {
+        "open": 1,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
 
     assert (
         main(
@@ -387,6 +453,21 @@ def test_overview_branch_scope_json_depth_counts_pagination_and_human(workspace,
     assert first["total_visible_nodes"] == 5
     assert first["next_cursor"] is not None
     assert first["truncated_reasons"] == ["max_nodes"]
+    first_by_id = {node["id"]: node for node in first["nodes"]}
+    assert first_by_id[nodes["branch_a"]["id"]]["subtree_leaf_status_counts"] == {
+        "open": 2,
+        "in_progress": 1,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert first_by_id[nodes["nested"]["id"]]["subtree_leaf_status_counts"] == {
+        "open": 1,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
     assert (
         main(
             [
@@ -452,8 +533,11 @@ def test_overview_branch_scope_json_depth_counts_pagination_and_human(workspace,
     assert lines[0] == f"task-tree overview {__version__}"
     assert lines[2] == "Tree: 4 shown, 4 visible (max depth 1, limit 100)"
     assert lines[3] == f"Filters: branch_id={nodes['branch_a']['id']}"
-    assert f"- [branch; children=3] Branch A ({nodes['branch_a']['id']})" in lines
-    assert f"  - [branch; children=1] Nested A ({nodes['nested']['id']})" in lines
+    assert (
+        f"- [branch; children=3; leaves: open=2, in_progress=1] "
+        f"Branch A ({nodes['branch_a']['id']})" in lines
+    )
+    assert f"  - [branch; children=1; leaves: open=1] Nested A ({nodes['nested']['id']})" in lines
     assert "Branch B" not in captured.out
     assert "Deep scoped leaf" not in captured.out
     assert "Truncated: max_depth" in captured.out

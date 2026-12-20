@@ -954,3 +954,174 @@ def test_overview_recent_sort_non_root_siblings_explicit_created_and_read_only(
 def test_overview_rejects_invalid_sort(tree, bad_sort):
     err = expect_error(ErrorCode.INVALID_ARGUMENT, tree.tree_overview, sort=bad_sort)
     assert err.details["field"] == "sort"
+
+
+def test_overview_subtree_leaf_status_counts_cover_visible_subtrees(tree, root_id, db_path):
+    alpha = tree.branch_add(root_id, title="Active delivery")
+    open_leaf = tree.leaf_add(alpha["id"], title="Ready")
+    active_leaf = tree.leaf_add(alpha["id"], title="Running")
+    tree.leaf_claim(active_leaf["id"])
+    nested = tree.branch_add(alpha["id"], title="Nested work")
+    done_leaf = tree.leaf_add(nested["id"], title="Finished")
+    done_claim = tree.leaf_claim(done_leaf["id"])
+    tree.leaf_finish(
+        done_leaf["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    blocked_leaf = tree.leaf_add(nested["id"], title="Waiting")
+    tree.leaf_block(blocked_leaf["id"], reason="waiting for review")
+    archived = tree.branch_add(alpha["id"], title="Archived work")
+    archived_leaf = tree.leaf_add(archived["id"], title="Archived ready leaf")
+    tree.branch_archive(archived["id"])
+    beta = tree.branch_add(root_id, title="Closed delivery")
+    dropped_leaf = tree.leaf_add(beta["id"], title="Abandoned")
+    dropped_claim = tree.leaf_claim(dropped_leaf["id"])
+    tree.leaf_finish(
+        dropped_leaf["id"],
+        claim_id=dropped_claim["claim_id"],
+        fence=dropped_claim["fence"],
+        outcome="dropped",
+    )
+
+    def expected(**values):
+        counts = {status: 0 for status in ("open", "in_progress", "blocked", "done", "dropped")}
+        counts.update(values)
+        return counts
+
+    expected_visible = {
+        root_id: expected(open=1, in_progress=1, blocked=1, done=1, dropped=1),
+        alpha["id"]: expected(open=1, in_progress=1, blocked=1, done=1),
+        nested["id"]: expected(blocked=1, done=1),
+        open_leaf["id"]: expected(open=1),
+        active_leaf["id"]: expected(in_progress=1),
+        done_leaf["id"]: expected(done=1),
+        blocked_leaf["id"]: expected(blocked=1),
+        beta["id"]: expected(dropped=1),
+        dropped_leaf["id"]: expected(dropped=1),
+    }
+    with sqlite3.connect(db_path) as connection:
+        events_before = connection.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    whole = tree.tree_overview(max_depth=5)
+    assert {node["id"]: node["subtree_leaf_status_counts"] for node in whole["nodes"]} == (
+        expected_visible
+    )
+    assert archived["id"] not in {node["id"] for node in whole["nodes"]}
+    assert archived_leaf["id"] not in {node["id"] for node in whole["nodes"]}
+
+    shallow = tree.tree_overview(max_depth=1)
+    assert [node["id"] for node in shallow["nodes"]] == [root_id, alpha["id"], beta["id"]]
+    assert shallow["leaf_status_counts"] == expected()
+    shallow_by_id = {node["id"]: node for node in shallow["nodes"]}
+    assert shallow_by_id[root_id]["subtree_leaf_status_counts"] == expected_visible[root_id]
+    assert shallow_by_id[alpha["id"]]["subtree_leaf_status_counts"] == expected_visible[alpha["id"]]
+    assert shallow_by_id[beta["id"]]["subtree_leaf_status_counts"] == expected_visible[beta["id"]]
+
+    focused = tree.tree_overview(branch_id=alpha["id"], max_depth=0)
+    assert [node["id"] for node in focused["nodes"]] == [alpha["id"]]
+    assert focused["leaf_status_counts"] == expected()
+    assert focused["nodes"][0]["subtree_leaf_status_counts"] == expected_visible[alpha["id"]]
+    assert focused["truncated_reasons"] == ["max_depth"]
+
+    paged: dict[str, dict[str, int]] = {}
+    cursor = None
+    while True:
+        arguments = {"max_depth": 5, "limit": 2, "sort": "recent"}
+        if cursor is not None:
+            arguments["cursor"] = cursor
+        page = tree.tree_overview(**arguments)
+        paged.update({node["id"]: node["subtree_leaf_status_counts"] for node in page["nodes"]})
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    assert paged == expected_visible
+    with_archived = tree.tree_overview(max_depth=5, include_archived=True)
+    archived_counts = {
+        node["id"]: node["subtree_leaf_status_counts"] for node in with_archived["nodes"]
+    }
+    assert archived_counts[archived["id"]] == expected(open=1)
+    assert archived_counts[archived_leaf["id"]] == expected(open=1)
+    assert archived_counts[alpha["id"]] == expected(open=2, in_progress=1, blocked=1, done=1)
+    assert archived_counts[root_id] == expected(open=2, in_progress=1, blocked=1, done=1, dropped=1)
+
+    with sqlite3.connect(db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
+
+
+def test_overview_subtree_counts_follow_claim_expiry_release_reopen_and_promotion(
+    tree, root_id, clock
+):
+    branch = tree.branch_add(root_id, title="Changing delivery")
+    leaf = tree.leaf_add(branch["id"], title="Changing leaf")
+
+    def expected(**values):
+        counts = {status: 0 for status in ("open", "in_progress", "blocked", "done", "dropped")}
+        counts.update(values)
+        return counts
+
+    def read_counts():
+        overview = tree.tree_overview(max_depth=5)
+        return {node["id"]: node["subtree_leaf_status_counts"] for node in overview["nodes"]}
+
+    tree.leaf_claim(leaf["id"], lease_seconds=60)
+    in_progress = expected(in_progress=1)
+    counts = read_counts()
+    assert counts[root_id] == counts[branch["id"]] == counts[leaf["id"]] == in_progress
+
+    clock.advance(seconds=60)
+    expired_counts = read_counts()
+    open_counts = expected(open=1)
+    assert (
+        expired_counts[root_id]
+        == expired_counts[branch["id"]]
+        == expired_counts[leaf["id"]]
+        == open_counts
+    )
+    assert tree.node_get(leaf["id"])["node"]["effective_status"] == "open"
+
+    second = tree.leaf_claim(leaf["id"], lease_seconds=120)
+    tree.leaf_release(leaf["id"], claim_id=second["claim_id"], fence=second["fence"])
+    released_counts = read_counts()
+    assert (
+        released_counts[root_id]
+        == released_counts[branch["id"]]
+        == released_counts[leaf["id"]]
+        == open_counts
+    )
+
+    third = tree.leaf_claim(leaf["id"], lease_seconds=120)
+    tree.leaf_finish(
+        leaf["id"],
+        claim_id=third["claim_id"],
+        fence=third["fence"],
+        outcome="done",
+    )
+    done_counts = read_counts()
+    done = expected(done=1)
+    assert done_counts[root_id] == done_counts[branch["id"]] == done_counts[leaf["id"]] == done
+
+    tree.leaf_reopen(leaf["id"])
+    reopened_counts = read_counts()
+    assert (
+        reopened_counts[root_id]
+        == reopened_counts[branch["id"]]
+        == reopened_counts[leaf["id"]]
+        == open_counts
+    )
+
+    fourth = tree.leaf_claim(leaf["id"], lease_seconds=120)
+    tree.leaf_release(leaf["id"], claim_id=fourth["claim_id"], fence=fourth["fence"])
+    promoted = tree.leaf_promote(leaf["id"])
+    assert promoted["kind"] == "branch"
+    promoted_counts = read_counts()
+    empty = expected()
+    assert promoted_counts[root_id] == promoted_counts[branch["id"]] == empty
+    assert promoted_counts[leaf["id"]] == empty
+
+    child = tree.leaf_add(leaf["id"], title="New child leaf")
+    child_counts = read_counts()
+    assert child_counts[root_id] == child_counts[branch["id"]] == open_counts
+    assert child_counts[leaf["id"]] == open_counts
+    assert child_counts[child["id"]] == open_counts

@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.49.0 树总览节点级子树进度汇总（2026-12-20）
+
+`v0.49.0` 在既有 `tree_overview` 每个返回节点新增只读 `subtree_leaf_status_counts`（含 `open`、`in_progress`、`blocked`、`done`、`dropped` 五键），汇总该节点整棵当前可见子树的叶有效状态。它是纯响应增量：旧请求参数、上层旧字段 `leaf_status_counts`、匹配与排序、分页和截断语义不变；默认排除归档整棵，显式 `include_archived=true` 才纳入，深度、当前页或排序不会截断汇总。CLI `overview` 在分支人读标签追加非零状态或 `leaves: none`，JSON/MCP 返回每个节点的完整对象；仅影响人读文本格式，不改变机器字段。不新增 MCP 工具（仍 29 个）、表、schema v3、迁移或写入路径，不扩大宿主支持结论。完整回归、分发、宿主边界与真实树回填见[v0.49.0 发布验证记录](evidence/v0.49.0-release-verification.md)。
+
 ### v0.48.0 叶子工作队列最近完成排序（2026-12-20）
 
 `v0.48.0` 在既有 `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves` 的 `sort` 增加 `closed`，是向后兼容的请求/响应增量：省略参数仍为 `created`，`updated` 仍按叶自身 `updated_at` 降序，`closed` 仅在 AND 过滤后、分页前把当前 `done`/`dropped` 且 `closed_at` 非空的叶按终态完成时间降序置前，其余项按原创建顺序列后；并列及后一组均保留创建顺序。它不从 `updated_at` 推断完成、不把重开或升格的历史完成当当前值、不聚合子树、不重算或写回时间，不改变匹配总数、分页预算、状态/认领/归档语义或旧字段。续页保留 `sort` 并由 `next_cursor` 绑定，换排序、省略已绑定值或旧游标返回 `INVALID_ARGUMENT`、`details.field=cursor`，同上下文可改 `limit`；领域严格枚举，MCP 输入枚举与 CLI choices 先拒绝非法值。仍 29 工具、schema v3，无新表、迁移、事件或写入路径。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.48.0 发布验证记录](evidence/v0.48.0-release-verification.md)。

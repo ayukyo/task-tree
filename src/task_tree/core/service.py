@@ -940,6 +940,10 @@ class TaskTree:
         ``created`` keeps the stable creation-order traversal. ``recent`` orders
         siblings by their whole subtree's latest activity, descending, and keeps
         creation order for ties. The sort mode is bound into continuation cursors.
+        Each returned node carries ``subtree_leaf_status_counts`` for its whole
+        visible descendant subtree, independent of depth and pagination. Archived
+        subtrees are omitted unless ``include_archived`` is true, including when
+        rolling progress into a visible ancestor.
         """
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         # A focused branch carries depth zero for itself; the whole-project
@@ -1115,6 +1119,23 @@ class TaskTree:
                     if subtree_active[item["id"]]:
                         subtree_active[parent] = True
 
+            # Progress follows the same whole-subtree rule for every returned
+            # node, independent of max_depth and paging. Archived subtrees are
+            # omitted unless explicitly requested and never roll up into a
+            # visible ancestor.
+            subtree_counts = {row["id"]: {status: 0 for status in LEAF_STATUSES} for row in rows}
+            for item in reversed(order):
+                if not include_archived and row_is_archived(item["id"]):
+                    continue
+                item_counts = subtree_counts[item["id"]]
+                if item["kind"] == "leaf":
+                    item_counts[item["effective_status"]] += 1
+                parent = item["parent_id"]
+                if parent is not None and parent in subtree_counts:
+                    parent_counts = subtree_counts[parent]
+                    for status in LEAF_STATUSES:
+                        parent_counts[status] += item_counts[status]
+
             if sort_value == "recent":
                 for parent_id, siblings in children.items():
                     children[parent_id] = sorted(
@@ -1179,6 +1200,7 @@ class TaskTree:
                         "dormant": dormant,
                         "last_activity_at": last_activity,
                         "active_claim": active_claims.get(row["id"]),
+                        "subtree_leaf_status_counts": subtree_counts[row["id"]],
                     }
                 )
             reasons: list[str] = []

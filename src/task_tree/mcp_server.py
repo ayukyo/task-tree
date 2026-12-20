@@ -310,7 +310,10 @@ class TaskTreeMCPServer(MCPServer):
                 "are flagged dormant from activity across their whole subtree; dormancy is only "
                 "a display hint and never blocks work. Sibling order defaults to stable creation "
                 "order; sort='recent' places siblings with the latest whole-subtree activity "
-                "first without changing counts or depth. Start here."
+                "first without changing counts or depth. Each returned node also carries "
+                "subtree_leaf_status_counts for all visible descendant leaves (including the "
+                "node itself when it is a leaf), even beyond the current depth or page; "
+                "archived subtrees are excluded unless include_archived is true. Start here."
             ),
             annotations=_read_annotations("Task tree overview"),
             structured_output=False,

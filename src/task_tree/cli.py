@@ -979,6 +979,9 @@ def _print_overview(payload: dict[str, object]) -> None:
             qualifiers.append(node["effective_status"])
         else:
             qualifiers.append(f"children={node['child_count']}")
+            progress = node["subtree_leaf_status_counts"]
+            parts = [f"{status}={progress[status]}" for status in progress if progress[status]]
+            qualifiers.append("leaves: " + (", ".join(parts) if parts else "none"))
         if node["archived"]:
             qualifiers.append("archived")
         if node["dormant"]:

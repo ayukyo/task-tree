@@ -218,6 +218,120 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
 
 
+def test_leaf_list_updated_asc_orders_oldest_first_filters_paginates_and_binds_cursor(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    first_branch = tree.branch_add(root_id, title="Staleness review queue")
+    oldest_open = tree.leaf_add(first_branch["id"], title="Oldest open")
+    tie_open = tree.leaf_add(first_branch["id"], title="Same-time open")
+    clock.advance(seconds=10)
+    claimed_later = tree.leaf_add(first_branch["id"], title="Claimed later")
+    clock.advance(seconds=10)
+    finished = tree.leaf_add(first_branch["id"], title="Finished between")
+    clock.advance(seconds=10)
+    done_claim = tree.leaf_claim(finished["id"])
+    tree.leaf_finish(
+        finished["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    clock.advance(seconds=10)
+    tree.leaf_claim(claimed_later["id"])
+    with sqlite3.connect(db_path) as conn:
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    ordered = [oldest_open["id"], tie_open["id"], finished["id"], claimed_later["id"]]
+    listed = tree.leaf_list(sort="updated_asc")
+    assert listed["sort"] == "updated_asc"
+    assert _ids(listed) == ordered
+    assert listed["total_matches"] == 4
+    by_id = {item["id"]: item for item in listed["leaves"]}
+    timestamps = [item["updated_at"] for item in listed["leaves"]]
+    assert timestamps[0] == timestamps[1] < timestamps[2] < timestamps[3]
+    assert by_id[oldest_open["id"]]["effective_status"] == "open"
+    assert by_id[claimed_later["id"]]["active_claim"] is not None
+    assert by_id[claimed_later["id"]]["effective_status"] == "in_progress"
+    assert by_id[finished["id"]]["effective_status"] == "done"
+    assert by_id[finished["id"]]["closed_at"] is not None
+    assert "claim_id" not in json.dumps(listed)
+    assert '"fence"' not in json.dumps(listed)
+
+    # Filtering happens before ascending sort; staleness does not imply unclaimed or open.
+    assert _ids(tree.leaf_list(sort="updated_asc", status="open")) == [
+        oldest_open["id"],
+        tie_open["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="updated_asc", statuses=["done", "open"])) == [
+        oldest_open["id"],
+        tie_open["id"],
+        finished["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="updated_asc", unclaimed=True)) == [
+        oldest_open["id"],
+        tie_open["id"],
+        finished["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="updated_asc", claimed_by="owner")) == [claimed_later["id"]]
+    assert _ids(tree.leaf_list(sort="updated_asc", branch_id=first_branch["id"])) == ordered
+    assert _ids(tree.leaf_list(sort="updated_asc", title_contains="open")) == [
+        oldest_open["id"],
+        tie_open["id"],
+    ]
+
+    first_page = tree.leaf_list(sort="updated_asc", limit=2)
+    assert _ids(first_page) == ordered[:2]
+    assert first_page["sort"] == "updated_asc"
+    assert first_page["total_matches"] == 4
+    assert first_page["truncated"] is True
+    second_page = tree.leaf_list(sort="updated_asc", limit=2, cursor=first_page["next_cursor"])
+    assert _ids(second_page) == ordered[2:]
+    assert second_page["sort"] == "updated_asc"
+    assert second_page["truncated"] is False
+    assert second_page["next_cursor"] is None
+
+    for other_sort in ("created", "updated", "title", "closed"):
+        mismatch = _expect_error(
+            lambda selected=other_sort: tree.leaf_list(
+                sort=selected, cursor=first_page["next_cursor"]
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+    filtered_mismatch = _expect_error(
+        lambda: tree.leaf_list(sort="updated_asc", status="open", cursor=first_page["next_cursor"]),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert filtered_mismatch.details == {"field": "cursor"}
+    initial_created = tree.leaf_list(limit=1)
+    reverse_mismatch = _expect_error(
+        lambda: tree.leaf_list(sort="updated_asc", cursor=initial_created["next_cursor"]),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert reverse_mismatch.details == {"field": "cursor"}
+    for invalid_sort in ("UPDATED_ASC", "updated-asc", "oldest", None, True, 1):
+        bad = _expect_error(
+            lambda value=invalid_sort: tree.leaf_list(sort=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "sort"}
+
+    assert _ids(tree.leaf_list()) == [
+        oldest_open["id"],
+        tie_open["id"],
+        claimed_later["id"],
+        finished["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="updated")) == [
+        claimed_later["id"],
+        finished["id"],
+        oldest_open["id"],
+        tie_open["id"],
+    ]
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+
+
 def test_leaf_list_archive_visibility_and_branch_scope(tree: TaskTree, root_id: str) -> None:
     branch = tree.branch_add(root_id, title="Archived parent")
     nested = tree.branch_add(branch["id"], title="Archived nested")

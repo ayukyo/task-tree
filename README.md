@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.55.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.56.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.55.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.55.0" task-tree`.
+The version command should print `task-tree 0.56.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.56.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.55.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `leaf_list` now also accepts `sort="title"` (CLI `task-tree leaves --sort title`) for a stable ascending browse order by title. Matching filters apply first; titles are compared after NFKC→casefold→NFKC folding by code point, with ties kept in creation order. It does not use locale, pinyin or numeric-natural ordering, does not group by branch, and returns the original title. The default `created` order and the `updated` and `closed` modes are unchanged; the cursor binds `sort`, so keep it while paging. Existing calls remain compatible, and `filters` and all returned fields keep their prior meaning. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.56.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `leaf_list` now also accepts `sort="updated_asc"` (CLI `task-tree leaves --sort updated_asc`) to show leaves with the oldest `updated_at` first. Matching filters apply first; each leaf's own update time is ordered ascending, with ties kept in creation order. This is only a browse order: it does not filter by status or active claim, test whether a leaf is blocked or ready to claim, or rewrite any timestamp. The default `created` order and the `updated`, `title` and `closed` modes are unchanged; the cursor binds `sort`, so keep it while paging. Existing calls remain compatible, and `filters` and all returned fields keep their prior meaning. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

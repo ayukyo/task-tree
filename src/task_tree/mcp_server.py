@@ -413,6 +413,9 @@ class TaskTreeMCPServer(MCPServer):
                 "plus parent_title with the direct parent branch's current title for queue context, "
                 "with stable creation-order pagination by default; sort='updated' orders filtered "
                 "leaves by their latest update, descending, preserving creation order for ties. "
+                "sort='updated_asc' orders the same own-update timestamp ascending so the least "
+                "recently updated leaves come first, with creation order for ties; it does not "
+                "imply open, unclaimed or actionable status. "
                 "sort='title' orders filtered leaves ascending by Unicode code-point order of "
                 "each leaf title folded with NFKC, casefold and a final NFKC; equal folded keys "
                 "preserve creation order, titles are not trimmed, and ordering is not locale-aware, "
@@ -502,11 +505,14 @@ class TaskTreeMCPServer(MCPServer):
                 bool, Field(description="Include archived leaves and leaves in archived subtrees.")
             ] = False,
             sort: Annotated[
-                Literal["created", "updated", "title", "closed"],
+                Literal["created", "updated", "updated_asc", "title", "closed"],
                 Field(
                     description=(
                         "Leaf order: created keeps stable creation order (default); updated sorts "
                         "filtered leaves by latest leaf update, descending, with creation order for ties; "
+                        "updated_asc sorts the same own-update timestamp ascending so the least "
+                        "recently updated leaves come first, with creation order for ties, without "
+                        "implying open, unclaimed or actionable status; "
                         "title orders filtered leaves ascending by Unicode code-point order of "
                         "their own titles folded with NFKC→casefold→NFKC, without trimming or "
                         "locale, pinyin or numeric-natural ordering, preserving creation order "

@@ -354,9 +354,10 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert "whole visible subtree" in leaf_statuses_schema["description"]
     leaf_schema = tools[EXPECTED_TOOL_NAMES.index("leaf_list")].input_schema
     leaf_sort_schema = leaf_schema["properties"]["sort"]
-    assert leaf_sort_schema["enum"] == ["created", "updated", "title", "closed"]
+    assert leaf_sort_schema["enum"] == ["created", "updated", "updated_asc", "title", "closed"]
     assert leaf_sort_schema["default"] == "created"
     assert "latest leaf update" in leaf_sort_schema["description"]
+    assert "least recently updated" in leaf_sort_schema["description"]
     assert "Unicode code-point order" in leaf_sort_schema["description"]
     assert "locale, pinyin or numeric-natural" in leaf_sort_schema["description"]
     assert "latest terminal finish" in leaf_sort_schema["description"]
@@ -3263,6 +3264,86 @@ def test_leaf_list_title_sort_through_mcp(tmp_path: Path) -> None:
             alpha["id"],
         ]
         invalid = _error(await call("leaf_list", sort="alphabetical"), "INVALID_ARGUMENT")
+        assert invalid["error"]["details"]["tool"] == "leaf_list"
+
+    _run(scenario())
+
+
+def test_leaf_list_updated_asc_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime.now(timezone.utc)
+
+        def now(self) -> datetime:
+            return self.current
+
+        def advance(self, **delta: float) -> None:
+            self.current += timedelta(**delta)
+
+    clock = SeedClock()
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Staleness ordering")
+        oldest = tree.leaf_add(branch["id"], title="Oldest open")
+        tie = tree.leaf_add(branch["id"], title="Same-time open")
+        clock.advance(minutes=1)
+        middle = tree.leaf_add(branch["id"], title="Middle done")
+        clock.advance(minutes=1)
+        latest = tree.leaf_add(branch["id"], title="Latest claimed")
+        tree.leaf_claim(latest["id"])
+        clock.advance(minutes=1)
+        done_claim = tree.leaf_claim(middle["id"])
+        tree.leaf_finish(
+            middle["id"],
+            claim_id=done_claim["claim_id"],
+            fence=done_claim["fence"],
+            outcome="done",
+        )
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-oldest-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        created = _success(await call("leaf_list"))["data"]
+        assert [item["id"] for item in created["leaves"]] == [
+            oldest["id"],
+            tie["id"],
+            middle["id"],
+            latest["id"],
+        ]
+        first_page = _success(await call("leaf_list", sort="updated_asc", limit=2))["data"]
+        assert first_page["sort"] == "updated_asc"
+        assert first_page["total_matches"] == 4
+        assert [item["id"] for item in first_page["leaves"]] == [oldest["id"], tie["id"]]
+        assert first_page["truncated"] is True
+        mismatch = _error(
+            await call("leaf_list", limit=2, cursor=first_page["next_cursor"]),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+        resumed = _success(
+            await call(
+                "leaf_list",
+                sort="updated_asc",
+                limit=3,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert resumed["sort"] == "updated_asc"
+        assert [item["id"] for item in resumed["leaves"]] == [latest["id"], middle["id"]]
+        assert resumed["leaves"][0]["active_claim"] is not None
+        assert resumed["leaves"][1]["effective_status"] == "done"
+        assert resumed["next_cursor"] is None
+
+        filtered = _success(
+            await call("leaf_list", sort="updated_asc", status="open", unclaimed=True)
+        )["data"]
+        assert [item["id"] for item in filtered["leaves"]] == [oldest["id"], tie["id"]]
+        invalid = _error(await call("leaf_list", sort="oldest"), "INVALID_ARGUMENT")
         assert invalid["error"]["details"]["tool"] == "leaf_list"
 
     _run(scenario())

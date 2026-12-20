@@ -2,7 +2,7 @@
 
 > 语言 / Language：**简体中文** | [English README](../README.md)
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.55.0`（2026-12-21）为叶子工作队列增加规范化标题升序排序**：只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 的 `sort`/`--sort` 新增 `title`。先应用全部既有 AND 过滤，再按叶自身标题经 NFKC→casefold→NFKC 折叠后的码点升序排列，最后计数分页；并列保留创建顺序，不使用 locale、拼音或数字自然排序，不按分支分组，返回原文。默认 `created` 与 `updated`、`closed` 不变，游标绑定排序名；MCP 工具面为 29 个、schema v3，只读增量，无新表、迁移、事件或写入路径。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.56.0`（2026-12-21）为叶子工作队列增加最早更新优先排序**：只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 的 `sort`/`--sort` 新增 `updated_asc`。先应用全部既有 AND 过滤，再按每个叶自身的 `updated_at` 升序排列，最后计数分页；并列保留创建顺序。它只是久未更新优先的浏览顺序，不筛选状态或有效认领，不判断阻塞或是否可接手，也不改写时间。默认 `created` 与 `updated`、`title`、`closed` 不变，游标绑定排序名；MCP 工具面为 29 个、schema v3，只读增量，无新表、迁移、事件或写入路径。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 

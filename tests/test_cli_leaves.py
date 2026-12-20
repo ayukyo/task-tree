@@ -785,3 +785,118 @@ def test_leaves_title_sort_json_human_errors_and_cursor(workspace, db_path, caps
     with pytest.raises(SystemExit) as caught:
         main(["leaves", str(workspace), "--sort", "alphabetical"])
     assert caught.value.code == 2
+
+
+def test_leaves_updated_asc_json_human_filters_errors_and_cursor(workspace, db_path, clock, capsys):
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Oldest update CLI", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Staleness queue")
+        oldest = tree.leaf_add(branch["id"], title="Oldest open leaf")
+        tie = tree.leaf_add(branch["id"], title="Same-time open leaf")
+        clock.advance(seconds=10)
+        middle = tree.leaf_add(branch["id"], title="Middle open leaf")
+        clock.advance(seconds=10)
+        latest = tree.leaf_add(branch["id"], title="Later open leaf")
+        clock.advance(seconds=10)
+        finished_claim = tree.leaf_claim(middle["id"])
+        tree.leaf_finish(
+            middle["id"],
+            claim_id=finished_claim["claim_id"],
+            fence=finished_claim["fence"],
+            outcome="done",
+        )
+
+    expected = [oldest["id"], tie["id"], latest["id"], middle["id"]]
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    default_payload = _json(capsys)
+    assert default_payload["sort"] == "created"
+    assert [leaf["id"] for leaf in default_payload["leaves"]] == [
+        oldest["id"],
+        tie["id"],
+        middle["id"],
+        latest["id"],
+    ]
+
+    assert main(["leaves", str(workspace), "--sort", "updated_asc", "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["sort"] == "updated_asc"
+    assert payload["total_matches"] == 4
+    assert [leaf["id"] for leaf in payload["leaves"]] == expected
+    output = json.dumps(payload)
+    assert "claim_id" not in output
+    assert '"fence"' not in output
+
+    assert main(["leaves", str(workspace), "--sort", "updated_asc"]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert "Filters: sort=updated_asc" in human
+    lines = [line.strip() for line in human.splitlines()]
+    positions = [
+        lines.index(title)
+        for title in (
+            "Oldest open leaf",
+            "Same-time open leaf",
+            "Later open leaf",
+            "Middle open leaf",
+        )
+    ]
+    assert positions == sorted(positions)
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "updated_asc",
+                "--unclaimed",
+                "--status",
+                "open",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    filtered = _json(capsys)
+    assert filtered["sort"] == "updated_asc"
+    assert filtered["filters"]["unclaimed"] is True
+    assert [leaf["id"] for leaf in filtered["leaves"]] == expected[:3]
+
+    assert main(["leaves", str(workspace), "--sort", "updated_asc", "--limit", "2", "--json"]) == 0
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == expected[:2]
+    assert first_page["sort"] == "updated_asc"
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert main(["leaves", str(workspace), "--limit", "2", "--cursor", cursor, "--json"]) == 1
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "updated_asc",
+                "--limit",
+                "3",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second_page = _json(capsys)
+    assert [leaf["id"] for leaf in second_page["leaves"]] == expected[2:]
+    assert second_page["sort"] == "updated_asc"
+    assert second_page["next_cursor"] is None
+
+    with pytest.raises(SystemExit) as caught:
+        main(["leaves", str(workspace), "--sort", "oldest"])
+    assert caught.value.code == 2

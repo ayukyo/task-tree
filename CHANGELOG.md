@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.56.0] - 2026-12-21
+
+### Added
+
+- **工作队列可以先把久未更新的叶排到前面。** 只读 `leaf_list`、MCP `leaf_list` 与 CLI `leaves --sort` 新增 `updated_asc`：先应用全部既有 AND 过滤，再按每个叶自身的 `updated_at` 升序排列，最后计数和分页；时间相同的并列项保留创建顺序。它只改变浏览顺序，不筛选状态或认领，不检查阻塞原因、等待时长或下一步是否可执行，也不会把 `updated_at` 改写成当前时间。
+- 原有 `created`（默认）、`updated`（最近更新优先）、`title`、`closed` 排序及其余输入、字段和计数口径不变；响应回显规范化后的排序名，`next_cursor` 绑定它，续页须保留，换排序须从头。CLI 人读在非默认排序时显示对应的 `Filters: sort=...`，JSON/MCP 透传。
+
+### Compatibility
+
+- 这是只读查询参数增量，仍为 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径。领域、MCP schema 与 CLI choices 都只接受既有排序名或 `updated_asc`；非法值在计数和分页前拒绝。实现、验证与发布事实见 [v0.56.0 发布验证记录](docs/evidence/v0.56.0-release-verification.md)。
+
 ## [0.55.0] - 2026-12-21
 
 ### Added

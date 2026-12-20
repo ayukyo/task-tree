@@ -1321,7 +1321,11 @@ class TaskTree:
         without an unexpired, unreleased claim; false disables that filter and
         does not require a claim. Results keep stable creation order by default;
         sort="updated" orders the filtered leaves by their own latest
-        update, descending, preserving creation order for ties. sort="title" orders
+        update, descending, preserving creation order for ties. sort="updated_asc"
+        uses the same own-update timestamp ascending so the least recently updated
+        filtered leaves come first; equal timestamps preserve creation order, and
+        being oldest does not imply open, unclaimed or actionable.
+        sort="title" orders
         the filtered leaves ascending by the Unicode code-point order of each leaf
         title folded with NFKC, casefold and a final NFKC; equal folded keys
         preserve creation order. It does not trim titles or use locale-aware,
@@ -1386,7 +1390,9 @@ class TaskTree:
         title_value = _require_title_filter(title_contains)
         title_fold = _fold_title_filter(title_value) if title_value is not None else None
         include_archived = require_bool(include_archived, "include_archived")
-        sort_value = require_choice(sort, "sort", ("created", "updated", "title", "closed"))
+        sort_value = require_choice(
+            sort, "sort", ("created", "updated", "updated_asc", "title", "closed")
+        )
         page_limit = require_int(
             limit,
             "limit",
@@ -1540,6 +1546,8 @@ class TaskTree:
                 matches.sort(key=lambda item: _fold_title_filter(item["title"]))
             elif sort_value == "updated":
                 matches.sort(key=lambda item: item["updated_at"], reverse=True)
+            elif sort_value == "updated_asc":
+                matches.sort(key=lambda item: item["updated_at"])
             elif sort_value == "closed":
                 matches.sort(
                     key=lambda item: (item["closed_at"] is not None, item["closed_at"] or ""),

@@ -875,3 +875,177 @@ def test_archived_nodes_hide_documents_unless_explicitly_requested(tree, root_id
     err = expect_error(ErrorCode.ARCHIVED, tree.branch_add, branch["id"], title="child")
     assert err.details["node_id"] == branch["id"]
     expect_error(ErrorCode.ARCHIVED, tree.leaf_add, branch["id"], title="child")
+
+
+def test_doc_find_locates_case_insensitive_lines_with_bounded_snippets_and_paging(tree, root_id):
+    long_line = "prefix " + "x" * 260 + " alpha tail"
+    first = tree.doc_create(
+        root_id,
+        title="Find guide",
+        content="Alpha heading\r\n  spaced    ALPHA   words  \r\n\r\nplain\r\n"
+        + long_line
+        + "\r\nalpha final alpha\r\n",
+        note="before",
+    )
+    document_id = first["document"]["id"]
+    revised = tree.doc_revise(
+        document_id,
+        base_revision=1,
+        title="Find guide revised",
+        content="alpha latest only\nsame\nALPHA second\n",
+        note="after",
+    )
+
+    page = tree.doc_find(
+        document_id,
+        "  alpha  ",
+        revision_no=1,
+        start_line=1,
+        limit=2,
+    )
+    assert page["document"] == first["document"]
+    assert page["revision"] == first["revision"]
+    assert "content" not in page["revision"]
+    assert page["latest_revision"] == 2
+    assert page["is_latest"] is False
+    assert page["query"] == "alpha"
+    assert page["start_line"] == 1
+    assert page["limit"] == 2
+    assert page["total_lines"] == 6
+    assert page["total_matches"] == 4
+    assert [match["line_no"] for match in page["matches"]] == [1, 2]
+    assert page["matches"][0]["snippet"] == "Alpha heading"
+    assert page["matches"][1]["snippet"] == "spaced ALPHA words"
+    assert page["returned_matches"] == 2
+    assert page["omitted_matches"] == 2
+    assert page["has_more"] is True
+    assert page["next_start_line"] == 3
+
+    tail = tree.doc_find(
+        document_id,
+        "alpha",
+        revision_no=1,
+        start_line=page["next_start_line"],
+        limit=2,
+    )
+    assert tail["revision"] == first["revision"]
+    assert tail["start_line"] == 3
+    assert tail["total_lines"] == 6
+    assert tail["total_matches"] == 2
+    assert [match["line_no"] for match in tail["matches"]] == [5, 6]
+    assert len(tail["matches"][0]["snippet"]) == 200
+    assert tail["matches"][0]["snippet"].startswith("…")
+    assert tail["matches"][0]["snippet"].endswith("alpha tail")
+    assert "alpha" in tail["matches"][0]["snippet"].casefold()
+    assert tail["matches"][1]["snippet"] == "alpha final alpha"
+    assert tail["returned_matches"] == 2
+    assert tail["omitted_matches"] == 0
+    assert tail["has_more"] is False
+    assert tail["next_start_line"] is None
+
+    latest = tree.doc_find(document_id, "alpha", limit=3)
+    assert latest["revision"] == revised["revision"]
+    assert latest["latest_revision"] == 2
+    assert latest["is_latest"] is True
+    assert latest["total_lines"] == 3
+    assert latest["total_matches"] == 2
+    assert [match["line_no"] for match in latest["matches"]] == [1, 3]
+    assert latest["returned_matches"] == 2
+    assert latest["omitted_matches"] == 0
+    assert latest["has_more"] is False
+    assert latest["next_start_line"] is None
+
+    pinned = tree.doc_find(document_id, "alpha", revision_no=1, start_line=6)
+    assert pinned["revision"] == first["revision"]
+    assert pinned["start_line"] == 6
+    assert pinned["total_matches"] == 1
+    assert [match["line_no"] for match in pinned["matches"]] == [6]
+
+
+def test_doc_find_validates_inputs_empty_archived_and_read_only(tree, root_id):
+    empty = tree.doc_create(root_id, title="Empty", content="")
+    empty_id = empty["document"]["id"]
+    found = tree.doc_find(empty_id, "anything")
+    assert found["revision"] == empty["revision"]
+    assert found["query"] == "anything"
+    assert found["matches"] == []
+    assert found["start_line"] == 1
+    assert found["returned_matches"] == 0
+    assert found["total_lines"] == 0
+    assert found["total_matches"] == 0
+    assert found["omitted_matches"] == 0
+    assert found["has_more"] is False
+    assert found["next_start_line"] is None
+    beyond_empty = expect_error(
+        ErrorCode.INVALID_ARGUMENT, tree.doc_find, empty_id, "x", start_line=2
+    )
+    assert beyond_empty.details["field"] == "start_line"
+
+    created = tree.doc_create(root_id, title="Lines", content="one\ntwo\nthree\n")
+    document_id = created["document"]["id"]
+    no_match = tree.doc_find(document_id, "absent")
+    assert no_match["matches"] == []
+    assert no_match["returned_matches"] == 0
+    assert no_match["total_matches"] == 0
+    assert no_match["has_more"] is False
+    assert no_match["next_start_line"] is None
+
+    archived_branch = tree.branch_add(root_id, title="Archived find")
+    archived = tree.doc_create(archived_branch["id"], title="Old", content="secret\nkept\n")
+    archived_id = archived["document"]["id"]
+    tree.branch_archive(archived_branch["id"])
+    before = tree.export_snapshot()["data"]
+
+    for bad in ("", "   ", None, 42, True, "two\nlines", "x" * 201):
+        invalid = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_find, document_id, bad)
+        assert invalid.details["field"] == "query"
+    for point in ("start_line", "limit"):
+        for bad in (
+            (0, -1, True, "2", 1.5) if point == "start_line" else (0, -1, 51, False, "2", 2.5)
+        ):
+            invalid = expect_error(
+                ErrorCode.INVALID_ARGUMENT,
+                tree.doc_find,
+                document_id,
+                "two",
+                **{point: bad},
+            )
+            assert invalid.details["field"] == point
+    beyond = expect_error(
+        ErrorCode.INVALID_ARGUMENT, tree.doc_find, document_id, "two", start_line=4
+    )
+    assert beyond.details["field"] == "start_line"
+    for bad in (0, -1, True, "1"):
+        invalid = expect_error(
+            ErrorCode.INVALID_ARGUMENT, tree.doc_find, document_id, "two", revision_no=bad
+        )
+        assert invalid.details["field"] == "revision_no"
+    invalid_bool = expect_error(
+        ErrorCode.INVALID_ARGUMENT,
+        tree.doc_find,
+        document_id,
+        "two",
+        include_archived="yes",
+    )
+    assert invalid_bool.details["field"] == "include_archived"
+    for bad in ("", "not-a-document", 123, True):
+        invalid = expect_error(ErrorCode.INVALID_ARGUMENT, tree.doc_find, bad, "two")
+        assert invalid.details["field"] == "document_id"
+
+    archived_error = expect_error(ErrorCode.ARCHIVED, tree.doc_find, archived_id, "kept")
+    assert archived_error.details == {"node_id": archived_branch["id"]}
+    included = tree.doc_find(archived_id, "KEPT", start_line=2, limit=1, include_archived=True)
+    assert [match["line_no"] for match in included["matches"]] == [2]
+    assert included["matches"][0]["snippet"] == "kept"
+    assert included["returned_matches"] == 1
+
+    unknown_document = "00000000-0000-0000-0000-000000000000"
+    absent = expect_error(ErrorCode.NOT_FOUND, tree.doc_find, unknown_document, "two")
+    assert absent.details == {"entity": "document", "id": unknown_document}
+    missing = expect_error(ErrorCode.NOT_FOUND, tree.doc_find, document_id, "two", revision_no=2)
+    assert missing.details == {
+        "entity": "document_revision",
+        "document_id": document_id,
+        "revision_no": 2,
+    }
+    assert tree.export_snapshot()["data"] == before

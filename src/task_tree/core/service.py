@@ -29,6 +29,7 @@ from ..limits import (
     DEFAULT_DIFF_CONTEXT_LINES,
     DEFAULT_DIFF_MAX_LINES,
     DEFAULT_DOC_EXCERPT_LINES,
+    DEFAULT_DOC_FIND_LIMIT,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_EVENT_LIST_LIMIT,
@@ -48,6 +49,7 @@ from ..limits import (
     MAX_DIFF_LINES,
     MAX_DOC_CONTENT_LENGTH,
     MAX_DOC_EXCERPT_LINES,
+    MAX_DOC_FIND_LIMIT,
     MAX_DOC_NOTE_LENGTH,
     MAX_DONE_CRITERIA_LENGTH,
     MAX_DORMANT_AFTER_DAYS,
@@ -1671,6 +1673,89 @@ class TaskTree:
             "omitted_lines": total_lines - returned_lines,
             "has_more": has_more,
             "next_start_line": end_index + 1 if has_more else None,
+        }
+
+    def doc_find(
+        self,
+        document_id: str,
+        query: str,
+        *,
+        revision_no: int | None = None,
+        start_line: int = 1,
+        limit: int = DEFAULT_DOC_FIND_LIMIT,
+        include_archived: bool = False,
+    ) -> dict[str, Any]:
+        """Locate case-insensitive query matches in one revision's logical lines.
+
+        Each result is one matching line with its one-based number and a
+        bounded single-line snippet. Matching counts lines, not occurrences
+        within a line. ``total_matches`` counts all lines from ``start_line``
+        onward. Page with the explicit ``next_start_line`` and keep the
+        returned revision number when a stable traversal across new revisions
+        matters. The revision metadata contains no full body, and the read
+        never writes.
+        """
+
+        query_value = require_text(
+            query,
+            "query",
+            max_length=MAX_SEARCH_QUERY_LENGTH,
+            single_line=True,
+        )
+        first_line = require_int(start_line, "start_line", minimum=1)
+        match_budget = require_int(
+            limit,
+            "limit",
+            minimum=1,
+            maximum=MAX_DOC_FIND_LIMIT,
+        )
+        fetched = self.doc_get(
+            document_id,
+            revision_no=revision_no,
+            include_archived=include_archived,
+        )
+        revision = dict(fetched["revision"])
+        logical_lines = revision.pop("content").splitlines()
+        total_lines = len(logical_lines)
+        if first_line > max(1, total_lines):
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "start_line is beyond the document's logical lines.",
+                details={
+                    "field": "start_line",
+                    "start_line": first_line,
+                    "total_lines": total_lines,
+                },
+            )
+        needle = query_value.casefold()
+        matching_lines = [
+            (line_no, line)
+            for line_no, line in enumerate(logical_lines, start=1)
+            if line_no >= first_line and needle in line.casefold()
+        ]
+        total_matches = len(matching_lines)
+        page = matching_lines[:match_budget]
+        returned_matches = len(page)
+        omitted_matches = total_matches - returned_matches
+        has_more = omitted_matches > 0
+        return {
+            "document": fetched["document"],
+            "revision": revision,
+            "latest_revision": fetched["latest_revision"],
+            "is_latest": fetched["is_latest"],
+            "query": query_value,
+            "start_line": first_line,
+            "limit": match_budget,
+            "matches": [
+                {"line_no": line_no, "snippet": _make_snippet(line, query_value)}
+                for line_no, line in page
+            ],
+            "returned_matches": returned_matches,
+            "total_lines": total_lines,
+            "total_matches": total_matches,
+            "omitted_matches": omitted_matches,
+            "has_more": has_more,
+            "next_start_line": page[-1][0] + 1 if has_more else None,
         }
 
     def doc_revisions(

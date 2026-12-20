@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.37.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.38.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.37.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.37.0" task-tree`.
+The version command should print `task-tree 0.38.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.38.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -144,6 +144,7 @@ The CLI is useful for checking the tree without opening an agent session. Add `-
 | `task-tree doc <document-id> [path] [--revision N]` | Read a document revision, newest by default. |
 | `task-tree diff <document-id> [path] --from-revision N --to-revision N` | Compare two revisions of one document as a bounded unified text diff. Use `--context`, `--max-lines`, and `--include-archived` when needed. |
 | `task-tree excerpt <document-id> [path] --start-line N --max-lines N` | Read a bounded window of logical lines from one revision instead of printing the whole document. Continue with `--start-line` set to `next_start_line`; use `doc` when exact stored text is needed. |
+| `task-tree find <document-id> <query> [path]` | Locate case-insensitive text in logical lines and print only matching line numbers with bounded snippets. Use `--revision`, `--start-line`, `--limit`, and `--include-archived` when needed; continue with `next_start_line`. |
 | `task-tree output <output-id> [path]` | Read one output's complete record by id, including its full summary and reference. Add `--include-archived` to read evidence on an archived leaf. |
 | `task-tree sediment <sediment-id> [path]` | Read one sediment's complete record by id without loading its source bodies. Visibility follows the target branch. |
 | `task-tree revision <revision-id> [path]` | Read a historical revision directly from its immutable UUID without first locating its document. |
@@ -160,7 +161,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.37.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **27 MCP tools**; schema is v3. `doc_excerpt` reads one bounded window of logical lines from a chosen document revision and returns `next_start_line` for continuation, so a large document can be inspected without fetching its whole body. The CLI `excerpt` command exposes the same read-only window. Windows omit the document's final newline; use `doc_get` or `doc` when exact stored text is required. `output_get`, `sediment_get`, `doc_diff`, immutable revision lookup, ancestor summary-document pointers, archive gates, and query-bound pagination cursors remain available. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
+**v0.38.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server currently exposes **28 MCP tools**; schema is v3. `doc_find` locates case-insensitive text in the logical lines of one document revision and returns only matching line numbers and bounded single-line snippets, without fetching the whole body. It can search the latest or a chosen historical revision from a specified line onward, and returns `next_start_line` for continuation. The CLI `find` command exposes the same read-only search. `doc_excerpt` still reads exact neighboring lines and `doc_get` returns the full stored text. `output_get`, `sediment_get`, `doc_diff`, immutable revision lookup, ancestor summary-document pointers, archive gates, and query-bound pagination cursors remain available. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/) for each release's scope and limits.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

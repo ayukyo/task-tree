@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.38.0] - 2026-12-20
+
+### 新增
+
+- **大文档可以按词句定位，不必为确认一个词读回整篇正文。** 新增领域方法 `TaskTree.doc_find(document_id, query, revision_no=None, start_line=1, limit=20, include_archived=False)`、第 28 个只读 MCP 工具 `doc_find` 与 CLI `task-tree find`。`query` 去首尾空白后须为 1–200 字符的单行文本，`start_line` 从 1 开始，`limit` 为 1–50；默认读最新修订，也可固定历史修订，默认拒绝归档文档且显式包含才可搜索。
+- 匹配不区分大小写，只在单个逻辑行内查找，不做正则或跨行匹配。结果只返回文档与无正文的修订元数据、`latest_revision`/`is_latest`、`query`、`start_line`、`limit`、`matches[{line_no,snippet}]`、`returned_matches`、`total_lines`、`total_matches`、`omitted_matches`、`has_more` 与 `next_start_line`。`snippet` 有界且长行保留命中附近的上下文并显示省略号；`total_matches` 只统计起点起的匹配行，一行内多次命中只计一行，`omitted_matches` 是本次未返回的匹配行。`next_start_line` 是最后返回行号加 1，仅是下一检索起点，不是签名或快照游标；跨修订稳定遍历须保留返回的同一修订号。
+- 空文档或不存在匹配返回空结果；非空文档起点越界、非法查询或行预算为 `INVALID_ARGUMENT`，未知文档或修订为 `NOT_FOUND`，归档门禁沿用 `doc_get`。查询不写修订、任务、认领或事件，不增表、迁移、缓存或写入口，仍为 schema v3。CLI `--json` 保留领域字段并增 `command="find"`、`version`、`workspace`；人读显示匹配行号、有界片段和续读提示，不冒充正文节选。技能、工具参考、恢复提示、README 与架构/需求/计划/开发文档同步说明其与 `doc_excerpt`、`doc_get` 的边界。
+
+### 测试与文档
+
+- 先补领域、CLI 与技能文档契约再运行目标测试，旧实现缺入口及文档仍描述旧版而真实失败；实现后修正 MCP 正例夹具对布尔值的严格类型误设和既有 CLI 错误信封测试的旧版本硬编码，不放宽实现校验。领域/CLI/MCP 正例在实现后补齐，不记为先红后绿。覆盖大小写折叠、首尾空白、最新与历史修订、行内多次命中、200 字符有界片段、分页计数与续读、空文档/空匹配、非法查询/行预算/修订/起点、归档门禁、只读快照、CLI 人读/JSON/错误信封/缺库不初始化及真实 MCP/stdio。最终 Windows 非 MCP **344 passed**、WSL2 完整 **363 passed**；发布、安装、宿主边界与真实树回填见[v0.38.0 发布验证记录](docs/evidence/v0.38.0-release-verification.md)。
+
 ## [0.37.0] - 2026-12-20
 
 ### 新增

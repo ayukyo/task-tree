@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.37.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.38.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.37.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.37.0" task-tree`。
+版本命令应输出 `task-tree 0.38.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.38.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -144,6 +144,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 | `task-tree doc <document-id> [path] [--revision N]` | 读取文档正文，默认读取最新修订。 |
 | `task-tree diff <document-id> [path] --from-revision N --to-revision N` | 比较同一文档的两个修订，返回有界的统一格式文本差异。需要时可加 `--context`、`--max-lines`、`--include-archived`。 |
 | `task-tree excerpt <document-id> [path] --start-line N --max-lines N` | 只读取一个修订的有限逻辑行窗口，不打印整篇正文。按返回的 `next_start_line` 传给下一次 `--start-line`；需要精确原文时用 `doc`。 |
+| `task-tree find <document-id> <query> [path]` | 不区分大小写地定位逻辑行中的文本，只打印匹配行号和有界片段。需要时可加 `--revision`、`--start-line`、`--limit`、`--include-archived`；按 `next_start_line` 续读。 |
 | `task-tree output <output-id> [path]` | 按 ID 读取一条产出的完整记录，包括未截断的摘要和引用。归档叶子上的证据需加 `--include-archived`。 |
 | `task-tree sediment <sediment-id> [path]` | 按 ID 读取一条沉淀的完整记录，不加载来源正文；可见性只跟随目标分支。 |
 | `task-tree revision <revision-id> [path]` | 直接从不可变修订 UUID 读取历史正文，不必先定位所属文档。 |
@@ -160,7 +161,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.37.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **27 个 MCP 工具**，schema 为 v3。`doc_excerpt` 可从指定文档修订读取一个有限的逻辑行窗口，并返回 `next_start_line` 供续读，因此查看大文档时不必一次取回整篇正文。CLI `excerpt` 提供相同的只读窗口。返回内容不包含文档末尾换行；需要精确存储原文时用 `doc_get` 或 `doc`。`output_get`、`sediment_get`、`doc_diff`、按不可变 UUID 读取修订、祖先摘要文档指针、归档门禁和绑定查询的续页游标继续可用。各版本范围与未验证边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
+**v0.38.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **28 个 MCP 工具**，schema 为 v3。`doc_find` 在一个文档修订的逻辑行中不区分大小写地定位文本，只返回匹配行号和有界的单行片段，不必取回整篇正文。它可从指定行起搜索最新或选定的历史修订，并返回 `next_start_line` 供续读。CLI `find` 提供相同的只读搜索。`doc_excerpt` 仍用于读取相邻逻辑行，`doc_get` 仍返回完整存储文本。`output_get`、`sediment_get`、`doc_diff`、按不可变 UUID 读取修订、祖先摘要文档指针、归档门禁和绑定查询的续页游标继续可用。各版本范围与未验证边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

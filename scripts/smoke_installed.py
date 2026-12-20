@@ -30,6 +30,7 @@ EXPECTED_TOOLS = [
     "doc_get",
     "doc_diff",
     "doc_excerpt",
+    "doc_find",
     "doc_revisions",
     "event_list",
     "output_get",

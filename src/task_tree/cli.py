@@ -21,6 +21,7 @@ from .limits import (
     DEFAULT_DIFF_CONTEXT_LINES,
     DEFAULT_DIFF_MAX_LINES,
     DEFAULT_DOC_EXCERPT_LINES,
+    DEFAULT_DOC_FIND_LIMIT,
     DEFAULT_DOCS_LIMIT,
     DEFAULT_DORMANT_AFTER_DAYS,
     DEFAULT_EVENT_LIST_LIMIT,
@@ -564,6 +565,44 @@ def build_parser() -> argparse.ArgumentParser:
     excerpt.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
+
+    find = sub.add_parser(
+        "find",
+        help="Locate case-insensitive query matches in one document revision's logical lines.",
+    )
+    find.add_argument("document_id", help="Document id from task-tree show.")
+    find.add_argument("query", help="Case-insensitive single-line text to locate.")
+    find.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Workspace directory (default: TASK_TREE_WORKSPACE or current directory).",
+    )
+    find.add_argument(
+        "--revision",
+        dest="revision_no",
+        type=int,
+        default=None,
+        help="Specific revision number to search; omit for the latest revision.",
+    )
+    find.add_argument(
+        "--start-line",
+        type=int,
+        default=1,
+        help="One-based first logical line to search, inclusive (default: 1).",
+    )
+    find.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_DOC_FIND_LIMIT,
+        help=f"Maximum matching lines returned (default: {DEFAULT_DOC_FIND_LIMIT}).",
+    )
+    find.add_argument(
+        "--include-archived",
+        action="store_true",
+        help="Allow searching a document from an archived branch.",
+    )
+    find.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
 
     output = sub.add_parser(
         "output",
@@ -1158,6 +1197,45 @@ def _print_excerpt(payload: dict[str, object]) -> None:
     print(payload["content"])
 
 
+def _print_find(payload: dict[str, object]) -> None:
+    document = payload["document"]
+    revision = payload["revision"]
+    latest = payload["latest_revision"]
+    state = "latest" if payload["is_latest"] else "not latest"
+    print(f"task-tree find {__version__}")
+    print(f"Workspace: {payload['workspace']}")
+    print(f"Document: {document['id']}")
+    print(f"Latest revision: {latest}")
+    print(f"Revision: {revision['revision_no']} of {latest} ({state})")
+    print(f"Revision ID: {revision['id']}")
+    print(f"Title: {revision['title']}")
+    print(f"Content SHA-256: {revision['content_sha256']}")
+    print(f"Query: {payload['query']}")
+    if payload["returned_matches"]:
+        print(
+            f"Matches: {payload['returned_matches']} shown of {payload['total_matches']} "
+            f"from line {payload['start_line']} (limit {payload['limit']}; "
+            f"{payload['omitted_matches']} omitted)"
+        )
+        for match in payload["matches"]:
+            print(f"  {match['line_no']}: {match['snippet']}")
+    elif payload["total_matches"]:
+        print(
+            f"Matches: none returned from line {payload['start_line']} "
+            f"(limit {payload['limit']}; {payload['total_matches']} await a later start line)"
+        )
+    else:
+        print(
+            f"Matches: none (zero matching lines from line {payload['start_line']} onward; "
+            f"document has {payload['total_lines']} logical lines)"
+        )
+    if payload["has_more"]:
+        print(
+            f"Next page: --start-line {payload['next_start_line']} "
+            f"--revision {revision['revision_no']} (same query and filters)"
+        )
+
+
 def _print_output(payload: dict[str, object]) -> None:
     output = payload["output"]
     print(f"task-tree output {__version__}")
@@ -1526,6 +1604,39 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, ensure_ascii=False))
         else:
             _print_excerpt(payload)
+        return 0
+    if args.command == "find":
+        configured = _workspace_from_argument(args.path)
+        try:
+            db_path = workspace_db_path(Path(configured))
+            if not db_path.is_file():
+                raise TaskTreeError(
+                    ErrorCode.NOT_FOUND,
+                    "No task-tree workspace was found at the requested path.",
+                    details={"workspace": str(Path(configured))},
+                )
+            with TaskTree.open(db_path, actor=_default_actor()) as tree:
+                result = tree.doc_find(
+                    args.document_id,
+                    args.query,
+                    revision_no=args.revision_no,
+                    start_line=args.start_line,
+                    limit=args.limit,
+                    include_archived=args.include_archived,
+                )
+        except TaskTreeError as exc:
+            _report_error(exc, json_mode=args.json)
+            return 1
+        payload = {
+            "command": "find",
+            "version": __version__,
+            "workspace": str(Path(configured).expanduser().resolve()),
+            **result,
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            _print_find(payload)
         return 0
     if args.command == "output":
         configured = _workspace_from_argument(args.path)

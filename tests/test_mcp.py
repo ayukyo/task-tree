@@ -38,6 +38,7 @@ READ_TOOLS = {
     "doc_get",
     "doc_diff",
     "doc_excerpt",
+    "doc_find",
     "doc_revisions",
     "event_list",
     "search",
@@ -58,6 +59,7 @@ EXPECTED_TOOL_NAMES = [
     "doc_get",
     "doc_diff",
     "doc_excerpt",
+    "doc_find",
     "doc_revisions",
     "event_list",
     "output_get",
@@ -125,6 +127,14 @@ EXPECTED_PARAMETERS = {
         "revision_no",
         "start_line",
         "max_lines",
+        "include_archived",
+    },
+    "doc_find": {
+        "document_id",
+        "query",
+        "revision_no",
+        "start_line",
+        "limit",
         "include_archived",
     },
     "doc_revisions": {
@@ -202,6 +212,7 @@ EXPECTED_REQUIRED = {
     "doc_get": [],
     "doc_diff": ["document_id", "from_revision", "to_revision"],
     "doc_excerpt": ["document_id"],
+    "doc_find": ["document_id", "query"],
     "doc_revisions": ["document_id"],
     "event_list": [],
     "output_get": ["output_id"],
@@ -413,6 +424,122 @@ def test_doc_excerpt_returns_windows_and_errors_through_mcp(tmp_path: Path) -> N
         )["data"]
         assert included["content"] == "kept"
         assert included["returned_lines"] == 1
+
+    _run(scenario())
+    with TaskTree.open(db_path, actor="owner") as tree:
+        assert tree.export_snapshot()["data"] == before
+
+
+def test_doc_find_returns_bounded_matching_lines_and_errors_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="owner") as tree:
+        created = tree.doc_create(
+            root_id,
+            title="Find guide",
+            content="Intro\nKeep ALPHA here\nplain\nAnother alpha line\nALPHA final\n",
+        )
+        document_id = created["document"]["id"]
+        tree.doc_revise(
+            document_id,
+            base_revision=1,
+            title="Find guide revised",
+            content="alpha latest\nsame\n",
+        )
+        archived_branch = tree.branch_add(root_id, title="Archived notes")
+        archived_doc = tree.doc_create(
+            archived_branch["id"], title="Old notes", content="secret\nalpha kept\n"
+        )
+        archived_document_id = archived_doc["document"]["id"]
+        tree.branch_archive(archived_branch["id"])
+        before = tree.export_snapshot()["data"]
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        first = _success(
+            await call(
+                "doc_find",
+                document_id=document_id,
+                query="  alpha  ",
+                revision_no=1,
+                start_line=1,
+                limit=2,
+            )
+        )["data"]
+        assert first["document"]["id"] == document_id
+        assert first["revision"]["revision_no"] == 1
+        assert "content" not in first["revision"]
+        assert first["latest_revision"] == 2
+        assert first["is_latest"] is False
+        assert first["query"] == "alpha"
+        assert first["start_line"] == 1
+        assert first["limit"] == 2
+        assert first["total_lines"] == 5
+        assert first["total_matches"] == 3
+        assert first["matches"] == [
+            {"line_no": 2, "snippet": "Keep ALPHA here"},
+            {"line_no": 4, "snippet": "Another alpha line"},
+        ]
+        assert first["returned_matches"] == 2
+        assert first["omitted_matches"] == 1
+        assert first["has_more"] is True
+        assert first["next_start_line"] == 5
+
+        second = _success(
+            await call(
+                "doc_find",
+                document_id=document_id,
+                query="alpha",
+                revision_no=first["revision"]["revision_no"],
+                start_line=first["next_start_line"],
+                limit=2,
+            )
+        )["data"]
+        assert second["matches"] == [{"line_no": 5, "snippet": "ALPHA final"}]
+        assert second["returned_matches"] == 1
+        assert second["total_matches"] == 1
+        assert second["omitted_matches"] == 0
+        assert second["has_more"] is False
+        assert second["next_start_line"] is None
+
+        latest = _success(await call("doc_find", document_id=document_id, query="alpha"))["data"]
+        assert latest["revision"]["revision_no"] == 2
+        assert latest["is_latest"] is True
+        assert latest["matches"] == [{"line_no": 1, "snippet": "alpha latest"}]
+        assert latest["limit"] == 20
+        assert latest["has_more"] is False
+
+        invalid = _error(
+            await call("doc_find", document_id=document_id, query="alpha", limit=0),
+            "INVALID_ARGUMENT",
+        )
+        assert invalid["error"]["details"]["field"] == "limit"
+        beyond = _error(
+            await call("doc_find", document_id=document_id, query="alpha", start_line=6),
+            "INVALID_ARGUMENT",
+        )
+        assert beyond["error"]["details"]["field"] == "start_line"
+        archived = _error(
+            await call("doc_find", document_id=archived_document_id, query="alpha"),
+            "ARCHIVED",
+        )
+        assert archived["error"]["details"] == {"node_id": archived_branch["id"]}
+        included = _success(
+            await call(
+                "doc_find",
+                document_id=archived_document_id,
+                query="ALPHA",
+                start_line=2,
+                limit=1,
+                include_archived=True,
+            )
+        )["data"]
+        assert included["matches"] == [{"line_no": 2, "snippet": "alpha kept"}]
+        assert included["returned_matches"] == 1
 
     _run(scenario())
     with TaskTree.open(db_path, actor="owner") as tree:

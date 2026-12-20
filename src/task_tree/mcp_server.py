@@ -23,7 +23,7 @@ from pydantic import Field, ValidationError
 from . import __version__
 from .core.service import TaskTree
 from .errors import ErrorCode, TaskTreeError
-from .limits import DEFAULT_DOC_EXCERPT_LINES, MAX_ACTOR_LENGTH
+from .limits import DEFAULT_DOC_EXCERPT_LINES, DEFAULT_DOC_FIND_LIMIT, MAX_ACTOR_LENGTH
 
 logger = logging.getLogger("task_tree.mcp")
 
@@ -625,6 +625,60 @@ class TaskTreeMCPServer(MCPServer):
                     revision_no=revision_no,
                     start_line=start_line,
                     max_lines=max_lines,
+                    include_archived=include_archived,
+                )
+            )
+
+        @server.tool(
+            name="doc_find",
+            description=(
+                "Locate case-insensitive text in the logical lines of one document revision "
+                "without returning the full body. Returns line numbers and bounded single-line "
+                "snippets; counts matching lines, not repeated occurrences within a line. "
+                "total_matches covers lines from start_line onward. Continue with "
+                "next_start_line and, for a stable traversal across revisions, retain the "
+                "returned revision number. Use doc_excerpt for exact neighboring lines. "
+                "This read creates no revision or event."
+            ),
+            annotations=_read_annotations("Locate text in a bounded document revision"),
+            structured_output=False,
+        )
+        def doc_find(
+            document_id: Annotated[str, Field(description="Document id from node_get.")],
+            query: Annotated[
+                str,
+                Field(
+                    description=(
+                        "Case-insensitive single-line text to locate (trimmed; 1-200 characters)."
+                    )
+                ),
+            ],
+            revision_no: Annotated[
+                int | None,
+                Field(description="Positive revision number; omit for the latest revision."),
+            ] = None,
+            start_line: Annotated[
+                int,
+                Field(
+                    description=("First logical line to search, inclusive (1-based; default 1).")
+                ),
+            ] = 1,
+            limit: Annotated[
+                int,
+                Field(description=("Maximum matching lines returned (1-50; default 20).")),
+            ] = DEFAULT_DOC_FIND_LIMIT,
+            include_archived: Annotated[
+                bool,
+                Field(description="Allow searching a document from an archived node."),
+            ] = False,
+        ) -> CallToolResult:
+            return server._operation(
+                lambda tree: tree.doc_find(
+                    document_id,
+                    query,
+                    revision_no=revision_no,
+                    start_line=start_line,
+                    limit=limit,
                     include_archived=include_archived,
                 )
             )

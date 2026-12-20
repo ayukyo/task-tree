@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.51.0] - 2026-12-21
+
+### Added
+
+- **跨分支工作队列现在能直接看出每个叶子属于哪个分支。** 既有只读 `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves` 的每个叶项新增 `parent_title`，取同一读取快照中该叶直接父分支的当前标题，与已有 `parent_id` 并存。它消除队列只有不透明父 ID 与叶标题、每次挑选任务都要为候选逐项 `node_get` 的摩擦；只是直接父分支的定位上下文，不内联祖先路径或正文。
+- CLI 人读在每个叶标题下一行显示 `branch: <parent_title>`，`--json` 与 MCP 透传字段。字段是读取时派生的只读增量，不改变状态/认领人/分支/归档筛选、`sort=created|updated|closed`、分页、总数、`closed_at` 或续读游标，不新增请求参数或写入路径。
+
+### Compatibility
+
+- 纯只读响应字段增量；旧调用方忽略 `parent_title` 即可，旧筛选、排序、分页、归档与认领语义不变。CLI 人读每个叶项多一行，依赖精确文本的脚本应改读 JSON。仍 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径；实现与发布事实见 [v0.51.0 发布验证记录](docs/evidence/v0.51.0-release-verification.md)。
+
 ## [0.50.0] - 2026-12-21
 
 ### Added

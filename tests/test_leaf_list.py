@@ -87,6 +87,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
     assert set(by_id[open_leaf["id"]]) == {
         "id",
         "parent_id",
+        "parent_title",
         "title",
         "effective_status",
         "blocked_reason",
@@ -97,6 +98,8 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "closed_at",
     }
     assert by_id[open_leaf["id"]]["effective_status"] == "open"
+    assert by_id[open_leaf["id"]]["parent_title"] == "Branch A"
+    assert by_id[owner_leaf["id"]]["parent_title"] == "Nested A"
     assert by_id[open_leaf["id"]]["active_claim"] is None
     assert by_id[owner_leaf["id"]]["effective_status"] == "in_progress"
     assert by_id[owner_leaf["id"]]["active_claim"] == {
@@ -688,3 +691,43 @@ def test_leaf_list_closed_sort_uses_finish_time_then_creation_order(
         ErrorCode.INVALID_ARGUMENT,
     )
     assert legacy_closed.details == {"field": "cursor"}
+
+
+def test_leaf_list_includes_direct_parent_branch_title_in_scoped_and_paged_views(
+    tree: TaskTree, root_id: str, db_path
+) -> None:
+    hardware = tree.branch_add(root_id, title="硬件验证")
+    serial = tree.branch_add(hardware["id"], title="串口回归")
+    direct_leaf = tree.leaf_add(hardware["id"], title="整理接线清单")
+    nested_leaf = tree.leaf_add(serial["id"], title="复测重连")
+    with sqlite3.connect(db_path) as conn:
+        events_before = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    everything = tree.leaf_list()
+    by_id = {item["id"]: item for item in everything["leaves"]}
+    assert by_id[direct_leaf["id"]]["parent_id"] == hardware["id"]
+    assert by_id[direct_leaf["id"]]["parent_title"] == "硬件验证"
+    assert by_id[nested_leaf["id"]]["parent_id"] == serial["id"]
+    assert by_id[nested_leaf["id"]]["parent_title"] == "串口回归"
+
+    scoped = tree.leaf_list(branch_id=hardware["id"])
+    scoped_by_id = {item["id"]: item for item in scoped["leaves"]}
+    assert scoped_by_id[direct_leaf["id"]]["parent_title"] == "硬件验证"
+    assert scoped_by_id[nested_leaf["id"]]["parent_title"] == "串口回归"
+
+    first_page = tree.leaf_list(limit=1)
+    second_page = tree.leaf_list(limit=1, cursor=first_page["next_cursor"])
+    assert first_page["leaves"][0]["parent_title"] == "硬件验证"
+    assert second_page["leaves"][0]["parent_title"] == "串口回归"
+
+    with sqlite3.connect(db_path) as conn:
+        events_after = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    assert events_after == events_before
+
+    tree.branch_archive(serial["id"])
+    after_archive = tree.leaf_list()
+    assert [item["id"] for item in after_archive["leaves"]] == [direct_leaf["id"]]
+    with_archived = tree.leaf_list(include_archived=True)
+    archived_by_id = {item["id"]: item for item in with_archived["leaves"]}
+    assert archived_by_id[nested_leaf["id"]]["archived"] is True
+    assert archived_by_id[nested_leaf["id"]]["parent_title"] == "串口回归"

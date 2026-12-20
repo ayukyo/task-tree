@@ -993,6 +993,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
         }
         item = active["leaves"][0]
         assert item["effective_status"] == "in_progress"
+        assert item["parent_title"] == "Work queue branch"
         assert item["active_claim"] == {
             "actor": "alice",
             "expires_at": claim["expires_at"],
@@ -1030,12 +1031,15 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
         )["data"]
         assert [item["id"] for item in blocked["leaves"]] == [blocked_leaf["id"]]
         assert blocked["leaves"][0]["blocked_reason"] == "Waiting for review"
+        assert blocked["leaves"][0]["parent_title"] == "Work queue branch"
         scoped = _success(await call("leaf_list", branch_id=branch["id"]))["data"]
         assert {item["id"] for item in scoped["leaves"]} == {
             active_leaf["id"],
             blocked_leaf["id"],
         }
         assert other_leaf["id"] not in {item["id"] for item in scoped["leaves"]}
+        other = _success(await call("leaf_list", branch_id=other_branch["id"]))["data"]
+        assert other["leaves"][0]["parent_title"] == "Other branch"
 
         _error(
             await call("leaf_list", branch_id=active_leaf["id"]),

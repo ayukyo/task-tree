@@ -944,6 +944,7 @@ def _print_leaves(payload: dict[str, object]) -> None:
             qualifiers.append(f"claimed by {claim['actor']} until {claim['expires_at']}")
         print(f"- {leaf['id']} [{'; '.join(qualifiers)}]")
         print(f"  {leaf['title']}")
+        print(f"  branch: {leaf['parent_title']}")
         if leaf["effective_status"] == "blocked" and leaf["blocked_reason"]:
             print(f"  blocked: {leaf['blocked_reason']}")
         if leaf["closed_at"] is not None:

@@ -400,6 +400,7 @@ class TaskTreeMCPServer(MCPServer):
                 "details. Filters by one or several effective statuses, current active claimant, or a branch "
                 "and all its descendant branches; filters are AND-combined. Returns blocked "
                 "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
+                "plus parent_title with the direct parent branch's current title for queue context, "
                 "with stable creation-order pagination by default; sort='updated' orders filtered "
                 "leaves by their latest update, descending, preserving creation order for ties. "
                 "sort='closed' puts terminal leaves with closed_at first by latest finish, "

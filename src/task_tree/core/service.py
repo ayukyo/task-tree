@@ -1290,7 +1290,9 @@ class TaskTree:
         currently terminal leaves with closed_at first, descending by that finish
         time, and leaves without closed_at afterwards; ties and the trailing order
         preserve creation order. Sorting happens before pagination. Each sort is a
-        read-only view and writes no events.
+        read-only view and writes no events. Every item includes parent_title, the
+        current title of its direct parent branch, so an opaque parent_id does not
+        require a separate node_get lookup when choosing work.
         Cursors are bound to this list view and its normalized filters; reuse them
         only with the same effective filters, include-archived option and sort.
         Page size is not part of the cursor binding.
@@ -1457,6 +1459,7 @@ class TaskTree:
                     {
                         "id": row["id"],
                         "parent_id": row["parent_id"],
+                        "parent_title": by_id[row["parent_id"]]["title"],
                         "title": row["title"],
                         "effective_status": row["effective_status"],
                         "blocked_reason": row["blocked_reason"],

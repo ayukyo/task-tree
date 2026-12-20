@@ -265,6 +265,7 @@ def test_leaves_human_output_and_workspace_environment(workspace, db_path, monke
     assert "Leaves: 1 shown, 1 matched (limit 50)" in captured.out
     assert f"- {blocked_leaf['id']} [blocked]" in captured.out
     assert "  等待硬件的叶子" in captured.out
+    assert "  branch: 运维分支" in captured.out
     assert "  blocked: 等待串口设备" in captured.out
     assert running_leaf["id"] not in captured.out
 
@@ -293,6 +294,7 @@ def test_leaves_human_output_and_workspace_environment(workspace, db_path, monke
     data = _json(capsys)
     assert data["workspace"] == str(workspace.resolve())
     assert data["total_matches"] == 3
+    assert {leaf["parent_title"] for leaf in data["leaves"]} == {"运维分支"}
 
 
 @pytest.mark.parametrize(

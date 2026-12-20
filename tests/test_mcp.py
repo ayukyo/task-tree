@@ -101,6 +101,7 @@ EXPECTED_PARAMETERS = {
         "status",
         "statuses",
         "claimed_by",
+        "unclaimed",
         "branch_id",
         "title_contains",
         "limit",
@@ -361,7 +362,12 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert title_contains_schema["default"] is None
     assert "NFKC" in title_contains_schema["description"]
     assert "contiguous substring" in title_contains_schema["description"]
+    unclaimed_schema = leaf_schema["properties"]["unclaimed"]
+    assert unclaimed_schema["default"] is False
+    assert "unexpired" in unclaimed_schema["description"]
+    assert "AND-combined" in unclaimed_schema["description"]
     assert "title_contains" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
+    assert "unclaimed=true" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
 
 
 def test_doc_excerpt_returns_windows_and_errors_through_mcp(tmp_path: Path) -> None:
@@ -994,6 +1000,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "status": "in_progress",
             "statuses": ["in_progress"],
             "claimed_by": None,
+            "unclaimed": False,
             "branch_id": None,
             "title_contains": None,
             "include_archived": False,
@@ -1017,6 +1024,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "status": None,
             "statuses": ["in_progress", "blocked"],
             "claimed_by": None,
+            "unclaimed": False,
             "branch_id": None,
             "title_contains": None,
             "include_archived": False,
@@ -3192,6 +3200,70 @@ def test_leaf_list_title_contains_through_mcp(tmp_path: Path) -> None:
         for invalid in ("", "   "):
             error = _error(await call("leaf_list", title_contains=invalid), "INVALID_ARGUMENT")
             assert error["error"]["details"]["field"] == "title_contains"
+
+    _run(scenario())
+
+
+def test_leaf_list_unclaimed_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed") as tree:
+        branch = tree.branch_add(root_id, title="Shared queue")
+        first = tree.leaf_add(branch["id"], title="First available")
+        second = tree.leaf_add(branch["id"], title="Second available")
+        claimed = tree.leaf_add(branch["id"], title="Actively claimed")
+        tree.leaf_claim(claimed["id"])
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-unclaimed-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        default_view = _success(await call("leaf_list"))["data"]
+        assert default_view["filters"]["unclaimed"] is False
+        assert [item["id"] for item in default_view["leaves"]] == [
+            first["id"],
+            second["id"],
+            claimed["id"],
+        ]
+        available = _success(await call("leaf_list", unclaimed=True))["data"]
+        assert available["filters"]["unclaimed"] is True
+        assert available["total_matches"] == 2
+        assert [item["id"] for item in available["leaves"]] == [first["id"], second["id"]]
+        assert all(item["active_claim"] is None for item in available["leaves"])
+        explicit_false = _success(await call("leaf_list", unclaimed=False))["data"]
+        assert explicit_false["filters"]["unclaimed"] is False
+        assert [item["id"] for item in explicit_false["leaves"]] == [
+            first["id"],
+            second["id"],
+            claimed["id"],
+        ]
+
+        first_page = _success(await call("leaf_list", unclaimed=True, limit=1))["data"]
+        assert [item["id"] for item in first_page["leaves"]] == [first["id"]]
+        assert first_page["truncated"] is True
+        for replacement in ({}, {"unclaimed": False}):
+            mismatch = _error(
+                await call(
+                    "leaf_list",
+                    limit=1,
+                    cursor=first_page["next_cursor"],
+                    **replacement,
+                ),
+                "INVALID_ARGUMENT",
+            )
+            assert mismatch["error"]["details"] == {"field": "cursor"}
+        resumed = _success(
+            await call(
+                "leaf_list",
+                unclaimed=True,
+                limit=2,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert [item["id"] for item in resumed["leaves"]] == [second["id"]]
+        assert resumed["next_cursor"] is None
 
     _run(scenario())
 

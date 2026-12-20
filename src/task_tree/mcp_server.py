@@ -401,7 +401,8 @@ class TaskTreeMCPServer(MCPServer):
             description=(
                 "List visible leaves as a compact work queue without loading full node "
                 "details. Filters by one or several effective statuses, current active claimant, "
-                "a branch and all its descendant branches, or title_contains; filters are "
+                "no active claim (unclaimed=true), a branch and all its descendant branches, "
+                "or title_contains; filters are "
                 "AND-combined. title_contains is one contiguous substring of the leaf's own "
                 "title after Unicode NFKC, casefold and a final NFKC normalization, with "
                 "surrounding whitespace ignored; after trimming it must be one line without "
@@ -450,6 +451,16 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = None,
+            unclaimed: Annotated[
+                bool,
+                Field(
+                    description=(
+                        "When true, only leaves without an unexpired, unreleased active claim. "
+                        "Expired and released claims do not hide a leaf. False disables this "
+                        "filter and does not require a claim; other filters remain AND-combined."
+                    )
+                ),
+            ] = False,
             branch_id: Annotated[
                 str | None,
                 Field(
@@ -478,8 +489,8 @@ class TaskTreeMCPServer(MCPServer):
                     description=(
                         "Opaque next_cursor from this leaf_list view. Repeat the same "
                         "normalized filters (title_contains allows query spellings with "
-                        "the same final NFKC→casefold→NFKC fold), include_archived and "
-                        "sort; changed context is rejected."
+                        "the same final NFKC→casefold→NFKC fold), unclaimed, "
+                        "include_archived and sort; changed context is rejected."
                     )
                 ),
             ] = None,
@@ -504,6 +515,7 @@ class TaskTreeMCPServer(MCPServer):
                     status=status,
                     statuses=statuses,
                     claimed_by=claimed_by,
+                    unclaimed=unclaimed,
                     branch_id=branch_id,
                     title_contains=title_contains,
                     limit=limit,

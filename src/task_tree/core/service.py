@@ -1306,6 +1306,7 @@ class TaskTree:
         status: str | None = None,
         statuses: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
         claimed_by: str | None = None,
+        unclaimed: bool = False,
         branch_id: str | None = None,
         title_contains: str | None = None,
         limit: int = DEFAULT_LEAF_LIST_LIMIT,
@@ -1316,8 +1317,10 @@ class TaskTree:
         """List leaves matching effective work-queue filters without loading details.
 
         Effective status and active claims are derived from the current lease at
-        read time. Filters are AND-combined. Results keep stable creation order by
-        default; sort="updated" orders the filtered leaves by their own latest
+        read time. Filters are AND-combined. unclaimed=True keeps only leaves
+        without an unexpired, unreleased claim; false disables that filter and
+        does not require a claim. Results keep stable creation order by default;
+        sort="updated" orders the filtered leaves by their own latest
         update, descending, preserving creation order for ties. sort="closed" puts
         currently terminal leaves with closed_at first, descending by that finish
         time, and leaves without closed_at afterwards; ties and the trailing order
@@ -1373,6 +1376,7 @@ class TaskTree:
                 single_line=True,
             )
         )
+        unclaimed_value = require_bool(unclaimed, "unclaimed")
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         title_value = _require_title_filter(title_contains)
         title_fold = _fold_title_filter(title_value) if title_value is not None else None
@@ -1387,6 +1391,7 @@ class TaskTree:
         cursor_context = {
             "statuses": list(selected_statuses),
             "claimed_by": claimed_value,
+            "unclaimed": unclaimed_value,
             "branch_id": branch_key,
             "title_contains": title_fold,
             "include_archived": include_archived,
@@ -1502,6 +1507,8 @@ class TaskTree:
                 claim = active_claims.get(row["id"])
                 if claimed_value is not None and (claim is None or claim["actor"] != claimed_value):
                     continue
+                if unclaimed_value and claim is not None:
+                    continue
                 if title_fold is not None and title_fold not in _fold_title_filter(row["title"]):
                     continue
                 matches.append(
@@ -1543,6 +1550,7 @@ class TaskTree:
                     "status": status_value,
                     "statuses": list(selected_statuses),
                     "claimed_by": claimed_value,
+                    "unclaimed": unclaimed_value,
                     "branch_id": branch_key,
                     "title_contains": title_value,
                     "include_archived": include_archived,

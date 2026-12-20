@@ -86,6 +86,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "status": "open",
         "statuses": ["open"],
         "claimed_by": None,
+        "unclaimed": False,
         "branch_id": None,
         "title_contains": None,
         "include_archived": False,
@@ -114,6 +115,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "status": None,
         "statuses": ["open", "blocked"],
         "claimed_by": None,
+        "unclaimed": False,
         "branch_id": None,
         "title_contains": None,
         "include_archived": False,
@@ -588,3 +590,108 @@ def test_leaves_title_contains_json_human_errors_and_cursor(workspace, db_path, 
         error = _json(capsys)
         assert error["error"]["code"] == "INVALID_ARGUMENT"
         assert error["error"]["details"] == {"field": "title_contains"}
+
+
+def test_leaves_unclaimed_json_human_cursor_and_read_only(workspace, db_path, capsys):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="Unclaimed CLI")
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner") as tree:
+        branch = tree.branch_add(root_id, title="Shared queue")
+        first = tree.leaf_add(branch["id"], title="First available leaf")
+        second = tree.leaf_add(branch["id"], title="Second available leaf")
+        claimed = tree.leaf_add(branch["id"], title="Actively claimed leaf")
+        tree.leaf_claim(claimed["id"])
+        blocked = tree.leaf_add(branch["id"], title="Blocked without a claim")
+        tree.leaf_block(blocked["id"], reason="Waiting for a decision")
+    before_counts = _database_counts(db_path)
+
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    default_view = _json(capsys)
+    assert default_view["filters"]["unclaimed"] is False
+    assert [leaf["id"] for leaf in default_view["leaves"]] == [
+        first["id"],
+        second["id"],
+        claimed["id"],
+        blocked["id"],
+    ]
+
+    assert main(["leaves", str(workspace), "--unclaimed", "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["filters"] == {
+        "status": None,
+        "statuses": [],
+        "claimed_by": None,
+        "unclaimed": True,
+        "branch_id": None,
+        "title_contains": None,
+        "include_archived": False,
+    }
+    assert [leaf["id"] for leaf in payload["leaves"]] == [
+        first["id"],
+        second["id"],
+        blocked["id"],
+    ]
+    assert payload["total_matches"] == 3
+    assert payload["next_cursor"] is None
+
+    assert main(["leaves", str(workspace), "--unclaimed", "--status", "open"]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert "Filters: status=open, unclaimed=true" in human
+    assert first["title"] in human
+    assert second["title"] in human
+    assert claimed["title"] not in human
+    assert blocked["title"] not in human
+
+    assert (
+        main(
+            ["leaves", str(workspace), "--unclaimed", "--status", "open", "--limit", "1", "--json"]
+        )
+        == 0
+    )
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == [first["id"]]
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--unclaimed",
+                "--status",
+                "open",
+                "--limit",
+                "2",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    resumed = _json(capsys)
+    assert [leaf["id"] for leaf in resumed["leaves"]] == [second["id"]]
+    assert resumed["next_cursor"] is None
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--status",
+                "open",
+                "--limit",
+                "1",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 1
+    )
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+
+    assert _database_counts(db_path) == before_counts

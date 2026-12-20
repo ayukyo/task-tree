@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.53.0`** 为只读 `leaf_list`（MCP 同名工具与 CLI `leaves`）增加可选叶标题连续片段筛选 `title_contains`/`--title-contains`。去首尾空白后须为 1–500 字符的单个非空行且不含控制或行/段分隔字符；查询与叶自身标题分别做 NFKC→casefold→NFKC 折叠后再判断一个连续子串，仅折叠结果相同的查询写法才等价（并非任意大小写都等价），但不分词、不折叠内部空白、不支持正则，也不搜父分支标题、`brief` 或其他字段。它与状态、认领人、分支、归档和排序以 AND 组合，在排序与分页前应用；`filters.title_contains` 回显去除首尾空白后的原查询写法或 `null`，游标绑定最终折叠字符串，折叠结果相同的写法可续页，换语义须从头。原始标题不改写，省略参数时已有调用仍可用，原有字段语义、分页、排序与归档规则不变，`filters` 新增 `title_contains: null`；仍只读、29 工具、schema v3，无新表、迁移、事件或写入路径。完整验证、分发与宿主边界见[v0.53.0 发布验证记录](evidence/v0.53.0-release-verification.md)。
+> 当前实现进度：**`v0.54.0`** 为只读 `leaf_list`（MCP 同名工具与 CLI `leaves`）增加可选 `unclaimed`/`--unclaimed` 筛选：`true` 只保留没有有效认领的叶，`false` 与省略参数保持原有集合。候选资格由现有有效认领规则统一判断；它与状态、认领人、分支、归档、标题片段和排序以 AND 组合，在排序分页前应用，不改变认领历史或仅保存认领记录的清点结果。`filters.unclaimed` 回显布尔值，游标绑定该值，切换筛选须从头；仍只读、29 工具、schema v3，无新表、迁移、事件或写入路径。完整验证、分发与宿主边界见[v0.54.0 发布验证记录](evidence/v0.54.0-release-verification.md)。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,18 +14,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-当前版本直接验证过的组合包括：Windows + CPython 3.15.0 的 **392** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点祖先及摘要文档导航、文档阅读及不可变修订 UUID 直读、有界正文行窗口、修订有界行定位、定位邻接上下文预览、有界 Markdown ATX/单行 Setext 文档大纲及其父标题行号、章节闭区间末行与标题级别范围筛选、终态叶子派生完成时间、修订文本比较、完整产出与沉淀读取、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、分支焦点树总览、树总览同级近期活动排序、叶子队列最近更新排序与最近终态完成排序、树总览节点级子树进度与按整棵可见子树状态筛选、叶子队列直接父分支标题与标题片段筛选、续页游标范围与总览上下文绑定、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **418** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff 与格式检查通过。`v0.50.0` 的 413/388、`v0.44.0` 的 358/379、`v0.43.0` 的 355/375、`v0.42.0` 的 353/373、`v0.41.0` 的 353/373、`v0.40.0` 的 352/372、`v0.39.0` 的 347/366、`v0.38.0` 的 344/363、`v0.34.0` 的 326/342 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
+当前版本直接验证过的组合包括：Windows + CPython 3.15.0 的 **394** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点祖先及摘要文档导航、文档阅读及不可变修订 UUID 直读、有界正文行窗口、修订有界行定位、定位邻接上下文预览、有界 Markdown ATX/单行 Setext 文档大纲及其父标题行号、章节闭区间末行与标题级别范围筛选、终态叶子派生完成时间、修订文本比较、完整产出与沉淀读取、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、分支焦点树总览、树总览同级近期活动排序、叶子队列最近更新排序与最近终态完成排序、树总览节点级子树进度与按整棵可见子树状态筛选、叶子队列直接父分支标题与标题片段筛选、续页游标范围与总览上下文绑定、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **421** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff 与格式检查通过。`v0.50.0` 的 413/388、`v0.44.0` 的 358/379、`v0.43.0` 的 355/375、`v0.42.0` 的 353/373、`v0.41.0` 的 353/373、`v0.40.0` 的 352/372、`v0.39.0` 的 347/366、`v0.38.0` 的 344/363、`v0.34.0` 的 326/342 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.53.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.53.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.53.0 发布验证记录](evidence/v0.53.0-release-verification.md)）：
+当前可从 `v0.54.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.54.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.54.0 发布验证记录](evidence/v0.54.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.53.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.54.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.53.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.54.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-21 `v0.53.0` 的本地回归，当前测试共 **418 个用例**（`pytest` 收集口径；WSL2 完整套件 418 passed，Windows 排除 `tests/test_mcp.py` 后 392 passed）。`v0.53.0` 覆盖叶子队列叶自身标题的 NFKC→casefold→NFKC 连续片段筛选、组合过滤与分页、经折叠后相同的查询续页及真实 MCP/CLI 行为；`v0.52.0` 的 414/389、`v0.51.0` 的 414/389 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。
+截至 2026-12-21 `v0.54.0` 的本地回归，当前测试共 **421 个用例**（`pytest` 收集口径；WSL2 完整套件 421 passed，Windows 排除 `tests/test_mcp.py` 后 394 passed）。`v0.54.0` 覆盖叶子队列无有效认领筛选、与其余条件的 AND 组合、原始认领记录不改写、分页游标以及真实 MCP/CLI 行为；`v0.53.0` 的 418/392、`v0.52.0` 的 414/389 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -317,7 +317,8 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、29 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
 - 此前版本 `0.51.0`：`leaf_list` 每项返回直接父分支当前标题 `parent_title`，CLI 人读显示 `branch:`，JSON/MCP 透传；只读，不改变筛选、排序、分页、归档/认领、`closed_at` 或游标，详见[v0.51.0 发布验证记录](evidence/v0.51.0-release-verification.md)。
-- 当前版本 `0.53.0`：`leaf_list`（MCP `leaf_list`、CLI `leaves`）新增可选叶标题连续片段筛选 `title_contains`/`--title-contains`，去首尾空白后须为 1–500 字符的单个非空行且不含控制/行段分隔字符，查询与叶自身标题分别做 NFKC→casefold→NFKC 折叠后再判一个连续子串，仅折叠结果相同的查询写法才等价（并非任意大小写都等价）；不搜索父分支标题、`brief` 或其他字段，不分词、不折叠内部空白。与状态、认领人、分支、归档和排序 AND，在排序分页前应用；`filters.title_contains` 回显去除首尾空白后的原查询写法或 `null`，游标绑定最终折叠字符串并接受折叠结果相同的写法续页，换语义拒绝。只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.53.0 发布验证记录](evidence/v0.53.0-release-verification.md)。
+- 当前版本 `0.54.0`：`leaf_list`（MCP `leaf_list`、CLI `leaves`）新增可选 `unclaimed`/`--unclaimed` 筛选。`true` 只保留当前没有有效认领的叶，`false` 与省略参数保持原有集合；有效性沿用认领过期与 CLI/MCP 显式续租入口的现有规则，判断时不自动过期、不写事件或数据库，也不以是否曾认领过来代替。该筛选与状态、认领人、分支、归档、标题片段和排序 AND，在排序分页前应用；`filters.unclaimed` 回显布尔值，游标绑定该值，切换筛选须从头。只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.54.0 发布验证记录](evidence/v0.54.0-release-verification.md)。
+- 此前版本 `0.53.0`：`leaf_list`（MCP `leaf_list`、CLI `leaves`）新增可选叶标题连续片段筛选 `title_contains`/`--title-contains`，去首尾空白后须为 1–500 字符的单个非空行且不含控制/行段分隔字符，查询与叶自身标题分别做 NFKC→casefold→NFKC 折叠后再判一个连续子串，仅折叠结果相同的查询写法才等价（并非任意大小写都等价）；不搜索父分支标题、`brief` 或其他字段，不分词、不折叠内部空白。与状态、认领人、分支、归档和排序 AND，在排序分页前应用；`filters.title_contains` 回显去除首尾空白后的原查询写法或 `null`，游标绑定最终折叠字符串并接受折叠结果相同的写法续页，换语义拒绝。只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.53.0 发布验证记录](evidence/v0.53.0-release-verification.md)。
 - 此前版本 `0.50.0`：`tree_overview` 可选 `leaf_statuses`（CLI 重复 `--leaf-status`，MCP 字符串数组）只保留整棵当前可见子树含匹配有效叶状态的节点；五态白名单精确、非空、去重、固定顺序回显，省略默认不过滤。候选先于深度截断与分页，未匹配分支/后代不返回不占预算；顶层旧计数、匹配总数和截断描述筛选后视图，节点 `subtree_leaf_status_counts` 仍为完整可见子树，`child_count`/归档/休眠/认领元数据不变。规范化白名单绑定游标，等价重复可续页；只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.50.0 发布验证记录](evidence/v0.50.0-release-verification.md)。
 - 此前版本 `0.49.0`：`tree_overview` 的每个返回节点（含叶）新增 `subtree_leaf_status_counts`，固定五键汇总该节点整棵当前可见子树的叶子有效状态。默认排除归档整棵，`include_archived=true` 时纳入；汇总不受 `max_depth`、当前页、排序或截断影响，叶自身计为一。旧顶层 `leaf_status_counts` 仍只统计本次深度内可见叶。CLI `overview` 分支人读显示非零汇总或 `leaves: none`，JSON/MCP 返回完整对象；既有请求、排序、分页和旧字段不变，不改变工具面、schema 或写路径，仍只读、schema v3、29 工具。既有树总览近期/排序/认领/归档能力与叶子队列、文档大纲、终态 `closed_at`、祖先摘要保持。详见[工具参考](../skills/task-tree/references/tools.md)，本地与发布边界见[v0.49.0 发布验证记录](evidence/v0.49.0-release-verification.md)。
 - 此前版本 `0.48.0`：`leaf_list` 的 `sort`（CLI `leaves --sort`、MCP 同名参数）新增 `closed`。`created` 默认保持稳定创建顺序；`updated` 仍按每个叶自身 `updated_at` 降序；`closed` 在状态、认领人、分支和归档 AND 过滤后、分页前，把当前 `done`/`dropped` 且 `closed_at` 非空的叶按完成时间降序置前，再把没有 `closed_at` 的项按创建顺序列后，并列与后一组保留创建顺序。它不从 `updated_at` 推断完成、不聚合子树、不重算或写回时间，匹配集合、`total_matches`、分页预算、状态/认领/归档语义与既有字段不变。响应回显 `sort`，仅非默认时人读显示 `Filters: sort=...`，续页须保留 `sort` 并由游标绑定；领域严格枚举、MCP schema 与 CLI choices 先校验。不改变工具面、schema 或写路径，仍只读、schema v3、29 工具。既有 `updated`、总览近期排序、文档大纲、终态叶子 `closed_at`、祖先摘要与有界读取保持。详见[工具参考](../skills/task-tree/references/tools.md)，本地与发布边界见[v0.48.0 发布验证记录](evidence/v0.48.0-release-verification.md)。

@@ -2,7 +2,7 @@
 
 > 语言 / Language：**简体中文** | [English README](../README.md)
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.53.0`（2026-12-21）为叶子工作队列增加标题片段筛选**：只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 新增可选 `title_contains`/`--title-contains`，去首尾空白后须为 1–500 字符的单个非空行且不含控制/行段分隔字符；查询与叶自身标题做 NFKC→casefold→NFKC 规范化，按一个连续子串匹配，不分词、不折叠内部空白，不搜父分支标题、`brief` 或其他字段；与状态、认领人、分支、归档和排序以 AND 组合。`filters.title_contains` 回显去空白原输入（省略为 `null`），游标绑定折叠范围；MCP 工具面为 29 个、schema v3，只读增量，无新表、迁移、事件或写入路径。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.54.0`（2026-12-21）为叶子工作队列增加无有效认领筛选**：只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 新增可选 `unclaimed`/`--unclaimed`；为 `true` 时只保留从未认领、租约已过期或活动凭证已释放的叶，仍被有效租约占用的叶不出现。它筛当前有效租约而非认领历史，省略或 `false` 不要求有认领；可与状态、多状态、认领人、分支、标题、归档及排序以 AND 组合。`filters.unclaimed` 始终回显布尔值，游标绑定它；MCP 工具面为 29 个、schema v3，只读增量，无新表、迁移、事件或写入路径。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
 
 ## 建议阅读顺序
 

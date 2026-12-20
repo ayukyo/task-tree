@@ -252,6 +252,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Filter by the actor holding a current, unexpired claim.",
     )
     leaves.add_argument(
+        "--unclaimed",
+        action="store_true",
+        help=(
+            "Keep only leaves without an unexpired, unreleased claim. "
+            "Expired or released claims do not hide a leaf."
+        ),
+    )
+    leaves.add_argument(
         "--branch",
         dest="branch_id",
         default=None,
@@ -292,8 +300,8 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Opaque next_cursor from a previous leaves response. Repeat equivalent "
             "filters (title text is compared after the same final Unicode "
-            "NFKC→casefold→NFKC fold), branch, include-archived option and sort; "
-            "changing them requires starting again."
+            "NFKC→casefold→NFKC fold), unclaimed, branch, include-archived option "
+            "and sort; changing them requires starting again."
         ),
     )
     leaves.add_argument(
@@ -937,6 +945,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"statuses={','.join(filter_statuses)}")
     if filters["claimed_by"] is not None:
         selected.append(f"claimed_by={filters['claimed_by']}")
+    if filters["unclaimed"]:
+        selected.append("unclaimed=true")
     if filters["branch_id"] is not None:
         selected.append(f"branch_id={filters['branch_id']}")
     if filters["title_contains"] is not None:
@@ -1595,6 +1605,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     status=status,
                     statuses=statuses,
                     claimed_by=args.claimed_by,
+                    unclaimed=args.unclaimed,
                     branch_id=args.branch_id,
                     title_contains=args.title_contains,
                     limit=args.limit,

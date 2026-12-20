@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.53.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.54.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.53.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.53.0" task-tree`.
+The version command should print `task-tree 0.54.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.54.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.53.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `leaf_list` now accepts an optional `title_contains` filter for the leaf's own title. After trimming surrounding whitespace, the input must be one non-empty line of 1–500 characters without control or line/paragraph separator characters. The query and each leaf title are canonical folded (NFKC→casefold→NFKC) before matching; forms match only when they are equal after that fold (case and compatibility variants are not universally interchangeable). The value is one contiguous substring, not a token search; internal whitespace is not collapsed, and parent titles, briefs and other fields are not searched. It combines with status, claimant, branch, archive and sort options using AND. `filters.title_contains` echoes the trimmed original query (or `null` when omitted), and the cursor binds the final folded value. CLI `task-tree leaves` exposes the same read-only filter as `--title-contains`. Existing calls remain available, with their prior field semantics, paging, sorts and archive rules preserved; `filters` now also includes `title_contains: null` when omitted. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.54.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `leaf_list` now accepts `unclaimed=true` (CLI `task-tree leaves --unclaimed`) to return leaves that currently have no valid claim: unclaimed, expired, or released. It is a filter on the current lease, not on claim history, so omitted and `false` do not require a claim. The option combines with status, multi-state, claimant, branch, title, archive and sort options using AND. `filters.unclaimed` always echoes a boolean, and the cursor binds it; keep the same value when paging. Existing calls remain available, with their prior field semantics, paging, sorts and archive rules preserved; `filters` now also includes `unclaimed: false` when omitted. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

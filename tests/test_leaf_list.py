@@ -80,6 +80,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "status": None,
         "statuses": [],
         "claimed_by": None,
+        "unclaimed": False,
         "branch_id": None,
         "title_contains": None,
         "include_archived": False,
@@ -837,6 +838,129 @@ def test_leaf_list_title_contains_filters_before_sort_and_binds_cursor(
 
     with sqlite3.connect(db_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
+
+
+def test_leaf_list_unclaimed_excludes_only_current_active_claims_and_binds_cursor(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Shared coordination queue")
+    available = tree.leaf_add(branch["id"], title="Available leaf")
+    owner_leaf = tree.leaf_add(branch["id"], title="Owner active leaf")
+    tree.leaf_claim(owner_leaf["id"])
+    alice_leaf = tree.leaf_add(branch["id"], title="Alice active leaf")
+    alice_tree = TaskTree.open(db_path, actor="alice", clock=clock)
+    try:
+        alice_tree.leaf_claim(alice_leaf["id"])
+    finally:
+        alice_tree.close()
+    expired_leaf = tree.leaf_add(branch["id"], title="Expired lease leaf")
+    tree.leaf_claim(expired_leaf["id"], lease_seconds=60)
+    released_leaf = tree.leaf_add(branch["id"], title="Released claim leaf")
+    released_claim = tree.leaf_claim(released_leaf["id"])
+    tree.leaf_release(
+        released_leaf["id"],
+        claim_id=released_claim["claim_id"],
+        fence=released_claim["fence"],
+    )
+    blocked_leaf = tree.leaf_add(branch["id"], title="Blocked unclaimed leaf")
+    tree.leaf_block(blocked_leaf["id"], reason="Waiting for a decision")
+    done_leaf = tree.leaf_add(branch["id"], title="Finished terminal leaf")
+    done_claim = tree.leaf_claim(done_leaf["id"])
+    tree.leaf_finish(
+        done_leaf["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    archived_branch = tree.branch_add(root_id, title="Archived queue")
+    archived_leaf = tree.leaf_add(archived_branch["id"], title="Archived available leaf")
+    tree.branch_archive(archived_branch["id"])
+    clock.advance(seconds=61)
+
+    with sqlite3.connect(db_path) as conn:
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    # Expiry and release become visible from the lease on read; only owner and
+    # alice still hold an active claim. Terminal and blocked leaves can be unclaimed.
+    unclaimed = tree.leaf_list(unclaimed=True)
+    assert _ids(unclaimed) == [
+        available["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+        blocked_leaf["id"],
+        done_leaf["id"],
+    ]
+    assert unclaimed["filters"]["unclaimed"] is True
+    assert unclaimed["total_matches"] == 5
+    assert tree.leaf_list()["filters"]["unclaimed"] is False
+    assert _ids(tree.leaf_list(unclaimed=False)) == _ids(tree.leaf_list())
+
+    assert _ids(tree.leaf_list(unclaimed=True, status="open")) == [
+        available["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+    ]
+    assert tree.leaf_list(unclaimed=True, status="in_progress")["leaves"] == []
+    assert _ids(tree.leaf_list(unclaimed=True, statuses=["blocked", "done"])) == [
+        blocked_leaf["id"],
+        done_leaf["id"],
+    ]
+    assert _ids(tree.leaf_list(claimed_by="owner", unclaimed=False)) == [owner_leaf["id"]]
+    # Contradictory AND inputs are an empty result, not a rejection or a claim.
+    assert tree.leaf_list(claimed_by="owner", unclaimed=True)["leaves"] == []
+    assert _ids(tree.leaf_list(unclaimed=True, branch_id=branch["id"])) == _ids(unclaimed)
+    assert _ids(tree.leaf_list(unclaimed=True, title_contains="AVAILABLE")) == [available["id"]]
+    assert _ids(tree.leaf_list(unclaimed=True, sort="closed")) == [
+        done_leaf["id"],
+        available["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+        blocked_leaf["id"],
+    ]
+    assert _ids(tree.leaf_list(unclaimed=True, include_archived=True)) == [
+        *_ids(unclaimed),
+        archived_leaf["id"],
+    ]
+    claimed = {
+        item["id"] for item in tree.leaf_list()["leaves"] if item["active_claim"] is not None
+    }
+    assert claimed == {owner_leaf["id"], alice_leaf["id"]}
+    assert {item["id"] for item in unclaimed["leaves"]}.isdisjoint(claimed)
+    assert {item["id"] for item in unclaimed["leaves"]} | claimed == {
+        item["id"] for item in tree.leaf_list()["leaves"]
+    }
+    first_page = tree.leaf_list(unclaimed=True, limit=2)
+    assert _ids(first_page) == [available["id"], expired_leaf["id"]]
+    assert first_page["truncated"] is True
+    resumed = tree.leaf_list(unclaimed=True, limit=3, cursor=first_page["next_cursor"])
+    assert _ids(resumed) == [released_leaf["id"], blocked_leaf["id"], done_leaf["id"]]
+    assert resumed["next_cursor"] is None
+    for replacement in ({}, {"unclaimed": False}):
+        mismatch = _expect_error(
+            lambda values=replacement: tree.leaf_list(
+                limit=2, cursor=first_page["next_cursor"], **values
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+
+    # False is the omitted/default filter: its cursor can be reused explicitly.
+    all_first = tree.leaf_list(limit=2)
+    all_resumed = tree.leaf_list(unclaimed=False, limit=3, cursor=all_first["next_cursor"])
+    assert _ids(all_resumed) == [
+        alice_leaf["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+    ]
+    for invalid in (None, 0, 1, "true", [], {}):
+        bad = _expect_error(
+            lambda value=invalid: tree.leaf_list(unclaimed=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "unclaimed"}
+
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
 
 
 def test_leaf_list_title_contains_canonical_fold_and_strict_lines(

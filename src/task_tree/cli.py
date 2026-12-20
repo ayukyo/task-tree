@@ -99,6 +99,10 @@ _REPEATABLE_CHOICE_HINTS = {
         "Pass one type per --type option, for example: "
         "--type node --type document. Do not join types with commas."
     ),
+    "leaf_statuses": (
+        "Pass one status per --leaf-status option, for example: "
+        "--leaf-status open --leaf-status blocked. Do not join statuses with commas."
+    ),
 }
 
 
@@ -352,6 +356,17 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Sibling order: created keeps stable creation order (default); recent shows "
             "the latest whole-subtree activity first, with creation order for ties."
+        ),
+    )
+    overview.add_argument(
+        "--leaf-status",
+        dest="leaf_statuses",
+        action="append",
+        default=None,
+        help=(
+            "Show only nodes whose whole visible subtree contains a leaf in this effective "
+            "status: open, in_progress, blocked, done or dropped. Repeat --leaf-status to "
+            "match several statuses; omitted returns all nodes."
         ),
     )
     overview.add_argument(
@@ -958,6 +973,8 @@ def _print_overview(payload: dict[str, object]) -> None:
         filters.append(f"dormant_after_days={payload['dormant_after_days']}")
     if payload["sort"] != "created":
         filters.append(f"sort={payload['sort']}")
+    if payload["leaf_statuses"]:
+        filters.append("leaf_statuses=" + ",".join(payload["leaf_statuses"]))
     if filters:
         print(f"Filters: {', '.join(filters)}")
     counts = payload["leaf_status_counts"]
@@ -1595,6 +1612,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     include_archived=args.include_archived,
                     dormant_after_days=args.dormant_after_days,
                     sort=args.sort,
+                    leaf_statuses=args.leaf_statuses,
                 )
         except TaskTreeError as exc:
             _report_error(exc, json_mode=args.json)

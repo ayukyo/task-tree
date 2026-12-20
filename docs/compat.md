@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.50.0 树总览按整棵可见子树叶状态筛选（2026-12-21）
+
+`v0.50.0` 在既有领域 `TaskTree.tree_overview`、MCP `tree_overview` 与 CLI `overview` 增加可选 `leaf_statuses`（CLI 重复 `--leaf-status`），只保留整棵当前可见子树中至少有一个叶处于所选有效状态的节点。候选判定在深度截断与分页前，未匹配分支及后代不返回、不占深度或页预算；顶层 `total_visible_nodes`、`leaf_status_counts`、截断与页预算描述筛选后视图，节点 `subtree_leaf_status_counts` 仍提供完整可见子树五键计数，`child_count` 等元数据不被按叶状态重算。筛选值仅接受五态精确字符串，非空、去重、固定顺序回显；省略保持旧视图，空/未知/大小写/非字符串拒绝。游标绑定规范化白名单与会话上下文，等价重复和调整 `limit` 接受，省略、更换、旧或跨范围游标拒绝。只读、无新工具/表/迁移/事件，仍 29 工具、schema v3；既有排序、计数、权限与写路径不变。实现、回归、分发和宿主边界见[v0.50.0 发布验证记录](evidence/v0.50.0-release-verification.md)。
+
 ### v0.49.0 树总览节点级子树进度汇总（2026-12-20）
 
 `v0.49.0` 在既有 `tree_overview` 每个返回节点新增只读 `subtree_leaf_status_counts`（含 `open`、`in_progress`、`blocked`、`done`、`dropped` 五键），汇总该节点整棵当前可见子树的叶有效状态。它是纯响应增量：旧请求参数、上层旧字段 `leaf_status_counts`、匹配与排序、分页和截断语义不变；默认排除归档整棵，显式 `include_archived=true` 才纳入，深度、当前页或排序不会截断汇总。CLI `overview` 在分支人读标签追加非零状态或 `leaves: none`，JSON/MCP 返回每个节点的完整对象；仅影响人读文本格式，不改变机器字段。不新增 MCP 工具（仍 29 个）、表、schema v3、迁移或写入路径，不扩大宿主支持结论。完整回归、分发、宿主边界与真实树回填见[v0.49.0 发布验证记录](evidence/v0.49.0-release-verification.md)。

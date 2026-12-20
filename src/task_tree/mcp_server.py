@@ -314,6 +314,10 @@ class TaskTreeMCPServer(MCPServer):
                 "subtree_leaf_status_counts for all visible descendant leaves (including the "
                 "node itself when it is a leaf), even beyond the current depth or page; "
                 "archived subtrees are excluded unless include_archived is true. Start here."
+                " Optionally pass leaf_statuses to keep only nodes whose whole visible "
+                "subtree contains at least one leaf in any chosen effective status; each "
+                "returned node's subtree counts remain complete, while totals and pagination "
+                "describe the filtered view. Omitted returns every node."
             ),
             annotations=_read_annotations("Task tree overview"),
             structured_output=False,
@@ -343,7 +347,7 @@ class TaskTreeMCPServer(MCPServer):
                     description=(
                         "Opaque next_cursor from the same overview focus and options. "
                         "Repeat branch_id, max_depth, include_archived, dormant_after_days and "
-                        "sort; limit may change."
+                        "sort, plus the same leaf_statuses when filtering; limit may change."
                     )
                 ),
             ] = None,
@@ -365,6 +369,16 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = "created",
+            leaf_statuses: Annotated[
+                list[str] | None,
+                Field(
+                    description=(
+                        "Optional non-empty list of effective leaf statuses: open, in_progress, "
+                        "blocked, done or dropped. Keeps only nodes whose whole visible subtree "
+                        "contains any selected status; duplicates are ignored. Omit for all nodes."
+                    )
+                ),
+            ] = None,
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.tree_overview(
@@ -375,6 +389,7 @@ class TaskTreeMCPServer(MCPServer):
                     include_archived=include_archived,
                     dormant_after_days=dormant_after_days,
                     sort=sort,
+                    leaf_statuses=leaf_statuses,
                 )
             )
 

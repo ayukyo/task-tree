@@ -92,6 +92,7 @@ EXPECTED_PARAMETERS = {
         "limit",
         "cursor",
         "sort",
+        "leaf_statuses",
         "include_archived",
         "dormant_after_days",
         "branch_id",
@@ -342,6 +343,13 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert sort_schema["enum"] == ["created", "recent"]
     assert sort_schema["default"] == "created"
     assert "whole-subtree" in sort_schema["description"]
+    leaf_statuses_schema = overview_schema["properties"]["leaf_statuses"]
+    assert any(
+        option.get("type") == "array" and option.get("items", {}).get("type") == "string"
+        for option in leaf_statuses_schema.get("anyOf", [])
+    )
+    assert leaf_statuses_schema["default"] is None
+    assert "whole visible subtree" in leaf_statuses_schema["description"]
     leaf_schema = tools[EXPECTED_TOOL_NAMES.index("leaf_list")].input_schema
     leaf_sort_schema = leaf_schema["properties"]["sort"]
     assert leaf_sort_schema["enum"] == ["created", "updated", "closed"]
@@ -2885,6 +2893,73 @@ def test_tree_overview_recent_sort_through_mcp(tmp_path: Path) -> None:
         # domain service runs; the authoritative field-level bound belongs to
         # the domain parameter tests and the exposed enum is checked above.
         assert invalid["error"]["details"]["tool"] == "tree_overview"
+
+    _run(scenario())
+
+
+def test_tree_overview_leaf_statuses_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed") as tree:
+        active = tree.branch_add(root_id, title="Active delivery")
+        open_leaf = tree.leaf_add(active["id"], title="Open work")
+        finished = tree.branch_add(root_id, title="Finished delivery")
+        done_leaf = tree.leaf_add(finished["id"], title="Delivered work")
+        claim = tree.leaf_claim(done_leaf["id"])
+        tree.leaf_finish(
+            done_leaf["id"],
+            claim_id=claim["claim_id"],
+            fence=claim["fence"],
+            outcome="done",
+        )
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        default = _success(await call("tree_overview"))["data"]
+        assert default["leaf_statuses"] == []
+        assert len(default["nodes"]) == 5
+
+        done = _success(await call("tree_overview", leaf_statuses=["done"]))["data"]
+        assert done["leaf_statuses"] == ["done"]
+        assert [node["id"] for node in done["nodes"]] == [
+            root_id,
+            finished["id"],
+            done_leaf["id"],
+        ]
+        assert done["total_visible_nodes"] == 3
+
+        first = _success(await call("tree_overview", leaf_statuses=["open"], limit=2))["data"]
+        assert first["leaf_statuses"] == ["open"]
+        assert [node["id"] for node in first["nodes"]] == [root_id, active["id"]]
+        assert first["next_cursor"] is not None
+
+        omitted = _error(
+            await call("tree_overview", limit=2, cursor=first["next_cursor"]),
+            "INVALID_ARGUMENT",
+        )
+        assert omitted["error"]["details"] == {"field": "cursor"}
+        canonical = _success(
+            await call(
+                "tree_overview",
+                leaf_statuses=["open", "open"],
+                limit=3,
+                cursor=first["next_cursor"],
+            )
+        )["data"]
+        assert canonical["leaf_statuses"] == ["open"]
+        assert [node["id"] for node in canonical["nodes"]] == [open_leaf["id"]]
+        assert canonical["next_cursor"] is None
+
+        multiple = _success(await call("tree_overview", leaf_statuses=["dropped", "open"]))["data"]
+        assert multiple["leaf_statuses"] == ["open", "dropped"]
+        assert multiple["total_visible_nodes"] == 3
+
+        invalid = _error(await call("tree_overview", leaf_statuses=[]), "INVALID_ARGUMENT")
+        assert invalid["error"]["details"] == {"field": "leaf_statuses"}
 
     _run(scenario())
 

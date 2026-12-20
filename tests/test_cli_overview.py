@@ -739,3 +739,158 @@ def test_overview_recent_sort_cli_json_human_and_cursor(workspace, db_path, caps
     with pytest.raises(SystemExit) as caught:
         main(["overview", str(workspace), "--sort", "newest"])
     assert caught.value.code == 2
+
+
+def test_overview_leaf_status_filter_cli_json_human_and_cursor(workspace, db_path, capsys):
+    clock = _FixedClock(datetime(2026, 1, 1, 0, 0, tzinfo=timezone.utc))
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Filtered CLI overview", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        active = tree.branch_add(root_id, title="Active delivery")
+        open_leaf = tree.leaf_add(active["id"], title="Ready item")
+        blocked = tree.leaf_add(active["id"], title="Waiting item")
+        tree.leaf_block(blocked["id"], reason="review pending")
+        finished = tree.branch_add(root_id, title="Historical delivery")
+        done_leaf = tree.leaf_add(finished["id"], title="Finished item")
+        claim = tree.leaf_claim(done_leaf["id"])
+        tree.leaf_finish(
+            done_leaf["id"],
+            claim_id=claim["claim_id"],
+            fence=claim["fence"],
+            outcome="done",
+        )
+
+    assert main(["overview", str(workspace), "--json"]) == 0
+    default_payload = _json(capsys)
+    assert default_payload["leaf_statuses"] == []
+    assert {node["id"] for node in default_payload["nodes"]} == {
+        root_id,
+        active["id"],
+        open_leaf["id"],
+        blocked["id"],
+        finished["id"],
+        done_leaf["id"],
+    }
+
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--leaf-status",
+                "blocked",
+                "--leaf-status",
+                "open",
+                "--leaf-status",
+                "open",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    filtered = _json(capsys)
+    assert filtered["leaf_statuses"] == ["open", "blocked"]
+    assert [node["id"] for node in filtered["nodes"]] == [
+        root_id,
+        active["id"],
+        open_leaf["id"],
+        blocked["id"],
+    ]
+    assert filtered["leaf_status_counts"] == {
+        "open": 1,
+        "in_progress": 0,
+        "blocked": 1,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert filtered["total_visible_nodes"] == len(filtered["nodes"])
+
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--leaf-status",
+                "blocked",
+                "--leaf-status",
+                "open",
+            ]
+        )
+        == 0
+    )
+    filtered_human = capsys.readouterr().out
+    assert "Filters: leaf_statuses=open,blocked" in filtered_human
+    assert "Leaf status: open=1, in_progress=0, blocked=1, done=0, dropped=0" in filtered_human
+    assert "Active delivery" in filtered_human
+    assert "Historical delivery" not in filtered_human
+    assert "Finished item" not in filtered_human
+    assert "leaves: open=1, blocked=1" in filtered_human
+
+    assert main(["overview", str(workspace), "--leaf-status", "done", "--max-depth", "1"]) == 0
+    shallow_done = capsys.readouterr().out
+    assert "Filters: leaf_statuses=done" in shallow_done
+    assert "Historical delivery" in shallow_done
+    assert "Active delivery" not in shallow_done
+    assert "Leaf status: open=0, in_progress=0, blocked=0, done=0, dropped=0" in shallow_done
+    assert "Truncated: max_depth" in shallow_done
+
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--leaf-status",
+                "open",
+                "--max-depth",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    shallow = _json(capsys)
+    assert [node["id"] for node in shallow["nodes"]] == [root_id, active["id"]]
+    assert shallow["truncated_reasons"] == ["max_depth"]
+
+    assert (
+        main(["overview", str(workspace), "--leaf-status", "blocked", "--limit", "1", "--json"])
+        == 0
+    )
+    first = _json(capsys)
+    assert first["next_cursor"] is not None
+    assert (
+        main(
+            ["overview", str(workspace), "--limit", "1", "--cursor", first["next_cursor"], "--json"]
+        )
+        == 1
+    )
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+    assert (
+        main(
+            [
+                "overview",
+                str(workspace),
+                "--leaf-status",
+                "blocked",
+                "--limit",
+                "1",
+                "--cursor",
+                first["next_cursor"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second = _json(capsys)
+    assert [node["id"] for node in second["nodes"]] == [active["id"]]
+    assert second["next_cursor"] is not None
+
+    assert main(["overview", str(workspace), "--leaf-status", "open,blocked", "--json"]) == 1
+    invalid = _json(capsys)
+    assert invalid["error"]["code"] == "INVALID_ARGUMENT"
+    assert invalid["error"]["details"] == {"field": "leaf_statuses"}
+    assert "--leaf-status open --leaf-status blocked" in invalid["error"]["hint"]

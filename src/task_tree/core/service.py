@@ -934,8 +934,9 @@ class TaskTree:
         include_archived: bool = False,
         dormant_after_days: int = DEFAULT_DORMANT_AFTER_DAYS,
         sort: str = "created",
+        leaf_statuses: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
     ) -> dict[str, Any]:
-        """Read a bounded tree overview, newest siblings first only on request.
+        """Read a bounded tree overview, with optional filters and sibling ordering.
 
         ``created`` keeps the stable creation-order traversal. ``recent`` orders
         siblings by their whole subtree's latest activity, descending, and keeps
@@ -944,6 +945,13 @@ class TaskTree:
         visible descendant subtree, independent of depth and pagination. Archived
         subtrees are omitted unless ``include_archived`` is true, including when
         rolling progress into a visible ancestor.
+
+        ``leaf_statuses`` keeps only nodes whose whole visible subtree contains at
+        least one leaf in any selected effective status. It filters the returned
+        node view, including its top-level ``leaf_status_counts``, before paging;
+        each returned node's ``subtree_leaf_status_counts`` still describes its
+        whole visible subtree. Depth truncation reflects matching children only,
+        and normalized statuses are bound into continuation cursors.
         """
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         # A focused branch carries depth zero for itself; the whole-project
@@ -963,12 +971,27 @@ class TaskTree:
             maximum=MAX_DORMANT_AFTER_DAYS,
         )
         sort_value = require_choice(sort, "sort", ("created", "recent"))
+        selected_statuses: tuple[str, ...] = ()
+        if leaf_statuses is not None:
+            if not isinstance(leaf_statuses, (list, tuple, set, frozenset)) or not leaf_statuses:
+                raise TaskTreeError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "leaf_statuses must be a non-empty list containing: "
+                    + ", ".join(LEAF_STATUSES)
+                    + ".",
+                    details={"field": "leaf_statuses"},
+                )
+            chosen_statuses = {
+                require_choice(value, "leaf_statuses", LEAF_STATUSES) for value in leaf_statuses
+            }
+            selected_statuses = tuple(item for item in LEAF_STATUSES if item in chosen_statuses)
         cursor_context = {
             "branch_id": branch_key,
             "max_depth": depth_limit,
             "include_archived": include_archived,
             "dormant_after_days": dormant_days,
             "sort": sort_value,
+            "leaf_statuses": list(selected_statuses),
         }
         offset = _decode_scoped_cursor(
             cursor,
@@ -1143,6 +1166,12 @@ class TaskTree:
                         key=lambda child: subtree_activity.get(child["id"], ""),
                         reverse=True,
                     )
+
+            def matches_status_filter(node_id: str) -> bool:
+                return not selected_statuses or any(
+                    subtree_counts[node_id][status] > 0 for status in selected_statuses
+                )
+
             counts = {status: 0 for status in LEAF_STATUSES}
             scoped: list[tuple[Any, int]] = []
             queue: deque[tuple[Any, int]] = deque([(scope, 0)])
@@ -1150,6 +1179,8 @@ class TaskTree:
             while queue:
                 row, depth = queue.popleft()
                 if not include_archived and row["archived_at"] is not None:
+                    continue
+                if not matches_status_filter(row["id"]):
                     continue
                 scoped.append((row, depth))
                 if row["kind"] == "leaf":
@@ -1159,9 +1190,12 @@ class TaskTree:
                     for child in child_rows:
                         if not include_archived and child["archived_at"] is not None:
                             continue
-                        queue.append((child, depth + 1))
+                        if matches_status_filter(child["id"]):
+                            queue.append((child, depth + 1))
                 elif row["kind"] == "branch" and any(
-                    include_archived or c["archived_at"] is None for c in child_rows
+                    (include_archived or c["archived_at"] is None)
+                    and matches_status_filter(c["id"])
+                    for c in child_rows
                 ):
                     depth_truncated = True
 
@@ -1232,6 +1266,7 @@ class TaskTree:
                 "include_archived": include_archived,
                 "dormant_after_days": dormant_days,
                 "sort": sort_value,
+                "leaf_statuses": list(selected_statuses),
             }
 
     def leaf_list(

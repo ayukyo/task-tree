@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.49.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.50.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.49.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.49.0" task-tree`.
+The version command should print `task-tree 0.50.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.50.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.49.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `tree_overview` now gives every returned node a `subtree_leaf_status_counts` object for its whole currently visible subtree, with counts for `open`, `in_progress`, `blocked`, `done`, and `dropped` leaves. The existing top-level `leaf_status_counts` still counts only leaves visible in the depth-limited view; the per-node rollup also includes descendants below `max_depth`, outside the current page, and in nested branches, while a leaf node's own count is one. An archived subtree contributes nothing unless `include_archived=true`, in which case it is included. Counts are derived from effective states and active leases at read time; pagination, ordering, filters, and existing fields are unchanged, and reads write no events or task data. CLI `task-tree overview` shows nonzero rollups on branch lines (`leaves: none` when empty); MCP and `--json` return the full object. Existing capabilities remain available, including bounded reading, revision comparison, document outlines, terminal leaf `closed_at`, and ancestry summaries. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.50.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `tree_overview` now accepts optional `leaf_statuses`, a non-empty list of exact leaf states (`open`, `in_progress`, `blocked`, `done`, `dropped`) that keeps only nodes whose whole visible subtree contains at least one leaf in a selected state. Duplicates are removed and statuses are returned in fixed order; omission means no filter, while an empty or invalid list is rejected. Filtering happens before paging: `total_visible_nodes`, top-level `leaf_status_counts`, and truncation describe the filtered view, while each node's `subtree_leaf_status_counts` still describes its whole visible subtree. CLI `task-tree overview` repeats `--leaf-status` (one exact value per option; commas are not split) and shows `Filters: leaf_statuses=...` when active; MCP accepts a string array. The normalized filter is echoed and bound into the continuation cursor, which still requires the same sort, focus, depth, archive visibility, and dormancy settings. Existing capabilities remain available, including node-level subtree progress, `sort=recent`, `sort=updated|closed` leaf queues, bounded reading, revision comparison, document outlines, terminal `closed_at`, and ancestry summaries. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

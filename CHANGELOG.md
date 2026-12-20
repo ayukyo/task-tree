@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.50.0] - 2026-12-21
+
+### Added
+
+- **浅层树总览现在可以直接定位含指定叶状态的整棵子树，不必逐分支翻工作队列。** 只读 `tree_overview` 增加可选 `leaf_statuses`（CLI 可重复的 `--leaf-status STATUS`，逗号不拆分）：只保留整棵当前可见子树中至少有一个有效叶状态命中的节点，未命中的分支及其所有后代不返回、也不占深度或页预算。候选在深度截断、排序、顶层计数和分页前判定，叶自身按有效状态参与；归档可见性沿用 `include_archived`。
+- 状态集合仅接受 `open`、`in_progress`、`blocked`、`done`、`dropped` 的精确字符串；省略保持旧视图，空集合、未知值、大小写变体和非字符串明确拒绝。重复值去重并按固定状态顺序回显，CLI 激活时人读显示 `Filters: leaf_statuses=...`，JSON 与 MCP 透传。
+- 规范化状态集合与焦点、深度、排序、归档、休眠和页偏移一起绑定 `next_cursor`；等价重复写法可续页，`limit` 可调整，省略/更换白名单、旧格式或跨入口游标需从头分页。`total_visible_nodes`、顶层 `leaf_status_counts` 与截断反映筛选后的视图；每个返回节点既有的 `subtree_leaf_status_counts` 仍是完整当前可见子树五键计数，不被缩窄；`child_count`、休眠/活动、归档与认领等节点元数据沿用未按叶状态修改的可见树。
+
+### Compatibility
+
+- 纯只读可选参数与响应字段增量，省略 `leaf_statuses` 的旧调用保持原结果、顺序和字段。仍 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径。重复值与顺序由领域规范化；MCP 输入 schema 约束为可空字符串数组，领域严格校验五态精确白名单，CLI 不设 `choices`，非法状态统一由领域返回结构化 `INVALID_ARGUMENT`。人读的 `Filters:` 文本格式可能增加筛选行，依赖精确文本的脚本应改读 JSON。
+
+### Verification
+
+- 领域先红后绿并扩充 CLI/MCP 真实协议回归，最终验证与发布事实见 [v0.50.0 发布验证记录](docs/evidence/v0.50.0-release-verification.md)。
+
 ## [0.49.0] - 2026-12-20
 
 ### Added

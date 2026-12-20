@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.53.0] - 2026-12-21
+
+### Added
+
+- 只读 `leaf_list`、MCP `leaf_list` 与 CLI `leaves` 新增可选 `title_contains`/`--title-contains`，在叶自身标题中查找连续片段；查询先去首尾空白后须为 1–500 字符的单个非空行且不含控制/行段分隔字符，再与标题分别做 NFKC→casefold→NFKC 规范化。仅经该折叠后相同的形式匹配（并非任意大小写都等价），但不分词、不折叠内部空白、不支持正则/通配，不搜父分支标题、`brief` 或其他字段。
+- 条件与状态、当前认领人、分支范围、归档门禁及排序以 AND 组合，先过滤再排序分页；`filters.title_contains` 回显去空白原输入（省略为 `null`），游标绑定折叠后的查询范围，等价 Unicode 写法可续页，换语义须从头。内容与统计快照不变，原始标题不改写。
+
+### Compatibility
+
+- 省略 `title_contains` 时原有字段语义、排序、分页、归档和其他筛选保持原样；`filters` 新增 `title_contains: null`；仍为只读增量，**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径。非法空/纯空白/去首尾空白后仍含控制或行段分隔字符/超长/非字符串输入由领域严格拒绝（`INVALID_ARGUMENT`，`details.field=title_contains`）。实现、验证与发布事实见 [v0.53.0 发布验证记录](docs/evidence/v0.53.0-release-verification.md)。
+
 ## [0.52.0] - 2026-12-21
 
 ### Added

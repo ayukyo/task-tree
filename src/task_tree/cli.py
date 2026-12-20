@@ -259,6 +259,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Limit results to leaves under this branch (including descendants).",
     )
     leaves.add_argument(
+        "--title-contains",
+        default=None,
+        metavar="TEXT",
+        help=(
+            "Keep leaves whose own title contains TEXT as one contiguous substring "
+            "after Unicode NFKC, casefold and a final NFKC normalization; surrounding "
+            "whitespace is ignored. After trimming, TEXT must be one line without "
+            "control or line-separator characters. Parent titles, briefs and other "
+            "fields are not searched."
+        ),
+    )
+    leaves.add_argument(
         "--sort",
         choices=("created", "updated", "closed"),
         default="created",
@@ -278,8 +290,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--cursor",
         default=None,
         help=(
-            "Opaque next_cursor from a previous leaves response. Repeat the same filters, "
-            "branch, include-archived option and sort; changing them requires starting again."
+            "Opaque next_cursor from a previous leaves response. Repeat equivalent "
+            "filters (title text is compared after the same final Unicode "
+            "NFKC→casefold→NFKC fold), branch, include-archived option and sort; "
+            "changing them requires starting again."
         ),
     )
     leaves.add_argument(
@@ -925,6 +939,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"claimed_by={filters['claimed_by']}")
     if filters["branch_id"] is not None:
         selected.append(f"branch_id={filters['branch_id']}")
+    if filters["title_contains"] is not None:
+        selected.append(f"title_contains={filters['title_contains']}")
     if filters["include_archived"]:
         selected.append("include_archived=true")
     if payload["sort"] != "created":
@@ -1580,6 +1596,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     statuses=statuses,
                     claimed_by=args.claimed_by,
                     branch_id=args.branch_id,
+                    title_contains=args.title_contains,
                     limit=args.limit,
                     cursor=args.cursor,
                     include_archived=args.include_archived,

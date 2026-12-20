@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import unicodedata
 import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
@@ -168,6 +169,31 @@ def _require_id(value: Any, field: str) -> str:
             f"{field} must be a valid UUID.",
             details={"field": field},
         ) from None
+
+
+def _fold_title_filter(text: str) -> str:
+    """Fold Unicode title-filter text for deterministic substring matching."""
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    return unicodedata.normalize("NFKC", folded)
+
+
+def _require_title_filter(value: Any) -> str | None:
+    """Validate the optional leaf-title substring filter."""
+    if value is None:
+        return None
+    result = require_text(
+        value,
+        "title_contains",
+        max_length=MAX_TITLE_LENGTH,
+        single_line=True,
+    )
+    if any(unicodedata.category(char) in {"Cc", "Zl", "Zp"} for char in result):
+        raise TaskTreeError(
+            ErrorCode.INVALID_ARGUMENT,
+            "title_contains must be a single line without control characters.",
+            details={"field": "title_contains"},
+        )
+    return result
 
 
 def _encode_cursor(offset: int) -> str:
@@ -1281,6 +1307,7 @@ class TaskTree:
         statuses: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
         claimed_by: str | None = None,
         branch_id: str | None = None,
+        title_contains: str | None = None,
         limit: int = DEFAULT_LEAF_LIST_LIMIT,
         cursor: str | None = None,
         include_archived: bool = False,
@@ -1298,8 +1325,20 @@ class TaskTree:
         read-only view and writes no events. Every item includes parent_title, the
         current title of its direct parent branch, so an opaque parent_id does not
         require a separate node_get lookup when choosing work.
+        Optional title_contains keeps leaves whose own title contains the text as
+        one contiguous substring after Unicode NFKC normalization, casefold and a
+        final NFKC normalization for canonical ordering;
+        it does not search parent titles, briefs or other fields, split whitespace
+        into terms, or normalize internal whitespace. Leading and trailing
+        whitespace is stripped for matching and echoed trimmed in filters;
+        after trimming, the value must be one line without control or line-
+        separator characters. Two texts are equivalent for this filter only when
+        their final folds are equal, not for every case or compatibility variant.
+        Case equivalence is defined by that default Unicode fold, not
+        language-specific rules such as dotless i.
         Cursors are bound to this list view and its normalized filters; reuse them
-        only with the same effective filters, include-archived option and sort.
+        only with the same effective filters, final title substring fold,
+        include-archived option and sort.
         Page size is not part of the cursor binding.
         """
 
@@ -1335,6 +1374,8 @@ class TaskTree:
             )
         )
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
+        title_value = _require_title_filter(title_contains)
+        title_fold = _fold_title_filter(title_value) if title_value is not None else None
         include_archived = require_bool(include_archived, "include_archived")
         sort_value = require_choice(sort, "sort", ("created", "updated", "closed"))
         page_limit = require_int(
@@ -1347,6 +1388,7 @@ class TaskTree:
             "statuses": list(selected_statuses),
             "claimed_by": claimed_value,
             "branch_id": branch_key,
+            "title_contains": title_fold,
             "include_archived": include_archived,
             "sort": sort_value,
         }
@@ -1460,6 +1502,8 @@ class TaskTree:
                 claim = active_claims.get(row["id"])
                 if claimed_value is not None and (claim is None or claim["actor"] != claimed_value):
                     continue
+                if title_fold is not None and title_fold not in _fold_title_filter(row["title"]):
+                    continue
                 matches.append(
                     {
                         "id": row["id"],
@@ -1500,6 +1544,7 @@ class TaskTree:
                     "statuses": list(selected_statuses),
                     "claimed_by": claimed_value,
                     "branch_id": branch_key,
+                    "title_contains": title_value,
                     "include_archived": include_archived,
                 },
                 "sort": sort_value,

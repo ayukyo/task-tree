@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 至 `v0.51.0` 的增量见 §6，其中 `v0.51.0` 的叶子工作队列直接父分支标题见第 6.55 节；`v0.52.0` 为只读树总览顶层增加整棵所选范围可见子树叶子状态汇总 `scope_leaf_status_counts`（第 6.56 节），共 29 个工具；schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 至 `v0.51.0` 的增量见 §6，其中 `v0.51.0` 的叶子工作队列直接父分支标题见第 6.55 节；`v0.52.0` 为只读树总览顶层增加整棵所选范围可见子树叶子状态汇总 `scope_leaf_status_counts`（第 6.56 节）；`v0.53.0` 为叶子工作队列增加基于叶自身标题的 NFKC→casefold→NFKC 连续片段筛选 `title_contains`（第 6.57 节），共 29 个工具；schema v3 与写路径不变 |
 | 更新日期 | 2026-12-21 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -790,3 +790,9 @@ CLI `leaves` 人读在每个叶标题下一行追加 `branch: <parent_title>`，
 `TaskTree.tree_overview` 在既有的整棵作用域逆序 `subtree_counts` 折叠完成后，将整个作用域的汇总以顶层 `scope_leaf_status_counts` 返回；它固定包含 `open`、`in_progress`、`blocked`、`done`、`dropped` 五个整数键，汇总全项目或 `branch_id` 焦点子树的整棵当前可见子树叶，口径与节点级汇总相同，`include_archived` 决定整棵归档子树是否纳入，归档节点默认不参与。汇总在深度截断、排序、状态筛选和分页之前形成，因此 `max_depth`、`limit`、`next_cursor`、`sort`、`leaf_statuses` 均不会缩小它；旧顶层 `leaf_status_counts` 仍只描述本次深度与状态筛选内可见的匹配叶（不受分页大小影响）。
 
 `v0.52.0` 只新增该响应字段，不新增查询、表、迁移、事件、输入参数或写路径，仍 29 个 MCP 工具、schema v3。`scope_leaf_status_counts` 是读取时的即时只读计数，不是历史累计或写回状态。CLI `overview` 人读顶部用 `Visible leaf status:` 与 `Scope leaf status:` 区分旧顶层计数与新增范围汇总；各节点原有的 `leaves:` 只读汇总与完整 `subtree_leaf_status_counts` 不变。机器调用方按 JSON/MCP 字段读取；实现、回归、分发和宿主事实见 `docs/evidence/v0.52.0-release-verification.md`。
+
+## 6.57 v0.53.0 叶子工作队列标题片段筛选
+
+`TaskTree.leaf_list` 新增可选关键字参数 `title_contains: str | None = None`；MCP `leaf_list` 透传同名参数，CLI `leaves` 用 `--title-contains TEXT`。查询先经公开输入校验去除首尾空白；剩余部分必须是 1–500 个 Python 字符的非空单行文本，不含控制字符或 Unicode 行/段分隔符（类别 `Cc`/`Zl`/`Zp`），否则为 `INVALID_ARGUMENT` 且 `details.field="title_contains"`。查询与每个叶自身 `title` 在匹配前都经过 `_fold_title_filter`：先 `unicodedata.normalize("NFKC", text).casefold()`，再对结果做一次 `unicodedata.normalize("NFKC", folded)`；只有折叠后的查询是折叠后标题的连续子串才命中。大小写或兼容字符并非笼统等价，只有经该折叠后结果相同的查询写法才彼此等价；内部空白不折叠、不分词，不把查询当正则/通配符，不搜索 `parent_title`、`brief`、产出或任何其他字段。
+
+该条件与状态、认领人、分支范围及归档门禁是 AND；在已有行过滤后、排序及分页前执行。省略标题筛选时原有字段语义、排序和分页保持原样；`filters.title_contains` 为 `null`；提供时回显去除首尾空白后的原查询写法（不改成折叠值），返回标题保持原文，不写回规范化值。`next_cursor` 上下文绑定 `None` 或最终折叠字符串，因此只有折叠结果完全相同的查询写法可携带原游标并改 `limit`；换语义或复用其他筛选的游标返回 `INVALID_ARGUMENT`（`details.field=cursor`），须从头。它只读，不新增表、迁移、事件或写入口，仍 29 个 MCP 工具、schema v3。实现、回归、分发和宿主事实见 `docs/evidence/v0.53.0-release-verification.md`。

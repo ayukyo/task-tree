@@ -102,6 +102,7 @@ EXPECTED_PARAMETERS = {
         "statuses",
         "claimed_by",
         "branch_id",
+        "title_contains",
         "limit",
         "cursor",
         "include_archived",
@@ -356,6 +357,11 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert leaf_sort_schema["default"] == "created"
     assert "latest leaf update" in leaf_sort_schema["description"]
     assert "latest terminal finish" in leaf_sort_schema["description"]
+    title_contains_schema = leaf_schema["properties"]["title_contains"]
+    assert title_contains_schema["default"] is None
+    assert "NFKC" in title_contains_schema["description"]
+    assert "contiguous substring" in title_contains_schema["description"]
+    assert "title_contains" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
 
 
 def test_doc_excerpt_returns_windows_and_errors_through_mcp(tmp_path: Path) -> None:
@@ -989,6 +995,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "statuses": ["in_progress"],
             "claimed_by": None,
             "branch_id": None,
+            "title_contains": None,
             "include_archived": False,
         }
         item = active["leaves"][0]
@@ -1011,6 +1018,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "statuses": ["in_progress", "blocked"],
             "claimed_by": None,
             "branch_id": None,
+            "title_contains": None,
             "include_archived": False,
         }
         serialized = json.dumps(active)
@@ -3124,6 +3132,70 @@ def test_leaf_list_closed_sort_through_mcp(tmp_path: Path) -> None:
     _run(scenario())
 
 
+def test_leaf_list_title_contains_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed") as tree:
+        branch = tree.branch_add(root_id, title="Firmware queue")
+        first = tree.leaf_add(branch["id"], title="Firmware Update Planner")
+        second = tree.leaf_add(branch["id"], title="Review firmware update checklist")
+        unrelated = tree.leaf_add(branch["id"], title="Unrelated task")
+        wide = tree.leaf_add(branch["id"], title="ＦＩＲＭＷＡＲＥ Straße")
+        parent_only = tree.branch_add(root_id, title="Parent-only keyword")
+        child_other = tree.leaf_add(parent_only["id"], title="Other leaf")
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-title-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        first_page = _success(
+            await call("leaf_list", title_contains="  firmware UPDATE  ", limit=1)
+        )["data"]
+        assert first_page["filters"]["title_contains"] == "firmware UPDATE"
+        assert first_page["total_matches"] == 2
+        assert [item["id"] for item in first_page["leaves"]] == [first["id"]]
+        assert first_page["truncated"] is True
+        assert first_page["leaves"][0]["parent_title"] == "Firmware queue"
+
+        mismatch = _error(
+            await call(
+                "leaf_list",
+                title_contains="firmware",
+                limit=5,
+                cursor=first_page["next_cursor"],
+            ),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"]["field"] == "cursor"
+        resumed = _success(
+            await call(
+                "leaf_list",
+                title_contains="ＦＩＲＭＷＡＲＥ update",
+                limit=5,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert resumed["filters"]["title_contains"] == "ＦＩＲＭＷＡＲＥ update"
+        assert [item["id"] for item in resumed["leaves"]] == [second["id"]]
+        assert resumed["next_cursor"] is None
+
+        folded = _success(await call("leaf_list", title_contains="STRASSE"))["data"]
+        assert [item["id"] for item in folded["leaves"]] == [wide["id"]]
+        assert unrelated["id"] not in {item["id"] for item in folded["leaves"]}
+        parent_keyword = _success(await call("leaf_list", title_contains="Parent-only keyword"))[
+            "data"
+        ]
+        assert parent_keyword["total_matches"] == 0
+        assert child_other["id"] not in {item["id"] for item in parent_keyword["leaves"]}
+        for invalid in ("", "   "):
+            error = _error(await call("leaf_list", title_contains=invalid), "INVALID_ARGUMENT")
+            assert error["error"]["details"]["field"] == "title_contains"
+
+    _run(scenario())
+
+
 def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
     workspace, root_id = _init_workspace(tmp_path)
 
@@ -3151,6 +3223,7 @@ def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
             tools = {tool.name: tool for tool in listed.tools}
             assert list(tools) == EXPECTED_TOOL_NAMES
             assert "closed_at" in tools["leaf_list"].description
+            assert "title_contains" in tools["leaf_list"].description
             assert "closed_at" in tools["node_get"].description
 
             async def call(name: str, **arguments: Any) -> Any:
@@ -3190,6 +3263,8 @@ def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
             assert [(item["id"], item["closed_at"]) for item in listed_closed["leaves"]] == [
                 (leaf["id"], finished_at)
             ]
+            filtered = _success(await call("leaf_list", title_contains="FINISHED over"))["data"]
+            assert [item["id"] for item in filtered["leaves"]] == [leaf["id"]]
             serialized = json.dumps([detail, listed_done])
             assert claim["claim_id"] not in serialized
             assert '"fence"' not in serialized

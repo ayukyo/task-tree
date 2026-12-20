@@ -81,6 +81,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "statuses": [],
         "claimed_by": None,
         "branch_id": None,
+        "title_contains": None,
         "include_archived": False,
     }
     by_id = {item["id"]: item for item in all_leaves["leaves"]}
@@ -731,3 +732,162 @@ def test_leaf_list_includes_direct_parent_branch_title_in_scoped_and_paged_views
     archived_by_id = {item["id"]: item for item in with_archived["leaves"]}
     assert archived_by_id[nested_leaf["id"]]["archived"] is True
     assert archived_by_id[nested_leaf["id"]]["parent_title"] == "串口回归"
+
+
+def test_leaf_list_title_contains_filters_before_sort_and_binds_cursor(
+    tree: TaskTree, root_id: str, db_path
+) -> None:
+    alpha = tree.branch_add(root_id, title="固件验证")
+    beta = tree.branch_add(root_id, title="文档整理")
+    legacy = tree.branch_add(root_id, title="Legacy releases")
+    prepare = tree.leaf_add(alpha["id"], title="Prepare Firmware Update")
+    review = tree.leaf_add(alpha["id"], title="Review firmware update checklist")
+    docs = tree.leaf_add(alpha["id"], title="Firmware docs only")
+    other = tree.leaf_add(beta["id"], title="Other Firmware Update")
+    unicode_title = tree.leaf_add(alpha["id"], title="ＦＩＲＭＷＡＲＥ Straße Prüfung")
+    archived = tree.leaf_add(legacy["id"], title="Firmware archived")
+
+    for leaf, outcome in ((review, "done"), (other, "dropped")):
+        claim = tree.leaf_claim(leaf["id"])
+        tree.leaf_finish(
+            leaf["id"],
+            claim_id=claim["claim_id"],
+            fence=claim["fence"],
+            outcome=outcome,
+        )
+    tree.branch_archive(legacy["id"])
+    with sqlite3.connect(db_path) as conn:
+        events_before = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    # All three ordinary/fullwidth ASCII forms share one NFKC + casefold match filter.
+    every = tree.leaf_list(title_contains="  firmware  ")
+    assert _ids(every) == [
+        prepare["id"],
+        review["id"],
+        docs["id"],
+        other["id"],
+        unicode_title["id"],
+    ]
+    assert every["total_matches"] == 5
+    assert every["filters"]["title_contains"] == "firmware"
+    wide = tree.leaf_list(title_contains="ＦＩＲＭＷＡＲＥ")
+    assert _ids(wide) == _ids(every)
+    assert [item["id"] for item in tree.leaf_list(title_contains="strasse")["leaves"]] == [
+        unicode_title["id"]
+    ]
+
+    # Matching is one contiguous folded substring, not token search or branch/title matching.
+    assert _ids(tree.leaf_list(title_contains="firmware update")) == [
+        prepare["id"],
+        review["id"],
+        other["id"],
+    ]
+    assert tree.leaf_list(title_contains="firm ware")["total_matches"] == 0
+    assert tree.leaf_list(title_contains="固件")["total_matches"] == 0
+
+    open_only = tree.leaf_list(title_contains="FIRMWARE", status="open")
+    assert _ids(open_only) == [prepare["id"], docs["id"], unicode_title["id"]]
+    assert open_only["filters"]["title_contains"] == "FIRMWARE"
+    assert _ids(tree.leaf_list(title_contains="firmware update", status="done")) == [review["id"]]
+    assert _ids(tree.leaf_list(title_contains="firmware update", status="dropped")) == [other["id"]]
+    in_alpha = tree.leaf_list(title_contains="firmware", branch_id=alpha["id"])
+    assert _ids(in_alpha) == [prepare["id"], review["id"], docs["id"], unicode_title["id"]]
+    assert tree.leaf_list(title_contains="archived")["total_matches"] == 0
+    assert _ids(tree.leaf_list(title_contains="archived", include_archived=True)) == [
+        archived["id"]
+    ]
+
+    first_page = tree.leaf_list(title_contains="firmware", sort="created", limit=2)
+    assert _ids(first_page) == [prepare["id"], review["id"]]
+    assert first_page["truncated"] is True
+    equivalent = tree.leaf_list(
+        title_contains="ＦＩＲＭＷＡＲＥ",
+        sort="created",
+        limit=2,
+        cursor=first_page["next_cursor"],
+    )
+    assert _ids(equivalent) == [docs["id"], other["id"]]
+    assert equivalent["filters"]["title_contains"] == "ＦＩＲＭＷＡＲＥ"
+    last_page = tree.leaf_list(
+        title_contains="Firmware",
+        sort="created",
+        limit=2,
+        cursor=equivalent["next_cursor"],
+    )
+    assert _ids(last_page) == [unicode_title["id"]]
+    assert last_page["next_cursor"] is None
+    for changed in ("firmware update", "docs", "firm ware"):
+        mismatch = _expect_error(
+            lambda value=changed: tree.leaf_list(
+                title_contains=value,
+                sort="created",
+                limit=2,
+                cursor=first_page["next_cursor"],
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+
+    for invalid in ("", "   ", 17, ["firmware"], "line\nbreak", "x" * 501):
+        bad = _expect_error(
+            lambda value=invalid: tree.leaf_list(title_contains=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "title_contains"}
+
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
+
+
+def test_leaf_list_title_contains_canonical_fold_and_strict_lines(
+    tree: TaskTree, root_id: str, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Unicode title queue")
+    composed = tree.leaf_add(branch["id"], title="ΐstanbul")
+    composed_other = tree.leaf_add(branch["id"], title="ΐ review")
+    dotless = tree.leaf_add(branch["id"], title="ıstanbul")
+    plain = tree.leaf_add(branch["id"], title="Firmware")
+    with sqlite3.connect(db_path) as conn:
+        events_before = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    # A final NFKC pass reorders combining marks produced by casefold, so the
+    # default Python uppercase form folds to the same canonical query.
+    canonical_upper = "ΐ".upper()
+    assert canonical_upper != "ΐ"
+    direct = tree.leaf_list(title_contains="ΐ", limit=1)
+    assert _ids(direct) == [composed["id"]]
+    assert direct["next_cursor"] is not None
+    resumed = tree.leaf_list(
+        title_contains=canonical_upper,
+        limit=1,
+        cursor=direct["next_cursor"],
+    )
+    assert _ids(resumed) == [composed_other["id"]]
+    assert resumed["filters"]["title_contains"] == canonical_upper
+
+    # Unicode's default casefold does not apply Turkic dotless-i tailoring.
+    assert tree.leaf_list(title_contains="ISTANBUL")["total_matches"] == 0
+    assert _ids(tree.leaf_list(title_contains="ıstanbul")) == [dotless["id"]]
+
+    # Surrounding whitespace (including line breaks) is stripped before the
+    # single-line check and matching; only nonempty results are echoed.
+    surrounding = tree.leaf_list(title_contains=" \n\tfirmware\r\n ")
+    assert _ids(surrounding) == [plain["id"]]
+    assert surrounding["filters"]["title_contains"] == "firmware"
+
+    for invalid in (
+        "line\nbreak",
+        "line\tbreak",
+        "line\x85break",
+        "line\u2028break",
+        "line\u2029break",
+        "\x00firmware",
+    ):
+        bad = _expect_error(
+            lambda value=invalid: tree.leaf_list(title_contains=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "title_contains"}
+
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before

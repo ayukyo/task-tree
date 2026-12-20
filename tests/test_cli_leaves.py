@@ -87,6 +87,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "statuses": ["open"],
         "claimed_by": None,
         "branch_id": None,
+        "title_contains": None,
         "include_archived": False,
     }
 
@@ -114,6 +115,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "statuses": ["open", "blocked"],
         "claimed_by": None,
         "branch_id": None,
+        "title_contains": None,
         "include_archived": False,
     }
     assert (
@@ -491,3 +493,98 @@ def test_leaves_closed_sort_json_human_and_cursor(workspace, db_path, clock, cap
     assert second_page["sort"] == "closed"
     assert second_page["limit"] == 3
     assert second_page["next_cursor"] is None
+
+
+def test_leaves_title_contains_json_human_errors_and_cursor(workspace, db_path, capsys):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="Title filter CLI")
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner") as tree:
+        branch = tree.branch_add(root_id, title="Firmware queue")
+        first = tree.leaf_add(branch["id"], title="Firmware Update Planner")
+        second = tree.leaf_add(branch["id"], title="Review firmware update checklist")
+        unrelated = tree.leaf_add(branch["id"], title="Unrelated task")
+        wide = tree.leaf_add(branch["id"], title="ＦＩＲＭＷＡＲＥ Straße")
+
+    assert main(["leaves", str(workspace), "--title-contains", "  firmware  ", "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["command"] == "leaves"
+    assert payload["filters"]["title_contains"] == "firmware"
+    assert [leaf["id"] for leaf in payload["leaves"]] == [
+        first["id"],
+        second["id"],
+        wide["id"],
+    ]
+    assert payload["total_matches"] == 3
+    assert payload["next_cursor"] is None
+
+    assert main(["leaves", str(workspace), "--title-contains", "firmware update"]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert "Filters: title_contains=firmware update" in human
+    assert human.index(first["title"]) < human.index(second["title"])
+    assert unrelated["title"] not in human
+    assert wide["title"] not in human
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--title-contains",
+                "firmware update",
+                "--limit",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == [first["id"]]
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--title-contains",
+                "ＦＩＲＭＷＡＲＥ UPDATE",
+                "--limit",
+                "2",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    resumed = _json(capsys)
+    assert resumed["filters"]["title_contains"] == "ＦＩＲＭＷＡＲＥ UPDATE"
+    assert [leaf["id"] for leaf in resumed["leaves"]] == [second["id"]]
+    assert resumed["next_cursor"] is None
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--title-contains",
+                "firmware",
+                "--limit",
+                "2",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 1
+    )
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+
+    for invalid in ("", "   "):
+        assert main(["leaves", str(workspace), "--title-contains", invalid, "--json"]) == 1
+        error = _json(capsys)
+        assert error["error"]["code"] == "INVALID_ARGUMENT"
+        assert error["error"]["details"] == {"field": "title_contains"}

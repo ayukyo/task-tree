@@ -400,8 +400,14 @@ class TaskTreeMCPServer(MCPServer):
             name="leaf_list",
             description=(
                 "List visible leaves as a compact work queue without loading full node "
-                "details. Filters by one or several effective statuses, current active claimant, or a branch "
-                "and all its descendant branches; filters are AND-combined. Returns blocked "
+                "details. Filters by one or several effective statuses, current active claimant, "
+                "a branch and all its descendant branches, or title_contains; filters are "
+                "AND-combined. title_contains is one contiguous substring of the leaf's own "
+                "title after Unicode NFKC, casefold and a final NFKC normalization, with "
+                "surrounding whitespace ignored; after trimming it must be one line without "
+                "control or line-separator characters. It does not search parent titles or "
+                "other fields or split on whitespace. "
+                "Returns blocked "
                 "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
                 "plus parent_title with the direct parent branch's current title for queue context, "
                 "with stable creation-order pagination by default; sort='updated' orders filtered "
@@ -450,6 +456,19 @@ class TaskTreeMCPServer(MCPServer):
                     description=("Only leaves under this branch, including descendant branches.")
                 ),
             ] = None,
+            title_contains: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only leaves whose own title contains this text as one contiguous "
+                        "substring after Unicode NFKC, casefold and a final NFKC normalization. "
+                        "Leading and trailing whitespace is stripped before matching; after "
+                        "trimming it must be one line without control or line-separator "
+                        "characters. Parent titles, briefs and other fields are not searched, "
+                        "and internal whitespace is not split."
+                    )
+                ),
+            ] = None,
             limit: Annotated[
                 int, Field(description="Maximum leaves in this page (1-200; default 50).")
             ] = 50,
@@ -458,7 +477,9 @@ class TaskTreeMCPServer(MCPServer):
                 Field(
                     description=(
                         "Opaque next_cursor from this leaf_list view. Repeat the same "
-                        "normalized filters, include_archived and sort; changed context is rejected."
+                        "normalized filters (title_contains allows query spellings with "
+                        "the same final NFKC→casefold→NFKC fold), include_archived and "
+                        "sort; changed context is rejected."
                     )
                 ),
             ] = None,
@@ -484,6 +505,7 @@ class TaskTreeMCPServer(MCPServer):
                     statuses=statuses,
                     claimed_by=claimed_by,
                     branch_id=branch_id,
+                    title_contains=title_contains,
                     limit=limit,
                     cursor=cursor,
                     include_archived=include_archived,

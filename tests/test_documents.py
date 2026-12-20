@@ -1303,6 +1303,34 @@ def test_doc_outline_reads_atx_and_setext_headings_with_bounded_paging(tree, roo
         {"line_no": 1, "level": 1, "title": "Latest", "section_end_line": 3},
         {"line_no": 3, "level": 2, "title": "Second", "section_end_line": 3},
     ]
+    skipped = tree.doc_create(
+        root_id,
+        title="Skipped heading levels",
+        content="# Top\n### Deep\n## Middle\n#### Leaf\n### Tail\n# Next\n",
+    )
+    trailing = tree.doc_create(
+        root_id,
+        title="Trailing logical blank line",
+        content="# Top\n\n### Jump\n\n",
+    )
+
+    outlined = tree.doc_outline(skipped["document"]["id"])
+    assert outlined["total_lines"] == 6
+    assert outlined["headings"] == [
+        {"line_no": 1, "level": 1, "title": "Top", "section_end_line": 5},
+        {"line_no": 2, "level": 3, "title": "Deep", "section_end_line": 2},
+        {"line_no": 3, "level": 2, "title": "Middle", "section_end_line": 5},
+        {"line_no": 4, "level": 4, "title": "Leaf", "section_end_line": 4},
+        {"line_no": 5, "level": 3, "title": "Tail", "section_end_line": 5},
+        {"line_no": 6, "level": 1, "title": "Next", "section_end_line": 6},
+    ]
+
+    tail = tree.doc_outline(trailing["document"]["id"])
+    assert tail["total_lines"] == 4
+    assert tail["headings"] == [
+        {"line_no": 1, "level": 1, "title": "Top", "section_end_line": 4},
+        {"line_no": 3, "level": 3, "title": "Jump", "section_end_line": 4},
+    ]
 
 
 def test_doc_outline_reads_setext_headings_as_bounded_source_line_previews(tree, root_id):

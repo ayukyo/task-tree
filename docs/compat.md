@@ -309,7 +309,7 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 ### v0.42.0 只读文档大纲返回章节闭区间末行（2026-12-20）
 
-`v0.42.0` 保持 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的签名、29 个工具、schema v3 与全部只读边界，给每个 ATX/单行 Setext 标题增加向后兼容字段 `section_end_line`。它是后续第一个同级或更高级标题的前一行，无则文档最后逻辑行，因此父节范围包含更深子节；值由整篇所选修订的已识别标题计算，分页或起点不截断它。旧调用方可忽略该字段；既有六字段以外的标题对象仍只有这四个字段。CLI JSON 透传、人读显示闭区间，不增加参数、表、迁移、事件或写入口。回归、分发与宿主边界见[v0.42.0 发布验证记录](evidence/v0.42.0-release-verification.md)。
+`v0.42.0` 保持 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的签名、29 个工具、schema v3 与全部只读边界，给每个 ATX/单行 Setext 标题增加向后兼容字段 `section_end_line`。它是后续第一个同级或更高级标题的前一行，无则文档最后逻辑行，因此父节范围包含更深子节；值由整篇所选修订的已识别标题计算，分页或起点不截断它。旧调用方可忽略该字段；标题对象原有四字段的含义不变，CLI JSON 透传、人读显示闭区间，不增加参数、表、迁移、事件或写入口。回归、分发与宿主边界见[v0.42.0 发布验证记录](evidence/v0.42.0-release-verification.md)。
 
 ### v0.41.0 只读文档大纲补齐单行 Setext（2026-12-20）
 

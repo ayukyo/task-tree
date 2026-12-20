@@ -255,6 +255,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Limit results to leaves under this branch (including descendants).",
     )
     leaves.add_argument(
+        "--sort",
+        choices=("created", "updated"),
+        default="created",
+        help=(
+            "Leaf order: created keeps stable creation order (default); updated shows "
+            "the most recently updated leaves first, with creation order for ties."
+        ),
+    )
+    leaves.add_argument(
         "--limit",
         type=int,
         default=DEFAULT_LEAF_LIST_LIMIT,
@@ -265,7 +274,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Opaque next_cursor from a previous leaves response. Repeat the same filters, "
-            "branch and include-archived option; changing them requires starting again."
+            "branch, include-archived option and sort; changing them requires starting again."
         ),
     )
     leaves.add_argument(
@@ -902,6 +911,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"branch_id={filters['branch_id']}")
     if filters["include_archived"]:
         selected.append("include_archived=true")
+    if payload["sort"] != "created":
+        selected.append(f"sort={payload['sort']}")
     if selected:
         print(f"Filters: {', '.join(selected)}")
     items = payload["leaves"]
@@ -1545,6 +1556,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     limit=args.limit,
                     cursor=args.cursor,
                     include_archived=args.include_archived,
+                    sort=args.sort,
                 )
         except TaskTreeError as exc:
             _report_error(exc, json_mode=args.json)

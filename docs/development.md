@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.46.0`** 为只读树总览增加可选的同级近期活动排序 `sort`：领域 `TaskTree.tree_overview`、MCP 同名工具与 CLI `overview --sort` 同步。默认 `created` 保持稳定创建顺序；`recent` 让同级兄弟按整棵子树最新活动降序，时间相同保留创建顺序。项目总览与分支焦点均支持；只重排每层兄弟入队顺序，仍父先于子 BFS，深度、计数、分页、休眠与归档派生不变。响应回显 `sort` 且续读游标绑定该模式；仍只读、29 工具、schema v3，无新表、迁移、事件或写入。完整验证、分发与宿主边界见[v0.46.0 发布验证记录](evidence/v0.46.0-release-verification.md)；更早版本见各自记录。
+> 当前实现进度：**`v0.47.0`** 为只读叶子工作队列增加可选的最近更新排序 `sort`：领域 `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves --sort` 同步。默认 `created` 保持稳定创建顺序；`updated` 在状态、认领人、分支和归档的 AND 过滤后、分页前按每个叶自身 `updated_at` 降序，时间相同保留创建顺序。它不汇总子树活动，不重算或写回时间，也不改变匹配集合、总数、分页、状态/认领/归档语义或既有字段。响应回显 `sort` 且续读游标绑定该模式；仍只读、29 工具、schema v3，无新表、迁移、事件或写入。完整验证、分发与宿主边界见[v0.47.0 发布验证记录](evidence/v0.47.0-release-verification.md)；更早版本见各自记录。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -14,18 +14,18 @@
 - 开发/测试依赖：`pytest`、`ruff`、`pyyaml`（用于解析并验证工作流契约）
 - 可选：`uv`（本仓库用它创建环境、安装与构建；也支持标准 `venv` + `pip`）
 
-当前版本直接验证过的组合包括：Windows + CPython 3.15.0 的 **368** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点祖先及摘要文档导航、文档阅读及不可变修订 UUID 直读、有界正文行窗口、修订有界行定位、定位邻接上下文预览、有界 Markdown ATX/单行 Setext 文档大纲及其父标题行号、章节闭区间末行与标题级别范围筛选、终态叶子派生完成时间、修订文本比较、完整产出与沉淀读取、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、分支焦点树总览、树总览同级近期活动排序、续页游标范围与总览上下文绑定、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **390** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff 与格式检查通过。`v0.44.0` 的 358/379、`v0.43.0` 的 355/375、`v0.42.0` 的 353/373、`v0.41.0` 的 353/373、`v0.40.0` 的 352/372、`v0.39.0` 的 347/366、`v0.38.0` 的 344/363、`v0.34.0` 的 326/342 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
+当前版本直接验证过的组合包括：Windows + CPython 3.15.0 的 **372** 个非 MCP 用例（内核、CLI、并发、快照、工作队列、诊断、知识检索、节点祖先及摘要文档导航、文档阅读及不可变修订 UUID 直读、有界正文行窗口、修订有界行定位、定位邻接上下文预览、有界 Markdown ATX/单行 Setext 文档大纲及其父标题行号、章节闭区间末行与标题级别范围筛选、终态叶子派生完成时间、修订文本比较、完整产出与沉淀读取、修订目录及正序回放/有界续读、历史审计及多值/实体/时间窗、增量续读、方向回放与边界回执、终端分页续读提示、终端领域错误提示、分支焦点树总览、树总览同级近期活动排序、叶子队列最近更新排序、续页游标范围与总览上下文绑定、包元数据、SKILL 契约、文档治理契约、M3 与发布契约测试）；WSL2 Linux + CPython 3.10.12 的完整 **395** 个用例（含 MCP 与真实 stdio 协议测试）；Ruff 与格式检查通过。`v0.44.0` 的 358/379、`v0.43.0` 的 355/375、`v0.42.0` 的 353/373、`v0.41.0` 的 353/373、`v0.40.0` 的 352/372、`v0.39.0` 的 347/366、`v0.38.0` 的 344/363、`v0.34.0` 的 326/342 与更早版本的本地验证数字保留在历史证据中。Windows 本机受限沙箱不能跑异步 MCP 用例，原因见下文。真实 Cursor CLI / Codex CLI 的 `v0.1.0` 验收走的是 Windows 宿主经 `wsl.exe` 启动 WSL2 MCP Server，不是 Windows 原生 Python 进程；`v0.3.0` 发布后的 Claude Code / DSH 单会话补测与此后宿主验证沿用同一 WSL2 MCP 接入方式。
 
 ## 2. 获取代码与安装开发环境
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.46.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.46.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.46.0 发布验证记录](evidence/v0.46.0-release-verification.md)）：
+当前可从 `v0.47.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.47.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.47.0 发布验证记录](evidence/v0.47.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.46.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.47.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.46.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.47.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -100,7 +100,7 @@ uv tool run ruff format --check .
 
 ### 测试覆盖概览
 
-截至 2026-12-20 `v0.46.0` 的本地回归，当前测试共 **390 个用例**（`pytest` 收集口径；WSL2 完整套件 390 passed，Windows 排除 `tests/test_mcp.py` 后 368 passed）。`v0.46.0` 在领域、CLI、真实 MCP/stdio 与技能契约中补充树总览同级近期活动排序，覆盖默认/显式 `created` 等价及省略 `sort` 续读、非根父节点下兄弟逆序重排、整棵子树活动、稳定并列、项目/焦点、父先于子 BFS、深度/计数/页预算不变、分页续读、换排序/旧游标拒绝、严格枚举、事件数不变的只读快照及 CLI JSON/人读与 MCP 一致；同时锁定旧默认顺序。`v0.45.0` 的 359/380、`v0.44.0` 的 358/379、`v0.43.0` 的 355/375、`v0.42.0` 的 353/373、`v0.41.0` 的 353/373、`v0.40.0` 的 352/372、`v0.39.0` 的 347/366 与更早版本数字保留在历史证据中。当前测试文件覆盖如下：
+截至 2026-12-20 `v0.47.0` 的本地回归，当前测试共 **395 个用例**（`pytest` 收集口径；WSL2 完整套件 395 passed，Windows 排除 `tests/test_mcp.py` 后 372 passed）。`v0.47.0` 在领域、CLI、真实 MCP/stdio 与技能契约中补充叶子队列最近更新排序，覆盖默认/显式 `created` 等价、`updated` 在当前筛选后分页前按叶自身 `updated_at` 降序与稳定并列、仅叶自身不汇总子树、匹配集合/计数不变且不写库、混合状态与 `closed_at` 保持、分页续读及排序上下文拒绝、严格枚举、CLI JSON/人读与 MCP 一致；同时锁定旧默认顺序。`v0.46.0` 的 390/368、`v0.45.0` 的 359/380、`v0.44.0` 的 358/379、`v0.43.0` 的 355/375、`v0.42.0` 的 353/373、`v0.41.0` 的 353/373、`v0.40.0` 的 352/372、`v0.39.0` 的 347/366 与更早版本数字保留在历史证据中。当前测试文件覆盖如下：
 
 | 文件 | 关注点 |
 | --- | --- |
@@ -114,7 +114,7 @@ uv tool run ruff format --check .
 | `tests/test_concurrency.py` | 真实多进程抢同一叶子恰好一个成功、不同叶子并行、持锁进程被杀后的接手与 WAL 单写入者 |
 | `tests/test_cli.py` | `task-tree init/version/export/import` 人类与 JSON 输出、退出码、actor 注入、标准输入/标准输出与原子文件写出 |
 | `tests/test_doctor.py` | 只读工作区诊断：健康库、空目录/缺失数据库、未初始化、旧/无/过高 schema、损坏库、完整性与项目异常、只读不初始化不迁移且不改变业务数据、CLI 人类/JSON 输出 |
-| `tests/test_cli_leaves.py` | CLI `leaves` 终端工作队列：复用 `leaf_list` 的状态/认领人/分支/归档过滤、稳定分页、有限人读输出与截断提示、单对象 JSON 与错误信封、缺库不初始化、只读不改业务数据 |
+| `tests/test_cli_leaves.py` | CLI `leaves` 终端工作队列：复用 `leaf_list` 的状态/认领人/分支/归档过滤、可选 `sort` 与稳定分页、有限人读输出与截断提示、单对象 JSON 与错误信封、缺库不初始化、只读不改业务数据 |
 | `tests/test_cli_overview.py` | CLI `overview` 终端只读树总览：按真实父子关系缩进、归档/休眠/活动认领/阻塞标记、复用 `tree_overview` 的有界结果与截断原因、游标分页与 v0.31.0 渲染上下文绑定、环境变量路径、单对象 JSON 与错误信封、缺库不初始化、只读不改业务数据 |
 | `tests/test_cli_search.py` | CLI `search` 终端只读知识检索：节点/文档/产出/沉淀四类命中与所属节点、Unicode 大小写不敏感、归档默认隐藏与显式包含、类型与分支范围过滤、稳定分页与截断提示、单对象 JSON/有限人读输出与错误信封、空/缺/超长查询与参数校验、缺库不初始化、只读不改业务数据 |
 | `tests/test_cli_show.py` | CLI `show` 终端只读节点上下文：主干/叶子字段与文档元数据、活动认领仅显示 actor 与到期时间、归档默认隐藏与 `--include-archived` 显式包含、四节上限与游标及人读/JSON 输出、环境变量路径、缺库不初始化、错误信封与只读不改业务数据 |
@@ -124,7 +124,7 @@ uv tool run ruff format --check .
 | `tests/test_cli_doc.py` | CLI `doc`/`revision` 终端只读文档正文：最新与指定历史修订、按不可变修订 UUID 单读或双 ID 校验、完整正文/元数据/SHA-256/可选备注、归档默认拒绝与 `--include-archived` 显式包含、未知文档/修订或非法 ID/错配/修订号错误信封、环境变量路径、缺库不初始化与只读不改业务数据 |
 | `tests/test_cli_diff.py` | CLI `diff` 终端只读修订文本比较：必填修订参数、定向/反向/相同/同文异号、上下文与 `max_lines` 截断计数、人读与单对象 JSON、缺库和参数错误信封且不初始化、只读不改业务数据 |
 | `tests/test_mcp.py` | 29 个工具的注册与 schema（含搜索、归档/恢复、叶子工作队列、修订目录、脱敏审计时间线、修订文本差异、正文行窗口、有界行定位及其邻接上下文预览、有界只读 Markdown ATX 文档大纲）、逐工具的只读/幂等/破坏性注解映射与关键说明、工作区与 actor 解析、临时身份、结构化成功/失败信封、未知工具与非法参数、敏感凭证不泄漏、真实 stdio 子进程握手/调用/关闭、跨工具闭环，以及新工具经 MCP 的成功/失败路径 |
-| `tests/test_leaf_list.py` | `leaf_list` 的有效状态/认领读取时派生、actor 精确过滤、分支自身与后代范围、AND 过滤、稳定创建顺序与分页、归档默认隐藏与显式包含、错误码与凭据不泄漏 |
+| `tests/test_leaf_list.py` | `leaf_list` 的有效状态/认领读取时派生、actor 精确过滤、分支自身与后代范围、AND 过滤、默认创建顺序与 `sort=updated` 按叶自身更新时间降序/稳定并列、`v0.47.0` 续读游标绑定排序及旧游标拒绝、跨不同父与混合状态、只读不重算与分页、归档默认隐藏与显式包含、错误码与凭据不泄漏 |
 | `tests/test_cursor_binding.py` | `v0.31.0` 树总览游标绑定焦点或全项目模式及深度、归档、休眠选项，改上下文、跨入口与旧格式拒绝；并保留 `v0.30.0` 叶子队列、检索、节点四节的查询范围绑定、等价参数和只读快照。`limit` 不属于绑定上下文。 |
 | `tests/test_docs_contract.py` | `AGENTS.md`、README、docs 入口的当前稳定版与本包版本一致；登记的 MCP 工具数与 `_register_tools` 实际注册的 `@server.tool(name=...)` 数量一致且无重复；架构与开发说明的 `event_list` 当前签名含时间窗与增量下界参数；发布收尾的共享主干摘要保鲜约定存在于 AGENTS、CONTRIBUTING、开发说明与开发计划，AGENTS 明示 `doc_revise`、`base_revision`、保留旧修订与不回改发布标签；不导入 MCP SDK，不锁历史发布测试计数或细节。 |
 | `tests/test_m3_features.py` | 搜索的中文/Unicode 命中、类型、分支子树范围（含直属和更深后代、不含兄弟）、有界片段、归档过滤与分页；归档隐藏/恢复边界、有效认领拒绝与事务回滚；休眠阈值与全子树活动汇总；来源更新提示；幂等重放/冲突/并发重试/失败不占键/凭据失效后的重放/记录不可改删；v2→v3 向前迁移与 v3 新高版本拒绝 |
@@ -187,7 +187,7 @@ Linux / macOS：
 - 快照信封为 `task-tree-snapshot` v1，摘要为去掉 `integrity` 字段后规范化 JSON 的 SHA-256，用于发现损坏/非预期改动而非身份认证或加密。当前没有远端合并、在线同步或实时热备份；备份语义与格式细节见[架构设计](architecture.md#68-快照导出导入与恢复m3-开发版已实装仅-cli--python)。
 - `doctor [path] [--json]` 只读检查**已有**工作区，`path` 省略时依次用 `TASK_TREE_WORKSPACE` 或当前目录；不创建目录/数据库、不初始化、不迁移、不修复、不写任务或认领。输出 `checks`（`workspace/database/schema/integrity/foreign_keys/project`）、`summary`、节点计数、`status` 与 `ok`；旧 schema 是 warning，高于支持版本或无 schema 是 error。健康或仅有 warning 退出 0，存在 error 退出 1，参数错误退出 2。活动 WAL 下只读连接可能更新 SQLite 共享内存边车，但任务库内容不变；它不是 MCP 工具，具体语义见[架构设计](architecture.md#610-只读工作区诊断v060仅-cli)。
 - `overview [path] [--max-depth N] [--limit N] [--cursor CURSOR] [--include-archived] [--dormant-after-days DAYS] [--json]` 是 `tree_overview` 的终端只读树总览，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录；默认主干深度 0、`--max-depth` 默认 2（1–10）、`--limit` 默认 100（1–500）、`--dormant-after-days` 默认 30（1–3650）。人读输出显示版本、项目/schema、已显示/可见节点数、过滤条件、叶子状态计数，并按真实 `parent_id` 缩进显示节点类型、状态或子节点数、归档/休眠、活动认领人/到期时间、截断原因与下一页游标；父节点不在当前页时子节点作为独立根显示，不虚构关系。`--json` 返回 `command="overview"`、`version`、`workspace`，并透传 `project`、`schema_version`、`nodes`、`total_visible_nodes`、`max_depth`、`limit`、`include_archived`、`dormant_after_days`、`leaf_status_counts`、`truncated`、`truncated_reasons`、`next_cursor`；错误返回 `{"ok":false,"error":{...}}` 与退出码 1。它只查询，不认领、不续租、不写任务或事件，输出不含 `claim_id`/fence；缺库返回 `NOT_FOUND` 而不初始化，已有库仍执行正常迁移检查（不是 `doctor` 式只读连接）。它是 CLI-only 视图，当时 MCP 工具面为 21 个（`v0.27.0` 起为 22 个），具体语义见[架构设计](architecture.md#612-终端只读树总览v080仅-cli)。
-- `leaves [path] [--status STATUS] [--claimed-by ACTOR] [--branch NODE_ID] [--include-archived] [--limit N] [--json]` 是 `leaf_list` 的终端工作队列视图，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录；筛选条件按 AND 组合，默认隐藏归档子树，`--limit` 默认 50、范围 1–200，结果按创建顺序并返回稳定 `next cursor`。人读输出为有限行摘要（版本、项目与 schema、筛选条件、已显示/匹配总数、叶子 ID/有效状态/归档标记/当前认领与到期时间/标题/阻塞原因），截断时提示下一页；`--json` 返回 `command="leaves"`、`version`、`workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`truncated`、`next_cursor`，参数或领域错误返回 `{"ok":false,"error":{...}}` 与退出码 1。它只查询，不认领、不续租、不写产出或事件，也不提供认领/完成参数；打开已有库时正常做迁移检查，目录或数据库缺失返回 `NOT_FOUND` 而不初始化，输出不包含 `claim_id`/`fence`。它是 CLI-only 视图，不是新的 MCP 工具，具体语义见[架构设计](architecture.md#611-终端工作队列视图v070仅-cli)。
+- `leaves [path] [--status STATUS] [--claimed-by ACTOR] [--branch NODE_ID] [--include-archived] [--limit N] [--cursor CURSOR] [--sort {created,updated}] [--json]` 是 `leaf_list` 的终端工作队列视图，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录；筛选条件按 AND 组合，默认隐藏归档子树，`--limit` 默认 50、范围 1–200，`--sort` 默认 `created` 保持创建顺序，`updated` 在筛选后分页前按叶自身更新时间降序并稳定保留并列的创建顺序，结果都返回稳定 `next cursor`（续读须保留排序）。人读输出为有限行摘要（版本、项目与 schema、筛选条件及非默认排序、已显示/匹配总数、叶子 ID/有效状态/归档标记/当前认领与到期时间/标题/阻塞原因），截断时提示下一页；`--json` 返回 `command="leaves"`、`version`、`workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`sort`、`truncated`、`next_cursor`，参数或领域错误返回 `{"ok":false,"error":{...}}` 与退出码 1。它只查询，不认领、不续租、不写产出或事件，也不提供认领/完成参数；打开已有库时正常做迁移检查，目录或数据库缺失返回 `NOT_FOUND` 而不初始化，输出不包含 `claim_id`/`fence`。它是 CLI-only 视图，不是新的 MCP 工具，具体语义见[架构设计](architecture.md#611-终端工作队列视图v070仅-cli)。
 - `search "<query>" [path] [--type TYPE]... [--limit N] [--cursor CURSOR] [--include-archived] [--json]` 是领域 `TaskTree.search` 的终端只读检索视图，`path` 省略时读取 `TASK_TREE_WORKSPACE` 再回退当前目录。查询必须非空且最多 200 字符，按 Unicode 大小写不敏感匹配节点、文档、产出与沉淀，不区分大小写重复实现匹配规则；默认隐藏归档子树与归档内容，`--include-archived` 显式包含。可重复 `--type` 仅接受 `node`、`document`、`output`、`sediment`，交给领域去重并按固定顺序规范化；空值、未知值或错误类型返回统一 JSON 错误信封（`INVALID_ARGUMENT`）。类型过滤在分页切片前执行，`total_matches`、`truncated` 与 `next_cursor` 只针对所选类型；省略类型仍为四类全选。`--limit` 默认 20、范围 1–50，按更新先后排序并返回稳定游标；`--json` 返回 `command="search"`、`version`、`workspace` 与领域 `query`、`types`、`items`、`total_matches`、`limit`、`include_archived`、`truncated`、`next_cursor`，错误返回 `{"ok":false,"error":{...}}` 与退出码 1。人读输出默认保持旧格式，有类型或归档过滤时显示 `Filters`；显示版本、查询、命中数/上限与每条命中的类型、节点/修订或来源、有限摘要；截断时显示下一页游标。它只查询，不认领、不续租、不写任务或事件，输出不含认领凭据，也不替代 `doc_get` 阅读全文；缺库返回 `NOT_FOUND` 而不初始化，已有库仍执行正常迁移检查（不是 `doctor` 式只读连接）。它是 CLI-only 视图，不是新的 MCP 工具，具体语义见[架构设计](architecture.md#613-终端只读知识检索v090仅-cli)。
 - `diff <document_id> [path] --from-revision N --to-revision N [--context N] [--max-lines N] [--include-archived] [--json]` 是领域 `TaskTree.doc_diff` 的终端只读文本比较入口，同时有第 24 个只读 MCP 工具 `doc_diff`。两个修订号各至少为 1 且不要求递增，`--context` 默认 3、范围 0–20，`--max-lines` 默认 80、范围 1–500；只截断差异行页并保留完整 `total_lines`。`--json` 返回 `command="diff"`、`version`、`workspace` 及领域结果；人读显示方向、逐行差异、返回/省略行数或截断提示。缺库、未知修订、归档默认拒绝和越界参数走结构化错误，参数错误即使带 `--json` 也不初始化缺失工作区。它是逐行文本比较，不是语义评审、合并或回滚，不写修订或事件；详见[架构设计](architecture.md#639-v0350-文档修订只读文本差异)。
 
@@ -316,7 +316,7 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 ## 9. 文档与实现状态
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、29 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
-- 当前版本 `0.46.0`：`tree_overview` 增加可选 `sort`（CLI `overview --sort`、MCP 同名参数）。`created` 默认保持稳定创建顺序；`recent` 在同级兄弟间按整棵子树最新活动降序，时间相同保留创建顺序。整棵子树活动口径沿用 `last_activity_at`（节点更新、认领/续租/释放、文档、产出与沉淀），不受焦点、深度或分页限制；只改变兄弟入队次序，仍父先于子 BFS，深度、状态计数、总节点、归档/休眠与页预算不变。响应回显 `sort`，CLI 仅非默认时人读显示 `Filters: sort=recent`，JSON/MCP 透传；续页须保留 `sort`，换模式、省略绑定值或用旧游标返回 `INVALID_ARGUMENT`、`details.field=cursor`。领域严格枚举拒绝空串、大小写变体、`null`、整数与布尔值；MCP 输入 schema 先拒绝枚举外值。不改变工具面、schema 或写路径，仍只读、schema v3、29 工具。既有文档大纲、终态叶子 `closed_at`、祖先摘要、分段正文与有界行定位保持。详见[工具参考](../skills/task-tree/references/tools.md)，本地与发布边界见[v0.46.0 发布验证记录](evidence/v0.46.0-release-verification.md)。
+- 当前版本 `0.47.0`：`leaf_list` 增加可选 `sort`（CLI `leaves --sort`、MCP 同名参数）。`created` 默认保持稳定创建顺序；`updated` 在状态、认领人、分支和归档 AND 过滤后、分页前按每个叶自身 `updated_at` 降序，时间相同保留创建顺序。它不使用总览的整棵子树活动，不重算或写回时间，匹配集合、`total_matches`、分页预算、状态/认领/归档语义与既有字段不变。响应回显 `sort`，CLI 仅非默认时人读显示 `Filters: sort=updated`，JSON/MCP 透传；续页须保留 `sort`，换排序、省略绑定值或用旧游标返回 `INVALID_ARGUMENT`、`details.field=cursor`。领域严格枚举拒绝空串、大小写变体、`null`、整数与布尔值；MCP 输入 schema 与 CLI choices 先校验。不改变工具面、schema 或写路径，仍只读、schema v3、29 工具。既有总览近期排序、文档大纲、终态叶子 `closed_at`、祖先摘要与有界读取保持。详见[工具参考](../skills/task-tree/references/tools.md)，本地与发布边界见[v0.47.0 发布验证记录](evidence/v0.47.0-release-verification.md)。
 - 此前版本 `0.39.0`：`doc_find`/CLI `find` 可选 `context_lines`（CLI `--context`，0–5，默认 0）为命中页附加有界、可重复的规范化前后片段，不改变匹配计数与续读起点，不替代精确的 `doc_excerpt`/`doc_get`；见[v0.39.0 发布验证记录](evidence/v0.39.0-release-verification.md)。
 - 此前版本 `0.36.0`：`output_get`/`sediment_get` 与 CLI `output`/`sediment` 按 ID 完整读取产出或沉淀，不加载父节点或来源正文；详见第 33 节，本地与发布边界见[v0.36.0 发布验证记录](evidence/v0.36.0-release-verification.md)。
 - 此前版本 `0.35.0`：`doc_diff`/CLI `diff` 只读比较同一文档的两个修订，返回有界统一格式文本差异及完整行数/截断信息；详见第 32 节，本地与发布边界见[v0.35.0 发布验证记录](evidence/v0.35.0-release-verification.md)。

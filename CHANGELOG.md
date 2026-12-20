@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.47.0] - 2026-12-20
+
+### 新增
+
+- **叶子工作队列现在可以先看最近更新的任务。** `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves` 增加可选 `sort`（CLI `--sort`）：`created` 为默认值，保持稳定创建顺序；`updated` 在状态、认领人、分支范围和归档选项完成 AND 过滤之后、分页之前，按每个叶自身节点的 `updated_at` 降序排序，时间相同保留原创建顺序。
+- `updated` 不汇总子节点、认领事件、文档、产出或沉淀的时间，不使用 `tree_overview` 的整棵子树活动口径，不重算也不写回 `updated_at`。匹配集合、`total_matches`、分页预算、有效状态/认领/归档语义及既有条目字段不变；项目与分布在不同父下的叶都按同一自身更新时间规则排序。响应新增 `sort` 回显，CLI 仅非默认时人读显示 `Filters: sort=updated`，JSON/MCP 始终透传。
+- 续读游标绑定规范化排序；同一模式可调整 `limit`，换排序、省略已绑定值或使用旧版游标返回 `INVALID_ARGUMENT`、`details.field=cursor`，须从头分页。领域严格枚举拒绝空串、大小写变体、`null`、整数与布尔值；MCP 输入 schema 与 CLI choices 在入口校验。仍只读、29 个 MCP 工具、schema v3，无新表、迁移、事件或写路径。
+
+### 测试
+
+- 扩充 `tests/test_leaf_list.py`、`tests/test_cli_leaves.py` 与 `tests/test_mcp.py`，并由既有技能与文档契约检查同步，覆盖默认/显式 `created` 等价、`updated` 仅看叶自身更新时间、跨不同父的分支/认领筛选、稳定并列、分页前排序、匹配计数与字段不变、混合状态/`closed_at` 保持、分页续读、换排序与旧游标拒绝、严格枚举和只读快照。最终验证、分发、宿主边界与真实树回填见[v0.47.0 发布验证记录](docs/evidence/v0.47.0-release-verification.md)。
+
 ## [0.46.0] - 2026-12-20
 
 ### 新增

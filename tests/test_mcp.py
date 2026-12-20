@@ -104,6 +104,7 @@ EXPECTED_PARAMETERS = {
         "limit",
         "cursor",
         "include_archived",
+        "sort",
     },
     "node_get": {
         "node_id",
@@ -341,6 +342,11 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert sort_schema["enum"] == ["created", "recent"]
     assert sort_schema["default"] == "created"
     assert "whole-subtree" in sort_schema["description"]
+    leaf_schema = tools[EXPECTED_TOOL_NAMES.index("leaf_list")].input_schema
+    leaf_sort_schema = leaf_schema["properties"]["sort"]
+    assert leaf_sort_schema["enum"] == ["created", "updated"]
+    assert leaf_sort_schema["default"] == "created"
+    assert "latest leaf update" in leaf_sort_schema["description"]
 
 
 def test_doc_excerpt_returns_windows_and_errors_through_mcp(tmp_path: Path) -> None:
@@ -2807,6 +2813,72 @@ def test_tree_overview_recent_sort_through_mcp(tmp_path: Path) -> None:
         # domain service runs; the authoritative field-level bound belongs to
         # the domain parameter tests and the exposed enum is checked above.
         assert invalid["error"]["details"]["tool"] == "tree_overview"
+
+    _run(scenario())
+
+
+def test_leaf_list_updated_sort_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        def now(self) -> datetime:
+            return self.current
+
+        def advance(self, **delta: float) -> None:
+            self.current += timedelta(**delta)
+
+    clock = SeedClock()
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Queue ordering")
+        older = tree.leaf_add(branch["id"], title="Older leaf")
+        same_time = tree.leaf_add(branch["id"], title="Same-time leaf")
+        clock.advance(minutes=1)
+        newer = tree.leaf_add(branch["id"], title="Newer leaf")
+        clock.advance(minutes=1)
+        tree.leaf_block(older["id"], reason="Waiting for review")
+        tree.leaf_claim(newer["id"])
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        created = _success(await call("leaf_list"))["data"]
+        assert created["sort"] == "created"
+        assert [item["id"] for item in created["leaves"]] == [
+            older["id"],
+            same_time["id"],
+            newer["id"],
+        ]
+        updated = _success(await call("leaf_list", sort="updated", limit=2))["data"]
+        assert updated["sort"] == "updated"
+        assert [item["id"] for item in updated["leaves"]] == [older["id"], newer["id"]]
+        assert updated["leaves"][0]["updated_at"] == updated["leaves"][1]["updated_at"]
+        assert updated["total_matches"] == 3
+        assert updated["truncated"] is True
+        mismatch = _error(
+            await call("leaf_list", limit=2, cursor=updated["next_cursor"]),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+        resumed = _success(
+            await call(
+                "leaf_list",
+                sort="updated",
+                limit=2,
+                cursor=updated["next_cursor"],
+            )
+        )["data"]
+        assert resumed["sort"] == "updated"
+        assert [item["id"] for item in resumed["leaves"]] == [same_time["id"]]
+        assert resumed["next_cursor"] is None
+        invalid = _error(await call("leaf_list", sort="newest"), "INVALID_ARGUMENT")
+        assert invalid["error"]["details"]["tool"] == "leaf_list"
 
     _run(scenario())
 

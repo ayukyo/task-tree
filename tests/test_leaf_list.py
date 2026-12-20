@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import sqlite3
 
@@ -295,3 +296,186 @@ def test_leaf_list_stable_pagination(tree: TaskTree, root_id: str) -> None:
     )
     assert _ids(scoped_second) == [expected[3]]
     assert scoped_second["truncated"] is False
+
+
+def test_leaf_list_updated_sort_filters_then_paginates_and_binds_cursor(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Queue ordering")
+    first = tree.leaf_add(branch["id"], title="First created")
+    second = tree.leaf_add(branch["id"], title="Second created")
+    clock.advance(seconds=10)
+    third = tree.leaf_add(branch["id"], title="Third created")
+    fourth = tree.leaf_add(branch["id"], title="Fourth created")
+    clock.advance(seconds=10)
+    tree.leaf_claim(first["id"])
+    tree.leaf_block(third["id"], reason="Waiting for review")
+
+    with sqlite3.connect(db_path) as conn:
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    created = tree.leaf_list()
+    assert created["sort"] == "created"
+    assert _ids(created) == [first["id"], second["id"], third["id"], fourth["id"]]
+    assert _ids(tree.leaf_list(sort="created")) == _ids(created)
+
+    updated = tree.leaf_list(sort="updated")
+    assert updated["sort"] == "updated"
+    assert _ids(updated) == [first["id"], third["id"], fourth["id"], second["id"]]
+    assert updated["total_matches"] == 4
+    timestamps = [item["updated_at"] for item in updated["leaves"]]
+    assert timestamps[0] == timestamps[1]
+    assert timestamps[1] > timestamps[2] > timestamps[3]
+
+    filtered = tree.leaf_list(
+        statuses=["blocked", "open"],
+        sort="updated",
+        limit=2,
+    )
+    assert filtered["sort"] == "updated"
+    assert _ids(filtered) == [third["id"], fourth["id"]]
+    assert filtered["total_matches"] == 3
+    assert filtered["truncated"] is True
+    assert filtered["next_cursor"]
+    resumed = tree.leaf_list(
+        statuses=["open", "blocked"],
+        sort="updated",
+        limit=2,
+        cursor=filtered["next_cursor"],
+    )
+    assert resumed["sort"] == "updated"
+    assert _ids(resumed) == [second["id"]]
+    assert resumed["total_matches"] == 3
+    assert resumed["truncated"] is False
+    assert resumed["next_cursor"] is None
+
+    with pytest.raises(TaskTreeError) as mismatch:
+        tree.leaf_list(
+            statuses=["open", "blocked"],
+            sort="created",
+            limit=2,
+            cursor=filtered["next_cursor"],
+        )
+    assert mismatch.value.code == ErrorCode.INVALID_ARGUMENT
+    assert mismatch.value.details == {"field": "cursor"}
+    _expect_error(
+        lambda: tree.leaf_list(
+            statuses=["open", "blocked"],
+            limit=2,
+            cursor=filtered["next_cursor"],
+        ),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+
+    legacy_context = {
+        "statuses": ["open", "blocked"],
+        "claimed_by": None,
+        "branch_id": None,
+        "include_archived": False,
+    }
+    legacy_payload = {"offset": 2, "scope": "leaf_list", "context": legacy_context}
+    legacy_cursor = (
+        base64.urlsafe_b64encode(
+            json.dumps(legacy_payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        )
+        .decode("ascii")
+        .rstrip("=")
+    )
+    legacy_error = _expect_error(
+        lambda: tree.leaf_list(
+            statuses=["open", "blocked"],
+            limit=2,
+            cursor=legacy_cursor,
+        ),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert legacy_error.details == {"field": "cursor"}
+
+    for invalid_sort in ("", "newest", "UPDATED", "Updated", None, True, 1):
+        _expect_error(
+            lambda invalid_sort=invalid_sort: tree.leaf_list(sort=invalid_sort),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+
+
+def test_leaf_list_updated_sort_uses_own_time_and_keeps_terminal_fields(
+    tree: TaskTree, root_id: str, clock
+) -> None:
+    branch = tree.branch_add(root_id, title="Branch activity")
+    older = tree.leaf_add(branch["id"], title="Older open leaf")
+    clock.advance(seconds=10)
+    newer = tree.leaf_add(branch["id"], title="Newer leaf")
+    clock.advance(seconds=10)
+
+    done_claim = tree.leaf_claim(newer["id"])
+    finished = tree.leaf_finish(
+        newer["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    dropped = tree.leaf_add(branch["id"], title="Dropped leaf")
+    dropped_claim = tree.leaf_claim(dropped["id"])
+    tree.leaf_finish(
+        dropped["id"],
+        claim_id=dropped_claim["claim_id"],
+        fence=dropped_claim["fence"],
+        outcome="dropped",
+    )
+
+    clock.advance(seconds=30)
+    tree.doc_create(branch["id"], title="Later branch material", content="Branch-only activity")
+    overview = tree.tree_overview(branch_id=branch["id"], max_depth=3)
+    branch_activity = next(node for node in overview["nodes"] if node["id"] == branch["id"])
+    assert branch_activity["last_activity_at"] > finished["closed_at"]
+
+    updated = tree.leaf_list(sort="updated")
+    assert updated["sort"] == "updated"
+    assert _ids(updated) == [newer["id"], dropped["id"], older["id"]]
+    by_id = {item["id"]: item for item in updated["leaves"]}
+    assert by_id[newer["id"]]["effective_status"] == "done"
+    assert by_id[newer["id"]]["closed_at"] == finished["closed_at"]
+    assert by_id[dropped["id"]]["effective_status"] == "dropped"
+    assert by_id[dropped["id"]]["closed_at"] is not None
+    assert by_id[older["id"]]["effective_status"] == "open"
+    assert by_id[older["id"]]["closed_at"] is None
+    assert [item["updated_at"] for item in updated["leaves"]] == [
+        by_id[newer["id"]]["updated_at"],
+        by_id[dropped["id"]]["updated_at"],
+        by_id[older["id"]]["updated_at"],
+    ]
+    assert updated["leaves"][0]["updated_at"] == updated["leaves"][1]["updated_at"]
+    assert updated["leaves"][1]["updated_at"] > updated["leaves"][2]["updated_at"]
+
+
+def test_leaf_list_updated_sort_spans_different_parents_and_branch_filter(
+    tree: TaskTree, root_id: str, clock
+) -> None:
+    left = tree.branch_add(root_id, title="Left branch")
+    right = tree.branch_add(root_id, title="Right branch")
+    left_old = tree.leaf_add(left["id"], title="Left old")
+    right_new = tree.leaf_add(right["id"], title="Right updated later")
+    clock.advance(seconds=10)
+    left_late = tree.leaf_add(left["id"], title="Left updated later")
+    right_later = tree.leaf_add(right["id"], title="Right created later")
+    clock.advance(seconds=10)
+    tree.leaf_block(right_new["id"], reason="Waiting for review")
+    tree.leaf_claim(left_late["id"])
+
+    updated = tree.leaf_list(sort="updated")
+    assert _ids(updated) == [
+        right_new["id"],
+        left_late["id"],
+        right_later["id"],
+        left_old["id"],
+    ]
+    timestamps = [item["updated_at"] for item in updated["leaves"]]
+    assert timestamps[0] == timestamps[1] > timestamps[2] > timestamps[3]
+
+    filtered = tree.leaf_list(branch_id=left["id"], sort="updated")
+    assert _ids(filtered) == [left_late["id"], left_old["id"]]
+    claimed = tree.leaf_list(claimed_by="owner", sort="updated")
+    assert _ids(claimed) == [left_late["id"]]

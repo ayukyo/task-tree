@@ -1222,14 +1222,18 @@ class TaskTree:
         limit: int = DEFAULT_LEAF_LIST_LIMIT,
         cursor: str | None = None,
         include_archived: bool = False,
+        sort: str = "created",
     ) -> dict[str, Any]:
         """List leaves matching effective work-queue filters without loading details.
 
         Effective status and active claims are derived from the current lease at
-        read time. Filters are AND-combined; results keep stable creation order.
+        read time. Filters are AND-combined. Results keep stable creation order by
+        default; sort="updated" orders the filtered leaves by their own latest
+        update, descending, preserving creation order for ties. Sorting happens
+        before pagination. Each sort is a read-only view and writes no events.
         Cursors are bound to this list view and its normalized filters; reuse them
-        only with the same effective filters and include-archived option. Page size
-        is not part of the cursor binding.
+        only with the same effective filters, include-archived option and sort.
+        Page size is not part of the cursor binding.
         """
 
         if status is not None and statuses is not None:
@@ -1265,6 +1269,7 @@ class TaskTree:
         )
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         include_archived = require_bool(include_archived, "include_archived")
+        sort_value = require_choice(sort, "sort", ("created", "updated"))
         page_limit = require_int(
             limit,
             "limit",
@@ -1276,6 +1281,7 @@ class TaskTree:
             "claimed_by": claimed_value,
             "branch_id": branch_key,
             "include_archived": include_archived,
+            "sort": sort_value,
         }
         offset = _decode_scoped_cursor(
             cursor,
@@ -1406,6 +1412,8 @@ class TaskTree:
                     }
                 )
 
+            if sort_value == "updated":
+                matches.sort(key=lambda item: item["updated_at"], reverse=True)
             page = matches[offset : offset + page_limit]
             has_more = offset + len(page) < len(matches)
             return {
@@ -1421,6 +1429,7 @@ class TaskTree:
                     "branch_id": branch_key,
                     "include_archived": include_archived,
                 },
+                "sort": sort_value,
                 "truncated": has_more,
                 "next_cursor": (
                     _encode_scoped_cursor(

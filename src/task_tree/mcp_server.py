@@ -382,7 +382,9 @@ class TaskTreeMCPServer(MCPServer):
                 "details. Filters by one or several effective statuses, current active claimant, or a branch "
                 "and all its descendant branches; filters are AND-combined. Returns blocked "
                 "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
-                "with stable creation-order pagination. Each item also carries closed_at: the "
+                "with stable creation-order pagination by default; sort='updated' orders filtered "
+                "leaves by their latest update, descending, preserving creation order for ties. "
+                "Each item also carries closed_at: the "
                 "latest leaf.finished event time for currently done or dropped leaves, otherwise "
                 "null. Archived leaves and subtrees are hidden "
                 "by default; dormant hints and full criteria are not included."
@@ -431,13 +433,22 @@ class TaskTreeMCPServer(MCPServer):
                 Field(
                     description=(
                         "Opaque next_cursor from this leaf_list view. Repeat the same "
-                        "normalized filters and include_archived; changed context is rejected."
+                        "normalized filters, include_archived and sort; changed context is rejected."
                     )
                 ),
             ] = None,
             include_archived: Annotated[
                 bool, Field(description="Include archived leaves and leaves in archived subtrees.")
             ] = False,
+            sort: Annotated[
+                Literal["created", "updated"],
+                Field(
+                    description=(
+                        "Leaf order: created keeps stable creation order (default); updated sorts "
+                        "filtered leaves by latest leaf update, descending, with creation order for ties."
+                    )
+                ),
+            ] = "created",
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.leaf_list(
@@ -448,6 +459,7 @@ class TaskTreeMCPServer(MCPServer):
                     limit=limit,
                     cursor=cursor,
                     include_archived=include_archived,
+                    sort=sort,
                 )
             )
 

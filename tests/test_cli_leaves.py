@@ -402,3 +402,90 @@ def test_leaves_updated_sort_json_human_and_cursor(workspace, db_path, clock, ca
     with pytest.raises(SystemExit) as caught:
         main(["leaves", str(workspace), "--sort", "newest"])
     assert caught.value.code == 2
+
+
+def test_leaves_closed_sort_json_human_and_cursor(workspace, db_path, clock, capsys):
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Closed leaves CLI", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Completed queue")
+        open_leaf = tree.leaf_add(branch["id"], title="Still open leaf")
+        first_done = tree.leaf_add(branch["id"], title="First finished leaf")
+        second_done = tree.leaf_add(branch["id"], title="Second finished leaf")
+        clock.advance(seconds=10)
+        latest_done = tree.leaf_add(branch["id"], title="Latest finished leaf")
+        for leaf, wait in ((first_done, 10), (second_done, 10), (latest_done, 10)):
+            clock.advance(seconds=wait)
+            claim = tree.leaf_claim(leaf["id"])
+            tree.leaf_finish(
+                leaf["id"],
+                claim_id=claim["claim_id"],
+                fence=claim["fence"],
+                outcome="done",
+            )
+
+    assert main(["leaves", str(workspace), "--sort", "closed", "--json"]) == 0
+    closed_payload = _json(capsys)
+    assert closed_payload["sort"] == "closed"
+    assert [leaf["id"] for leaf in closed_payload["leaves"]] == [
+        latest_done["id"],
+        second_done["id"],
+        first_done["id"],
+        open_leaf["id"],
+    ]
+    assert [leaf["closed_at"] is None for leaf in closed_payload["leaves"]] == [
+        False,
+        False,
+        False,
+        True,
+    ]
+    assert closed_payload["total_matches"] == 4
+
+    assert main(["leaves", str(workspace), "--sort", "closed"]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert "Filters: sort=closed" in human
+    assert (
+        human.index(latest_done["title"])
+        < human.index(second_done["title"])
+        < human.index(first_done["title"])
+        < human.index(open_leaf["title"])
+    )
+
+    assert main(["leaves", str(workspace), "--sort", "closed", "--limit", "2", "--json"]) == 0
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == [
+        latest_done["id"],
+        second_done["id"],
+    ]
+    assert first_page["sort"] == "closed"
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert main(["leaves", str(workspace), "--limit", "2", "--cursor", cursor, "--json"]) == 1
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "closed",
+                "--limit",
+                "3",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second_page = _json(capsys)
+    assert [leaf["id"] for leaf in second_page["leaves"]] == [first_done["id"], open_leaf["id"]]
+    assert second_page["sort"] == "closed"
+    assert second_page["limit"] == 3
+    assert second_page["next_cursor"] is None

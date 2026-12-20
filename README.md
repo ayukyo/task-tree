@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.47.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.48.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.47.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.47.0" task-tree`.
+The version command should print `task-tree 0.48.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.48.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.47.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `leaf_list` now accepts `sort`: `created` (default) preserves stable creation order, while `updated` orders each leaf by its own `updated_at` descending after all filters and before pagination, keeping creation order for ties. It does not aggregate subtree activity, recompute or write timestamps, or change matches, counts, pagination, status/claim/archive semantics, or existing fields. The response echoes `sort`, and `next_cursor` binds it; repeat the same value for later pages (older cursors are rejected), while `limit` may change. CLI `task-tree leaves --sort {created,updated}` and MCP expose the option. Existing capabilities remain available, including bounded reading, revision comparison, document outlines, terminal leaf `closed_at`, and ancestry summaries. Reads do not write events, tables, migrations, or task data. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.48.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `leaf_list` now accepts `sort`: `created` (default) preserves stable creation order, `updated` orders each leaf by its own `updated_at` descending, and `closed` puts currently done or dropped leaves with a derived `closed_at` first by latest terminal finish descending, followed by leaves without `closed_at`; ties and the trailing group preserve creation order. All ordering happens after filters and before pagination. `closed` does not infer closure from `updated_at`, aggregate subtree activity, or change matches, counts, pagination, status/claim/archive semantics, or existing fields. The response echoes `sort`, and `next_cursor` binds it; repeat the same value for later pages (older cursors are rejected), while `limit` may change. CLI `task-tree leaves --sort {created,updated,closed}` and MCP expose the option. Existing capabilities remain available, including bounded reading, revision comparison, document outlines, terminal leaf `closed_at`, and ancestry summaries. Reads do not write events, tables, migrations, or task data. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

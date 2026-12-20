@@ -256,11 +256,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     leaves.add_argument(
         "--sort",
-        choices=("created", "updated"),
+        choices=("created", "updated", "closed"),
         default="created",
         help=(
             "Leaf order: created keeps stable creation order (default); updated shows "
-            "the most recently updated leaves first, with creation order for ties."
+            "the most recently updated leaves first; closed shows the latest terminal "
+            "finishes first and leaves without closed_at last. Ties keep creation order."
         ),
     )
     leaves.add_argument(

@@ -344,9 +344,10 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert "whole-subtree" in sort_schema["description"]
     leaf_schema = tools[EXPECTED_TOOL_NAMES.index("leaf_list")].input_schema
     leaf_sort_schema = leaf_schema["properties"]["sort"]
-    assert leaf_sort_schema["enum"] == ["created", "updated"]
+    assert leaf_sort_schema["enum"] == ["created", "updated", "closed"]
     assert leaf_sort_schema["default"] == "created"
     assert "latest leaf update" in leaf_sort_schema["description"]
+    assert "latest terminal finish" in leaf_sort_schema["description"]
 
 
 def test_doc_excerpt_returns_windows_and_errors_through_mcp(tmp_path: Path) -> None:
@@ -2883,6 +2884,76 @@ def test_leaf_list_updated_sort_through_mcp(tmp_path: Path) -> None:
     _run(scenario())
 
 
+def test_leaf_list_closed_sort_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        def now(self) -> datetime:
+            return self.current
+
+        def advance(self, **delta: float) -> None:
+            self.current += timedelta(**delta)
+
+    clock = SeedClock()
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Completed queue")
+        first_done = tree.leaf_add(branch["id"], title="First finished")
+        second_done = tree.leaf_add(branch["id"], title="Second finished")
+        open_leaf = tree.leaf_add(branch["id"], title="Still open")
+        clock.advance(minutes=1)
+        latest_done = tree.leaf_add(branch["id"], title="Latest finished")
+        for leaf, wait in ((first_done, 1), (second_done, 1), (latest_done, 1)):
+            clock.advance(minutes=wait)
+            claim = tree.leaf_claim(leaf["id"])
+            tree.leaf_finish(
+                leaf["id"],
+                claim_id=claim["claim_id"],
+                fence=claim["fence"],
+                outcome="done",
+            )
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="alice")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        closed = _success(await call("leaf_list", sort="closed", limit=2))["data"]
+        assert closed["sort"] == "closed"
+        assert [item["id"] for item in closed["leaves"]] == [
+            latest_done["id"],
+            second_done["id"],
+        ]
+        assert closed["total_matches"] == 4
+        assert closed["truncated"] is True
+        assert all(item["closed_at"] is not None for item in closed["leaves"])
+        mismatch = _error(
+            await call("leaf_list", limit=2, cursor=closed["next_cursor"]),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+        resumed = _success(
+            await call(
+                "leaf_list",
+                sort="closed",
+                limit=3,
+                cursor=closed["next_cursor"],
+            )
+        )["data"]
+        assert resumed["sort"] == "closed"
+        assert resumed["limit"] == 3
+        assert [item["id"] for item in resumed["leaves"]] == [first_done["id"], open_leaf["id"]]
+        assert resumed["leaves"][0]["closed_at"] is not None
+        assert resumed["leaves"][1]["closed_at"] is None
+        assert resumed["next_cursor"] is None
+
+    _run(scenario())
+
+
 def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
     workspace, root_id = _init_workspace(tmp_path)
 
@@ -2944,6 +3015,11 @@ def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
             assert [(item["id"], item["closed_at"]) for item in listed_done["leaves"]] == [
                 (leaf["id"], finished_at)
             ]
+            listed_closed = _success(await call("leaf_list", sort="closed"))["data"]
+            assert listed_closed["sort"] == "closed"
+            assert [(item["id"], item["closed_at"]) for item in listed_closed["leaves"]] == [
+                (leaf["id"], finished_at)
+            ]
             serialized = json.dumps([detail, listed_done])
             assert claim["claim_id"] not in serialized
             assert '"fence"' not in serialized
@@ -2961,5 +3037,10 @@ def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
                 ]
                 is None
             )
+            reopened_closed = _success(await call("leaf_list", sort="closed"))["data"]
+            assert reopened_closed["sort"] == "closed"
+            assert [(item["id"], item["closed_at"]) for item in reopened_closed["leaves"]] == [
+                (leaf["id"], None)
+            ]
 
     _run(scenario())

@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（第 6.31 节），`v0.27.1` 修复安装冒烟清单的工具遗漏（不改变运行时工具面），`v0.28.0` 新增只读 MCP 工具 `event_list`（第 6.32 节），`v0.29.0` 在领域、MCP 与 CLI 的树总览增加分支焦点与有界子树（第 6.33 节），`v0.29.1` 补齐该契约的深度零、帮助文字与焦点绑定游标；`v0.30.0` 将叶子队列、检索与节点各分节的续页游标绑定到规范化查询范围（第 6.34 节），`v0.31.0` 让树总览游标同时绑定深度、归档与休眠选项（第 6.35 节），`v0.32.0` 让领域、MCP 与终端可按不可变修订 UUID 直接读取历史正文（第 6.36 节），`v0.33.0` 让 `node_get` 返回根到直接父节点的轻量祖先路径（第 6.37 节），`v0.34.0` 让每个祖先附带当前摘要文档的元数据指针（第 6.38 节），`v0.35.0` 让领域、MCP 与终端比较同一文档两个修订的有界文本差异（第 6.39 节），`v0.36.0` 让领域、MCP 与终端按 ID 完整读取产出与沉淀（第 6.40 节），`v0.37.0` 让领域、MCP 与终端按有界逻辑行窗口读取文档正文（第 6.41 节），`v0.38.0` 让领域、MCP 与终端在一个文档修订的逻辑行中定位不区分大小写的文本并返回有界片段（第 6.42 节），`v0.39.0` 为定位结果增加可选的有界邻接上下文预览（第 6.43 节）、`v0.40.0` 的只读有界 Markdown ATX 文档大纲（第 6.44 节）、`v0.41.0` 单行 Setext 标题补全（第 6.45 节）、`v0.42.0` 大纲章节闭区间末行（第 6.46 节）及 `v0.43.0` 大纲标题级别闭区间筛选（第 6.47 节）、`v0.44.0` 终态叶子的派生完成时间（第 6.48 节）、`v0.45.0` 的只读大纲父标题行号（第 6.49 节）、`v0.46.0` 的树总览近期活动排序（第 6.50 节）、`v0.47.0` 的叶子队列最近更新排序（第 6.51 节），共 29 个工具；schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 增加搜索分支范围，`v0.19.0` 增加审计实体过滤，`v0.19.1` 技能按需加载，`v0.20.0` 增加只读审计时间窗，`v0.21.0` 增加增量续读下界，`v0.22.0` 增加方向 `order`/`--order` 与 `next_after`，`v0.23.0` 在 `filters` 回执中补齐 `before_seq`；`v0.24.0` 增加终端分页人读续读指引（第 6.28 节），`v0.25.0` 增加终端领域错误可操作提示（第 6.29 节），`v0.26.0` 增加修订目录正序回放与定向续读（第 6.30 节），`v0.27.0` 新增只读 MCP 工具 `doc_revisions`（第 6.31 节），`v0.27.1` 修复安装冒烟清单的工具遗漏（不改变运行时工具面），`v0.28.0` 新增只读 MCP 工具 `event_list`（第 6.32 节），`v0.29.0` 在领域、MCP 与 CLI 的树总览增加分支焦点与有界子树（第 6.33 节），`v0.29.1` 补齐该契约的深度零、帮助文字与焦点绑定游标；`v0.30.0` 将叶子队列、检索与节点各分节的续页游标绑定到规范化查询范围（第 6.34 节），`v0.31.0` 让树总览游标同时绑定深度、归档与休眠选项（第 6.35 节），`v0.32.0` 让领域、MCP 与终端可按不可变修订 UUID 直接读取历史正文（第 6.36 节），`v0.33.0` 让 `node_get` 返回根到直接父节点的轻量祖先路径（第 6.37 节），`v0.34.0` 让每个祖先附带当前摘要文档的元数据指针（第 6.38 节），`v0.35.0` 让领域、MCP 与终端比较同一文档两个修订的有界文本差异（第 6.39 节），`v0.36.0` 让领域、MCP 与终端按 ID 完整读取产出与沉淀（第 6.40 节），`v0.37.0` 让领域、MCP 与终端按有界逻辑行窗口读取文档正文（第 6.41 节），`v0.38.0` 让领域、MCP 与终端在一个文档修订的逻辑行中定位不区分大小写的文本并返回有界片段（第 6.42 节），`v0.39.0` 为定位结果增加可选的有界邻接上下文预览（第 6.43 节）、`v0.40.0` 的只读有界 Markdown ATX 文档大纲（第 6.44 节）、`v0.41.0` 单行 Setext 标题补全（第 6.45 节）、`v0.42.0` 大纲章节闭区间末行（第 6.46 节）及 `v0.43.0` 大纲标题级别闭区间筛选（第 6.47 节）、`v0.44.0` 终态叶子的派生完成时间（第 6.48 节）、`v0.45.0` 的只读大纲父标题行号（第 6.49 节）、`v0.46.0` 的树总览近期活动排序（第 6.50 节）、`v0.47.0` 的叶子队列最近更新排序（第 6.51 节）、`v0.48.0` 的叶子队列最近完成排序（第 6.52 节），共 29 个工具；schema v3 与写路径不变 |
 | 更新日期 | 2026-12-20 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -319,10 +319,10 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 
 ### 6.9 叶子工作队列（v0.5.0）
 
-- **只读派生**：`leaf_list` 在单个读事务中按节点创建顺序（`created_at, rowid`）枚举叶子，沿用 `effective_status` 的有效认领派生规则：只有未释放且未过期的租约才算 `in_progress` / 当前认领人，因此租约过期后无需写库，列表就回到 `open` 且不再归属原 actor。可选 `sort` 默认 `created` 保持该顺序；`updated` 在筛选后、分页前仅按每个叶自身 `updated_at` 降序稳定排序，时间相同回退创建顺序。它不是子树活动，不重算或写回时间，不改变筛选集合与计数。续读游标绑定规范化排序。它不续租、不认领、不改变任何节点、认领或事件。
+- **只读派生**：`leaf_list` 在单个读事务中按节点创建顺序（`created_at, rowid`）枚举叶子，沿用 `effective_status` 的有效认领派生规则：只有未释放且未过期的租约才算 `in_progress` / 当前认领人，因此租约过期后无需写库，列表就回到 `open` 且不再归属原 actor。可选 `sort` 默认 `created` 保持该顺序；`updated` 在筛选后、分页前仅按每个叶自身 `updated_at` 降序稳定排序，时间相同回退创建顺序；`closed` 在筛选后、分页前把当前 `done`/`dropped` 且派生 `closed_at` 非空的叶按完成时间降序置前，其余项按创建顺序列后，终态并列与后一组保留创建顺序（见第 6.52 节）。它们不是子树活动，不重算或写回时间，不改变筛选集合与计数。续读游标绑定规范化排序。它不续租、不认领、不改变任何节点、认领或事件。
 - **AND 过滤**：`status` 接受 `open`、`in_progress`、`blocked`、`done`、`dropped`；`claimed_by` 是精确 actor 单行文本，只命中当前有效认领；`branch_id` 必须是已存在的分支，命中其自身及所有后代中的叶子（不要求直属）。三组条件同时给出时取交集；不存在的分支 ID 返回 `NOT_FOUND`，非分支返回 `INVALID_NODE_KIND`。
 - **归档边界**：自身或祖先已归档的叶子默认隐藏；传入的 `branch_id` 自身或祖先已归档时默认返回 `ARCHIVED`，`include_archived=true` 才能读取该子树及归档叶子。归档只是可见性与写入边界，不把叶子状态改成 `dropped`，也不从历史中删除。
-- **稳定分页与有界字段**：`limit` 默认 50、范围 1–200，游标是不透明偏移量；响应含 `leaves`、`total_matches`、`limit`、`filters`、`sort`、`truncated` 与 `next_cursor`。每项只含 `id`、`parent_id`、`title`、`effective_status`、`blocked_reason`、`revision`、`archived`、`active_claim`（仅 `actor`/`expires_at` 或 `null`）与 `updated_at`，不返回文档正文、完成标准、事件、历史或任何 `claim_id`/fence。和搜索一样，跨页期间有新写入时偏移分页不保证同一快照。
+- **稳定分页与有界字段**：`limit` 默认 50、范围 1–200，游标是不透明偏移量；响应含 `leaves`、`total_matches`、`limit`、`filters`、`sort`、`truncated` 与 `next_cursor`。每项只含 `id`、`parent_id`、`title`、`effective_status`、`blocked_reason`、`revision`、`archived`、`active_claim`（仅 `actor`/`expires_at` 或 `null`）、`updated_at` 与派生 `closed_at`，不返回文档正文、完成标准、事件、历史或任何 `claim_id`/fence。和搜索一样，跨页期间有新写入时偏移分页不保证同一快照。
 
 `v0.14.0` 在同一只读 `leaf_list` 增加可选 `statuses` 列表（MCP/领域），CLI `--status` 可重复。合法值按 `open`、`in_progress`、`blocked`、`done`、`dropped` 固定顺序去重；与 `claimed_by`、`branch_id` 仍按 AND 组合，过滤先于游标分页。旧单 `status` 参数保留；与 `statuses` 并用、空/未知列表返回 `INVALID_ARGUMENT`。filters 始终给出规范化 `statuses`（旧单 status 为其单项数组），不新增表、状态或写路径。
 
@@ -335,7 +335,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 ### 6.11 终端工作队列视图（v0.7.0，仅 CLI）
 
 - `task-tree leaves [path]` 是第 6.9 节 `leaf_list` 的终端适配层，不重复实现状态派生或过滤：状态、认领人、分支子树、归档边界与稳定分页均来自同一领域调用。默认人读输出仅显示有限行：项目与 schema、筛选条件、已显示/总匹配数、每个叶子的 ID、有效状态、归档标记、当前有效认领人/到期时间、标题，存在阻塞时再显示原因；被截断时给出 `next cursor`。
-- `--json` 输出机器可读对象：`command="leaves"`、CLI `version`、解析后的 `workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`sort`、`truncated`、`next_cursor`；领域参数错误沿用 `{"ok": false, "error": {...}}` 信封与退出码 1。`--status`、`--claimed-by`、`--branch`、`--include-archived` 与 `leaf_list` 同义，`--sort {created,updated}` 默认 `created`；`--limit` 默认 50、范围 1–200。`path` 省略时读取 `TASK_TREE_WORKSPACE`，再回退当前目录。
+- `--json` 输出机器可读对象：`command="leaves"`、CLI `version`、解析后的 `workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`sort`、`truncated`、`next_cursor`；领域参数错误沿用 `{"ok": false, "error": {...}}` 信封与退出码 1。`--status`、`--claimed-by`、`--branch`、`--include-archived` 与 `leaf_list` 同义，`--sort {created,updated,closed}` 默认 `created`：`updated` 按叶自身更新时间降序，`closed` 把当前终态且有派生完成时间的叶按完成时间降序置前、其余按创建顺序列后，并列和后一组保留创建顺序；`--limit` 默认 50、范围 1–200。`path` 省略时读取 `TASK_TREE_WORKSPACE`，再回退当前目录。
 - 它打开已有数据库时会走正常迁移检查，目录或数据库不存在时返回 `NOT_FOUND` 而不初始化；命令只查询，不认领、不续租、不追加任务或事件。它不提供 `--claim`/`--finish` 等写操作，也不是 `doctor` 的全只读连接；并发写入期间的跨页结果与 `leaf_list` 一样不保证同一快照，输出与 JSON 均不包含 `claim_id`/fence。
 
 ### 6.12 终端只读树总览（v0.8.0，仅 CLI）
@@ -387,7 +387,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 | 读取 | `doc_revisions` | 只读修订目录元数据：`document_id`、`limit`（默认 20，1–100）、严格排他 `before`/`after`、`order`（`desc` 默认或 `asc`）与 `include_archived`；按方向返回 `next_before`/`next_after`，元数据含标题与内容 SHA-256，不读取或返回正文、正文片段，不写任何状态。 |
 | 读取 | `event_list` | 只读审计元数据：`limit`（默认 20，1–100）、严格排他 `before_seq`/`after_seq`、`order`（`desc` 默认或 `asc`）、时间窗、实体与事件类型过滤；历史标签使用 `event_actor`/`event_actors`，不改变调用身份。认领类事件只返回叶子引用，不返回认领 ID、fence、载荷或正文；不写任何状态。 |
 | 读取 | `search` | 只读检索节点、当前文档修订、产出与沉淀摘要；返回有界片段、定位信息与分页游标，默认隐藏归档子树。 |
-| 读取 | `leaf_list` | 只读叶子工作队列：按 `effective_status`、当前有效认领人 `claimed_by`、分支子树 `branch_id` 以 AND 组合筛选；可选 `sort=created`（默认，稳定创建顺序）或 `updated`（仅按叶自身 `updated_at` 降序，稳定并列）分页，返回有效状态、更新时间、归档标记与活动认领摘要，默认隐藏归档子树且不返回凭据。 |
+| 读取 | `leaf_list` | 只读叶子工作队列：按 `effective_status`、当前有效认领人 `claimed_by`、分支子树 `branch_id` 以 AND 组合筛选；可选 `sort=created`（默认，稳定创建顺序）、`updated`（仅按叶自身 `updated_at` 降序，稳定并列）或 `closed`（当前终态叶按派生完成时间降序置前，无完成时间项按创建顺序列后，稳定并列）分页，返回有效状态、更新时间、派生完成时间、归档标记与活动认领摘要，默认隐藏归档子树且不返回凭据。 |
 | 结构 | `branch_add` | 在主干或分支下添加子分支。 |
 | 结构 | `leaf_add` | 在分支下添加叶子（内核也接受主干，优先分支）；默认 `origin="adhoc"`，或 `origin="document"` 并固定文档/修订与可选锚点。 |
 | 结构 | `leaf_edit` | 以 `revision` 对 `open` 叶子做标题/说明/完成标准 CAS 编辑；字段省略不变，`done_criteria` 用空字符串清除。 |
@@ -756,3 +756,9 @@ MCP 第 29 个只读工具 `doc_outline` 薄封装同一签名（`document_id`�
 `TaskTree.leaf_list` 在既有 AND 筛选之后取匹配叶，以 `(updated_at, created_at, rowid)` 表达每个叶的稳定排序：`sort=created` 保持原创建顺序，`sort=updated` 按叶自身 `updated_at` 降序做 Python 稳定排序，同一时间保持原创建顺序。实现不得把 `tree_overview` 的 `subtree_activity` 或 `last_activity_at` 用于此队列，文档、产出、沉淀、认领或子叶变动不会仅因发生在下属而提升父叶；这里只读叶节点已有 `updated_at`，不重算、不补写、不新增列。匹配集合、`total_matches`、分页窗口、`closed_at` 派生与归档/状态/认领过滤均不变。
 
 规范化 `sort` 与状态、认领人、分支范围、归档选项一起绑定 `next_cursor`，同模式可改 `limit`。省略值等价 `created`；把 `created` 游标用于 `updated`、把 `updated` 游标省略排序、复用旧格式或跨范围均返回 `INVALID_ARGUMENT`、`details.field=cursor`，须从头分页。领域以严格字符串枚举拒绝空串、大小写变体、`null`、整数和布尔值；MCP 输入 schema 与 CLI choices 在入口校验。响应顶层回显 `sort`，CLI JSON/MCP 透传，人读只在非默认模式打印 `Filters: sort=updated`。实现、回归及发布事实见 `docs/evidence/v0.47.0-release-verification.md`。
+
+## 6.52 v0.48.0 叶子工作队列按最近终态完成时间排序
+
+`TaskTree.leaf_list` 先按既有状态、当前认领人、分支子树与归档选项做 AND 过滤，并为匹配叶构造与 `v0.47.0` 相同的只读条目；每项 `closed_at` 只在当前有效状态为 `done`/`dropped` 时取最新 `leaf.finished` 时间，其余为 `null`。`sort=created` 保持原稳定创建顺序，`sort=updated` 仍只按叶自身 `updated_at` 稳定降序；新增 `sort=closed` 用 `(closed_at 非空, closed_at 或空串)` 做 Python 稳定降序排序，因此非空的终态完成时间先按 UTC 时间倒序，空值项在后，终态并列与后一组都保持初始创建顺序。不能直接比较 `None`，也不能把 `updated_at`、历史完成或子树活动当作 `closed_at`。
+
+排序在匹配集合上、`offset`/页预算之前完成；过滤语义、`total_matches`、条目字段、`closed_at` 派生、归档与认领读取均不变，排序不写事件或节点时间。规范化 `sort` 与状态、认领人、分支范围、归档选项一起绑定 `next_cursor`，同模式可改 `limit`；省略值等价 `created`，跨排序、省略绑定值、旧格式或跨范围返回 `INVALID_ARGUMENT`、`details.field=cursor`，须从头分页。领域以严格字符串枚举拒绝空串、未知值、大小写变体、`null`、整数和布尔值；MCP 输入 schema 与 CLI choices 在入口校验。响应顶层回显 `sort`，CLI JSON/MCP 透传，人读只在非默认模式打印 `Filters: sort=...`。实现、回归及发布事实见 `docs/evidence/v0.48.0-release-verification.md`。

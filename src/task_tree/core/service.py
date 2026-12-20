@@ -1229,8 +1229,11 @@ class TaskTree:
         Effective status and active claims are derived from the current lease at
         read time. Filters are AND-combined. Results keep stable creation order by
         default; sort="updated" orders the filtered leaves by their own latest
-        update, descending, preserving creation order for ties. Sorting happens
-        before pagination. Each sort is a read-only view and writes no events.
+        update, descending, preserving creation order for ties. sort="closed" puts
+        currently terminal leaves with closed_at first, descending by that finish
+        time, and leaves without closed_at afterwards; ties and the trailing order
+        preserve creation order. Sorting happens before pagination. Each sort is a
+        read-only view and writes no events.
         Cursors are bound to this list view and its normalized filters; reuse them
         only with the same effective filters, include-archived option and sort.
         Page size is not part of the cursor binding.
@@ -1269,7 +1272,7 @@ class TaskTree:
         )
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         include_archived = require_bool(include_archived, "include_archived")
-        sort_value = require_choice(sort, "sort", ("created", "updated"))
+        sort_value = require_choice(sort, "sort", ("created", "updated", "closed"))
         page_limit = require_int(
             limit,
             "limit",
@@ -1414,6 +1417,11 @@ class TaskTree:
 
             if sort_value == "updated":
                 matches.sort(key=lambda item: item["updated_at"], reverse=True)
+            elif sort_value == "closed":
+                matches.sort(
+                    key=lambda item: (item["closed_at"] is not None, item["closed_at"] or ""),
+                    reverse=True,
+                )
             page = matches[offset : offset + page_limit]
             has_more = offset + len(page) < len(matches)
             return {

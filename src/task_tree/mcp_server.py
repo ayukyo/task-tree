@@ -384,6 +384,9 @@ class TaskTreeMCPServer(MCPServer):
                 "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
                 "with stable creation-order pagination by default; sort='updated' orders filtered "
                 "leaves by their latest update, descending, preserving creation order for ties. "
+                "sort='closed' puts terminal leaves with closed_at first by latest finish, "
+                "descending, then leaves without closed_at; ties, and the trailing group, preserve "
+                "creation order. "
                 "Each item also carries closed_at: the "
                 "latest leaf.finished event time for currently done or dropped leaves, otherwise "
                 "null. Archived leaves and subtrees are hidden "
@@ -441,11 +444,14 @@ class TaskTreeMCPServer(MCPServer):
                 bool, Field(description="Include archived leaves and leaves in archived subtrees.")
             ] = False,
             sort: Annotated[
-                Literal["created", "updated"],
+                Literal["created", "updated", "closed"],
                 Field(
                     description=(
                         "Leaf order: created keeps stable creation order (default); updated sorts "
-                        "filtered leaves by latest leaf update, descending, with creation order for ties."
+                        "filtered leaves by latest leaf update, descending, with creation order for ties; "
+                        "closed puts terminal leaves first by latest terminal finish, descending, "
+                        "then leaves without closed_at; ties, and the trailing group, preserve "
+                        "creation order."
                     )
                 ),
             ] = "created",

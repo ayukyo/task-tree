@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.48.0] - 2026-12-20
+
+### 新增
+
+- **回顾近期交付或只筛终态叶时，现在可以先看实际完成时间。** `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves` 的 `sort` 新增 `closed`：在状态、认领人、分支范围与归档选项完成 AND 过滤之后、分页之前，把当前为 `done`/`dropped` 且派生 `closed_at` 非空的叶按完成时间降序置前，再把没有 `closed_at` 的叶按原创建顺序列后。终态并列与后一组都保留稳定创建顺序；默认 `created` 和 `updated` 的语义、结果及响应回显不变。
+- `closed` 只读当前终态叶的最新 `leaf.finished` 时间；不从 `updated_at` 或创建时间推断完成，不把已重开或升格后为 `null` 的历史完成拿来排序，不汇总子树、不重算或写回时间，也不新增条目字段。匹配集合、`total_matches`、分页预算、状态/认领/归档语义与其他旧字段不变。响应回显 `sort`，CLI 仅非默认时人读显示 `Filters: sort=closed`，JSON/MCP 始终透传。
+- 续读游标继续绑定规范化排序；同一模式可调整 `limit`，换排序、省略已绑定值或使用旧版游标返回 `INVALID_ARGUMENT`、`details.field=cursor`，须从头分页。领域严格枚举拒绝空串、未知值、大小写变体、`null`、整数与布尔值；MCP 输入 schema 与 CLI choices 在入口校验。仍只读、29 个 MCP 工具、schema v3，无新表、迁移、事件或写路径。
+
+### 测试
+
+- 扩充 `tests/test_leaf_list.py`、`tests/test_cli_leaves.py` 与 `tests/test_mcp.py`，并由既有技能与文档契约检查同步，覆盖：默认 `created`/`updated` 不回归；`done`/`dropped` 与开放叶混合时按 `closed_at` 降序且空值后置；终态并列按创建顺序而非完成操作顺序；重开叶使用 `null`；过滤先于排序分页、跨不同父与分支/认领筛选、领域与 CLI/MCP 续页改变 `limit`、换排序及旧游标拒绝；`closed` 专属非法值与旧游标拒绝、CLI JSON/人读、MCP 协议层完整排序与真实 stdio 排序/空值读回；只读快照无新事件。最终验证、分发、宿主边界与真实树回填见[v0.48.0 发布验证记录](docs/evidence/v0.48.0-release-verification.md)。
+
 ## [0.47.0] - 2026-12-20
 
 ### 新增

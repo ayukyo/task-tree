@@ -479,3 +479,212 @@ def test_leaf_list_updated_sort_spans_different_parents_and_branch_filter(
     assert _ids(filtered) == [left_late["id"], left_old["id"]]
     claimed = tree.leaf_list(claimed_by="owner", sort="updated")
     assert _ids(claimed) == [left_late["id"]]
+
+
+def test_leaf_list_closed_sort_uses_finish_time_then_creation_order(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Completed queue")
+    early_open = tree.leaf_add(branch["id"], title="Open since the beginning")
+    old_done = tree.leaf_add(branch["id"], title="Finished first")
+    tie_first = tree.leaf_add(branch["id"], title="Tie created first")
+    clock.advance(seconds=10)
+    tie_second = tree.leaf_add(branch["id"], title="Tie created second")
+    latest_done = tree.leaf_add(branch["id"], title="Finished latest")
+    reopened_leaf = tree.leaf_add(branch["id"], title="Finished then reopened")
+
+    clock.advance(seconds=10)
+    old_claim = tree.leaf_claim(old_done["id"])
+    tree.leaf_finish(
+        old_done["id"],
+        claim_id=old_claim["claim_id"],
+        fence=old_claim["fence"],
+        outcome="done",
+    )
+
+    clock.advance(seconds=10)
+    for leaf, outcome in ((tie_second, "dropped"), (tie_first, "done")):
+        claim = tree.leaf_claim(leaf["id"])
+        tree.leaf_finish(
+            leaf["id"],
+            claim_id=claim["claim_id"],
+            fence=claim["fence"],
+            outcome=outcome,
+        )
+
+    clock.advance(seconds=10)
+    latest_claim = tree.leaf_claim(latest_done["id"])
+    tree.leaf_finish(
+        latest_done["id"],
+        claim_id=latest_claim["claim_id"],
+        fence=latest_claim["fence"],
+        outcome="done",
+    )
+    reopened_claim = tree.leaf_claim(reopened_leaf["id"])
+    tree.leaf_finish(
+        reopened_leaf["id"],
+        claim_id=reopened_claim["claim_id"],
+        fence=reopened_claim["fence"],
+        outcome="dropped",
+    )
+    tree.leaf_reopen(reopened_leaf["id"])
+
+    with sqlite3.connect(db_path) as conn:
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    closed = tree.leaf_list(sort="closed")
+    assert closed["sort"] == "closed"
+    assert _ids(closed) == [
+        latest_done["id"],
+        tie_first["id"],
+        tie_second["id"],
+        old_done["id"],
+        early_open["id"],
+        reopened_leaf["id"],
+    ]
+    assert closed["total_matches"] == 6
+    by_id = {item["id"]: item for item in closed["leaves"]}
+    assert by_id[latest_done["id"]]["closed_at"] > by_id[tie_first["id"]]["closed_at"]
+    assert by_id[tie_first["id"]]["closed_at"] == by_id[tie_second["id"]]["closed_at"]
+    assert by_id[tie_second["id"]]["closed_at"] > by_id[old_done["id"]]["closed_at"]
+    assert by_id[tie_second["id"]]["effective_status"] == "dropped"
+    assert by_id[old_done["id"]]["effective_status"] == "done"
+    assert by_id[early_open["id"]]["closed_at"] is None
+    assert by_id[reopened_leaf["id"]]["closed_at"] is None
+    assert by_id[reopened_leaf["id"]]["effective_status"] == "open"
+
+    assert _ids(tree.leaf_list()) == [
+        early_open["id"],
+        old_done["id"],
+        tie_first["id"],
+        tie_second["id"],
+        latest_done["id"],
+        reopened_leaf["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="updated")) == [
+        latest_done["id"],
+        reopened_leaf["id"],
+        tie_first["id"],
+        tie_second["id"],
+        old_done["id"],
+        early_open["id"],
+    ]
+
+    first_page = tree.leaf_list(
+        statuses=["done", "dropped"],
+        sort="closed",
+        limit=2,
+    )
+    assert first_page["sort"] == "closed"
+    assert _ids(first_page) == [latest_done["id"], tie_first["id"]]
+    assert first_page["total_matches"] == 4
+    assert first_page["truncated"] is True
+    assert first_page["next_cursor"]
+    resumed = tree.leaf_list(
+        statuses=["dropped", "done"],
+        sort="closed",
+        limit=3,
+        cursor=first_page["next_cursor"],
+    )
+    assert resumed["sort"] == "closed"
+    assert _ids(resumed) == [tie_second["id"], old_done["id"]]
+    assert resumed["total_matches"] == 4
+    assert resumed["truncated"] is False
+    assert resumed["next_cursor"] is None
+
+    mismatch = _expect_error(
+        lambda: tree.leaf_list(
+            statuses=["done", "dropped"],
+            sort="updated",
+            limit=2,
+            cursor=first_page["next_cursor"],
+        ),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert mismatch.details == {"field": "cursor"}
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+
+    other_branch = tree.branch_add(root_id, title="Another completed queue")
+    other_open = tree.leaf_add(other_branch["id"], title="Ready in another branch")
+    other_done = tree.leaf_add(other_branch["id"], title="Finished in another branch")
+    clock.advance(seconds=10)
+    other_done_claim = tree.leaf_claim(other_done["id"])
+    tree.leaf_finish(
+        other_done["id"],
+        claim_id=other_done_claim["claim_id"],
+        fence=other_done_claim["fence"],
+        outcome="done",
+    )
+
+    across_parents = tree.leaf_list(sort="closed")
+    assert _ids(across_parents) == [
+        other_done["id"],
+        latest_done["id"],
+        tie_first["id"],
+        tie_second["id"],
+        old_done["id"],
+        early_open["id"],
+        reopened_leaf["id"],
+        other_open["id"],
+    ]
+    assert across_parents["total_matches"] == 8
+    scoped = tree.leaf_list(branch_id=branch["id"], sort="closed")
+    assert _ids(scoped) == [
+        latest_done["id"],
+        tie_first["id"],
+        tie_second["id"],
+        old_done["id"],
+        early_open["id"],
+        reopened_leaf["id"],
+    ]
+    wide_page = tree.leaf_list(sort="closed", limit=2)
+    assert _ids(wide_page) == [other_done["id"], latest_done["id"]]
+    wider_resumed = tree.leaf_list(
+        sort="closed",
+        limit=3,
+        cursor=wide_page["next_cursor"],
+    )
+    assert _ids(wider_resumed) == [tie_first["id"], tie_second["id"], old_done["id"]]
+    assert wider_resumed["total_matches"] == 8
+
+    tree.leaf_claim(other_open["id"])
+    claimed_only = tree.leaf_list(claimed_by="owner", sort="closed")
+    assert _ids(claimed_only) == [other_open["id"]]
+    assert claimed_only["leaves"][0]["closed_at"] is None
+    assert claimed_only["leaves"][0]["effective_status"] == "in_progress"
+
+    for invalid in ("CLOSED", "Closed", "finished", ""):
+        invalid_sort = _expect_error(
+            lambda value=invalid: tree.leaf_list(sort=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert invalid_sort.details == {"field": "sort"}
+
+    legacy_payload = {
+        "offset": 2,
+        "scope": "leaf_list",
+        "context": {
+            "statuses": ["done", "dropped"],
+            "claimed_by": None,
+            "branch_id": None,
+            "include_archived": False,
+        },
+    }
+    legacy_cursor = (
+        base64.urlsafe_b64encode(
+            json.dumps(legacy_payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        )
+        .decode("ascii")
+        .rstrip("=")
+    )
+    legacy_closed = _expect_error(
+        lambda: tree.leaf_list(
+            statuses=["done", "dropped"],
+            sort="closed",
+            limit=2,
+            cursor=legacy_cursor,
+        ),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert legacy_closed.details == {"field": "cursor"}

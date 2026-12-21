@@ -2,7 +2,7 @@
 
 > 语言 / Language：**简体中文** | [English README](../README.md)
 
-本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.56.0`（2026-12-21）为叶子工作队列增加最早更新优先排序**：只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 的 `sort`/`--sort` 新增 `updated_asc`。先应用全部既有 AND 过滤，再按每个叶自身的 `updated_at` 升序排列，最后计数分页；并列保留创建顺序。它只是久未更新优先的浏览顺序，不筛选状态或有效认领，不判断阻塞或是否可接手，也不改写时间。默认 `created` 与 `updated`、`title`、`closed` 不变，游标绑定排序名；MCP 工具面为 29 个、schema v3，只读增量，无新表、迁移、事件或写入路径。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。
+本目录保存 task-tree 的长期设计、计划与开发说明。**`v0.56.0`（2026-12-21）为叶子工作队列增加最早更新优先排序**：只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 的 `sort`/`--sort` 新增 `updated_asc`。先应用全部既有 AND 过滤，再按每个叶自身的 `updated_at` 升序排列，最后计数分页；并列保留创建顺序。它只是久未更新优先的浏览顺序，不筛选状态或有效认领，不判断阻塞或是否可接手，也不改写时间。默认 `created` 与 `updated`、`title`、`closed` 不变，游标绑定排序名；MCP 工具面为 29 个、schema v3，只读增量，无新表、迁移、事件或写入路径。PyPI 实际上传、Cursor 的 M3 能力及 M4 其余候选仍未验证/未提供。2026-12-22 的后续维护只对齐本索引的阅读顺序、全部既有证据入口和当前参考文档状态；运行时、包版本、标签与制品仍是 `v0.56.0`，见 [v0.56.0 文档索引维护记录](evidence/v0.56.0-docs-index-alignment.md)。
 
 ## 建议阅读顺序
 
@@ -77,7 +77,10 @@
 69. [v0.51.0 发布验证记录](evidence/v0.51.0-release-verification.md) —— 叶子工作队列直接父分支标题；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
 70. [v0.52.0 发布验证记录](evidence/v0.52.0-release-verification.md) —— 树总览顶层整棵范围叶状态汇总；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
 71. [v0.53.0 发布验证记录](evidence/v0.53.0-release-verification.md) —— 叶子工作队列标题片段筛选；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
-71. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
+72. [v0.54.0 发布验证记录](evidence/v0.54.0-release-verification.md) —— 叶子工作队列无有效认领筛选；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
+73. [v0.55.0 发布验证记录](evidence/v0.55.0-release-verification.md) —— 叶子工作队列规范化标题升序排序；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
+74. [v0.56.0 发布验证记录](evidence/v0.56.0-release-verification.md) —— 叶子工作队列最早更新优先排序；领域/CLI/MCP、全量回归、分发安装、宿主边界、真实树回填与后续有效认领边界回归。
+75. [变更记录](../CHANGELOG.md) —— 版本变更与已知限制。
 
 直接参与实现前，请同时阅读仓库根目录的 [AGENTS.md](../AGENTS.md)（面向 AI Agent）与 [CONTRIBUTING.md](../CONTRIBUTING.md)（面向所有贡献者）。
 
@@ -85,11 +88,11 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.35.0` 的读写增强、审计筛选、导航、修订比较等增量、`v0.36.0` 完整产出/沉淀直读、`v0.37.0` 文档正文有界窗口、`v0.38.0` 文档修订有界行定位、`v0.39.0` 文档定位邻接上下文预览、`v0.40.0` 有界只读文档大纲、`v0.41.0` 单行 Setext 补全、`v0.42.0` 大纲章节闭区间末行、`v0.43.0` 大纲标题级别筛选、`v0.44.0` 终态叶子完成时间读模型及 `v0.45.0` 文档大纲父标题导航及 `v0.46.0` 树总览同级近期活动排序、`v0.47.0` 叶子工作队列最近更新排序及 `v0.48.0` 叶子工作队列最近完成排序及 `v0.49.0` 树总览节点级子树进度汇总、`v0.50.0` 树总览按叶状态筛选可见子树、`v0.51.0` 工作队列直接父分支标题及 `v0.52.0` 树总览顶层范围叶状态汇总、`v0.53.0` 工作队列标题片段筛选已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
-| [architecture.md](architecture.md) | 实现说明 v0.9；schema v3 与 29 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索类型分面与分支范围/归档/幂等、叶子工作队列、工具安全注解、只读诊断、终端视图、审计时间线、修订比较、完整记录直读、正文行窗口、有界行定位、邻接上下文预览、文档大纲（ATX 与单行 Setext）、终态叶子派生完成时间、叶子工作队列最近更新排序、SKILL 协议、安全与分发。 |
-| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.53.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
-| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.53.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
-| [development.md](development.md) | 随 `0.53.0` 发布同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
+| [requirements.md](requirements.md) | 草案 v0.9；`v0.7.0` 至 `v0.35.0` 的读写增强、审计筛选、导航、修订比较等增量、`v0.36.0` 完整产出/沉淀直读、`v0.37.0` 文档正文有界窗口、`v0.38.0` 文档修订有界行定位、`v0.39.0` 文档定位邻接上下文预览、`v0.40.0` 有界只读文档大纲、`v0.41.0` 单行 Setext 补全、`v0.42.0` 大纲章节闭区间末行、`v0.43.0` 大纲标题级别筛选、`v0.44.0` 终态叶子完成时间读模型及 `v0.45.0` 文档大纲父标题导航及 `v0.46.0` 树总览同级近期活动排序、`v0.47.0` 叶子工作队列最近更新排序及 `v0.48.0` 叶子工作队列最近完成排序及 `v0.49.0` 树总览节点级子树进度汇总、`v0.50.0` 树总览按叶状态筛选可见子树、`v0.51.0` 工作队列直接父分支标题及 `v0.52.0` 树总览顶层范围叶状态汇总、`v0.53.0` 工作队列标题片段筛选、`v0.54.0` 工作队列无有效认领筛选、`v0.55.0` 工作队列规范化标题升序排序、`v0.56.0` 工作队列最早更新优先排序已实装，其余 M4 候选待评审 | 产品定位、概念与不变量、功能/非功能需求、暂定决议、验收与当前状态。 |
+| [architecture.md](architecture.md) | 实现说明 v0.9；当前 `v0.56.0`，schema v3 与 29 个 MCP 工具 | 分层、技术选型、数据模型、并发协议、搜索范围、归档与幂等、工作队列筛选与排序、树总览汇总与状态筛选、工具安全注解、只读诊断、终端视图、审计时间线、修订比较、记录直读、正文窗口与定位、文档大纲、SKILL 协议、安全与分发。 |
+| [development-plan.md](development-plan.md) | 草案 v1.0；M1/M2（v0.1.0）、M3（v0.2.0）、M4 分发基线（v0.3.0）、`v0.4.x` 至 `v0.56.0` 增量已交付 | M0–M4 里程碑与退出标准、测试策略、风险、需求追踪、完成定义。 |
+| [compat.md](compat.md) | 实测与未验证矩阵；含若干历史版本与 v0.20.0–v0.56.0 的发布和本机只读验证记录 | Cursor / Codex 的真实宿主验收、Claude Code / DSH 的补测、平台与自动化协议记录、稳定版本地安装、未验证边界与维护规则。 |
+| [development.md](development.md) | 与当前 `v0.56.0` 实现及实测同步 | 本地环境、测试、CLI、MCP/SKILL 接入、Python 用法、安装分发、构建与 CI。 |
 | [v0.1.0-host-acceptance.md](evidence/v0.1.0-host-acceptance.md) | 已完成的验收证据摘要 | 2026-12-17 真实宿主环境与 ID 回查、证据文件哈希；不包含原始日志。 |
 | [v0.2.0-selfhost-and-host-retest.md](evidence/v0.2.0-selfhost-and-host-retest.md) | 已完成的复测证据摘要 | 2026-12-17 两个 Codex 独立会话自举、Cursor 配额阻断、CI 与证据文件哈希；不包含原始日志。 |
 | [v0.3.0-distribution-verification.md](evidence/v0.3.0-distribution-verification.md) | 已完成的本地与远端验证摘要 | 2026-12-17 发布工作流、132/123 自动化、干净 venv 与 `uvx` 冒烟、PyPI 未启用状态与证据哈希。 |
@@ -117,7 +120,13 @@
 | [v0.16.0-release-verification.md](evidence/v0.16.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-18 `v0.16.0` 历史审计多值筛选的测试先行、本地回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与只读验证；不扩大宿主支持边界。 |
 | [v0.15.0-release-verification.md](evidence/v0.15.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-18 `v0.15.0` 终端只读审计时间线 `history` 的测试先行、本地回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与只读验证；不扩大宿主支持边界。 |
 | [v0.16.1-doc-truth-verification.md](evidence/v0.16.1-doc-truth-verification.md) | 文档校准与契约测试记录 | 2026-12-18 `v0.16.1` 对齐当前文档和安装标签、澄清事件历史 SQL 读取与响应脱敏边界、清理重复说明、先红后绿的回归与双宿主只读验证；不改运行时行为。 |
+| [v0.16.1-bilingual-readme.md](evidence/v0.16.1-bilingual-readme.md) | 已完成的文档与契约测试维护记录 | 2026-12-18 将长首页拆为等价的中英文入门入口，校准文档导航与版本/工具数契约；记录 244/243 自动化与边界，不改运行时或版本。 |
+| [v0.16.1-contributor-env-guard.md](evidence/v0.16.1-contributor-env-guard.md) | 已完成的贡献者环境护栏记录 | 2026-12-18 修正测试计数漂移，并把 Windows 与 WSL 共享工作树时隔离 `.venv` 的经验写进入口与契约测试；不改运行时、版本或宿主安装。 |
+| [v0.16.1-three-system-matrix.md](evidence/v0.16.1-three-system-matrix.md) | 已完成的 CI 与发布工程验证记录 | 2026-12-18 把测试与发布构建矩阵扩展为 Linux、macOS、Windows，记录真实 runner、安装冒烟与仅从 Linux 规范产物发布的边界；不改运行时、版本或 PyPI 开关。 |
 | [v0.16.2-release-verification.md](evidence/v0.16.2-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-19 `v0.16.2` 按 PEP 639 发布 SPDX 许可证元数据的测试先行、本地回归、标签构建、CI/Release、本机 Claude Code/Codex 同步与只读验证；不扩大运行时或宿主支持边界。 |
+| [v0.18.0-release-verification.md](evidence/v0.18.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-19 `v0.18.0` 分支范围搜索的测试先行、本地回归、标签产物、CI/Release 与宿主同步验证。 |
+| [v0.19.0-release-verification.md](evidence/v0.19.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-19 `v0.19.0` 审计历史实体过滤的测试先行、本地回归、标签产物、CI/Release 与宿主同步验证。 |
+| [v0.19.1-release-verification.md](evidence/v0.19.1-release-verification.md) | 测试与发布验证记录 | 2026-12-19 `v0.19.1` 常驻技能瘦身的契约先红后绿、本地回归、标签产物、CI/Release 与宿主同步验证。 |
 | [v0.20.0-release-verification.md](evidence/v0.20.0-release-verification.md) | 本地、发布与宿主同步验证记录 | 2026-12-19 `v0.20.0` 只读审计时间窗的契约先红后绿、回归、标签产物、CI/Release、宿主同步与真实树回填。 |
 | [v0.21.0-release-verification.md](evidence/v0.21.0-release-verification.md) | 本地、发布、宿主与真实树回填记录 | 2026-12-19 `v0.21.0` 增量审计续读的契约先红后绿、本地回归、标签构建、CI/Release、安装与宿主只读验证，以及稳定版公开门面回填、主干保鲜和叶子完成回读。 |
 | [v0.22.0-release-verification.md](evidence/v0.22.0-release-verification.md) | 本地、发布、宿主与真实树回填记录 | 2026-12-19 `v0.22.0` 审计正序回放的契约先红后绿、本地回归、标签构建、CI/Release、安装与宿主只读验证，以及稳定版公开门面回填、主干保鲜和叶子完成回读。 |
@@ -137,6 +146,7 @@
 | [v0.35.0-release-verification.md](evidence/v0.35.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.35.0` 为同一文档的两个修订提供有界只读文本差异；记录回归、分发安装、真实宿主比较与真实树回填。 |
 | [v0.36.0-release-verification.md](evidence/v0.36.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.36.0` 按 ID 提供完整产出与沉淀读取；记录回归、分发安装、真实宿主边界与真实树回填。 |
 | [v0.37.0-release-verification.md](evidence/v0.37.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.37.0` 提供文档正文有界行窗口；记录领域/CLI 先红后绿、MCP 与技能回归、分发安装、宿主边界与真实树回填。 |
+| [v0.38.0-release-verification.md](evidence/v0.38.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.38.0` 提供文档修订的有界行定位；记录领域/CLI 先红后绿、MCP 与技能回归、分发安装、宿主边界与真实树回填。 |
 | [v0.39.0-release-verification.md](evidence/v0.39.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.39.0` 为文档定位增加可选邻接上下文预览；记录领域/CLI/技能先红后绿、MCP 与全量回归、分发安装、宿主边界与真实树回填。 |
 | [v0.40.0-release-verification.md](evidence/v0.40.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.40.0` 新增只读有界 Markdown ATX 文档大纲；记录领域/CLI/技能先红后绿、MCP 与全量回归、分发安装、宿主边界与真实树回填。 |
 | [v0.41.0-release-verification.md](evidence/v0.41.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.41.0` 为只读文档大纲补齐单行 Setext 标题；记录回归、兼容边界、分发安装、宿主边界与真实树回填。 |
@@ -152,7 +162,10 @@
 | [v0.51.0-release-verification.md](evidence/v0.51.0-release-verification.md) | 发布验证记录 | 2026-12-21 `v0.51.0` 为叶子工作队列每项增加直接父分支当前标题 `parent_title`；记录领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。 |
 | [v0.52.0-release-verification.md](evidence/v0.52.0-release-verification.md) | 发布验证记录 | 2026-12-21 `v0.52.0` 为树总览顶层增加整棵所选范围可见子树叶状态汇总 `scope_leaf_status_counts`；记录领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。 |
 | [v0.53.0-release-verification.md](evidence/v0.53.0-release-verification.md) | 发布验证记录 | 2026-12-21 `v0.53.0` 为叶子工作队列增加叶自身标题连续片段筛选 `title_contains`/`--title-contains`；记录领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。 |
-| [v0.38.0-release-verification.md](evidence/v0.38.0-release-verification.md) | 发布验证记录 | 2026-12-20 `v0.38.0` 提供文档修订的有界行定位；记录领域/CLI 先红后绿、MCP 与技能回归、分发安装、宿主边界与真实树回填。 |
+| [v0.54.0-release-verification.md](evidence/v0.54.0-release-verification.md) | 发布验证记录 | 2026-12-21 `v0.54.0` 为叶子工作队列增加无有效认领筛选 `unclaimed`/`--unclaimed`，只排除仍被未释放且未过期认领占用的叶子；记录领域/CLI/MCP、边界回归、全量回归、分发安装、宿主边界与真实树回填。 |
+| [v0.55.0-release-verification.md](evidence/v0.55.0-release-verification.md) | 发布验证记录 | 2026-12-21 `v0.55.0` 为叶子工作队列增加规范化标题升序排序 `sort=title`；记录领域/CLI/MCP、回归、分发安装、宿主边界与真实树回填。 |
+| [v0.56.0-release-verification.md](evidence/v0.56.0-release-verification.md) | 发布验证记录 | 2026-12-21 `v0.56.0` 为叶子工作队列增加最早更新优先排序 `sort=updated_asc`；记录领域/CLI/MCP、回归、分发安装、宿主边界、真实树回填与后续有效认领边界回归。 |
+| [v0.56.0-docs-index-alignment.md](evidence/v0.56.0-docs-index-alignment.md) | 文档与契约测试维护记录 | 2026-12-22 对齐贡献者文档索引：补齐阅读顺序与九份既有证据、修正重复编号与旧状态，并增加覆盖与当前版本契约；不改运行时、包版本、标签、制品或宿主安装。 |
 | [CHANGELOG.md](../CHANGELOG.md) | 随版本更新 | 各已发布版本的变更、测试、边界与已知限制。 |
 
 ## 维护约定

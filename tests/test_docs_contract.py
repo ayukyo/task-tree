@@ -97,6 +97,57 @@ def test_current_stage_does_not_repeat_existing_sentences() -> None:
     assert not repeated, f"AGENTS.md 的当前阶段存在重复句：{repeated}"
 
 
+def test_docs_index_covers_evidence_and_marks_current_reference_docs() -> None:
+    index = _read("docs/README.md")
+    reading = _section(index, "建议阅读顺序")
+    inventory = _section(index, "文档清单")
+
+    numbers = [
+        int(match.group(1))
+        for line in reading.splitlines()
+        if (match := re.match(r"^(\d+)\. ", line))
+    ]
+    assert numbers == list(range(1, len(numbers) + 1)), (
+        f"docs/README.md 的建议阅读顺序编号应从 1 连续递增，实际为 {numbers}"
+    )
+
+    evidence_links = re.findall(r"\]\((evidence/[^)]+\.md)\)", inventory)
+    actual_evidence = {
+        f"evidence/{path.name}" for path in (ROOT / "docs" / "evidence").glob("*.md")
+    }
+    assert len(evidence_links) == len(set(evidence_links)), (
+        "docs/README.md 的文档清单不应重复列出同一份证据"
+    )
+    assert set(evidence_links) == actual_evidence, (
+        "docs/README.md 的文档清单应逐一链接所有证据文件；"
+        f"缺少 {sorted(actual_evidence - set(evidence_links))}，"
+        f"多出 {sorted(set(evidence_links) - actual_evidence)}"
+    )
+
+    current_evidence = f"](evidence/v{__version__}-release-verification.md)"
+    assert current_evidence in reading, (
+        f"docs/README.md 的建议阅读顺序应指向当前 v{__version__} 的发布验证记录"
+    )
+
+    reference_rows = {
+        name: next(
+            (line for line in inventory.splitlines() if line.startswith(f"| [{name}]")),
+            "",
+        )
+        for name in (
+            "requirements.md",
+            "architecture.md",
+            "development-plan.md",
+            "compat.md",
+            "development.md",
+        )
+    }
+    for name, row in reference_rows.items():
+        assert f"v{__version__}" in row, (
+            f"docs/README.md 文档清单的 {name} 状态未对齐当前 v{__version__}"
+        )
+
+
 def test_current_install_guide_and_focus_use_package_version() -> None:
     development = _read("docs/development.md")
     install = _section(development, "2. 获取代码与安装开发环境")

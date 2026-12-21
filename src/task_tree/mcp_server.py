@@ -487,6 +487,28 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = None,
+            updated_since: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only leaves whose own updated_at is at or after this ISO 8601 "
+                        "timestamp with an explicit UTC offset. Input is truncated to "
+                        "milliseconds before comparison and echoed normalized to UTC; "
+                        "used with updated_before as a half-open [since, before) window."
+                    )
+                ),
+            ] = None,
+            updated_before: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only leaves whose own updated_at is strictly before this ISO 8601 "
+                        "timestamp with an explicit UTC offset. Input is truncated to "
+                        "milliseconds before comparison and echoed normalized to UTC. "
+                        "Does not inspect claim expiry or alter any stored time."
+                    )
+                ),
+            ] = None,
             limit: Annotated[
                 int, Field(description="Maximum leaves in this page (1-200; default 50).")
             ] = 50,
@@ -496,7 +518,8 @@ class TaskTreeMCPServer(MCPServer):
                     description=(
                         "Opaque next_cursor from this leaf_list view. Repeat the same "
                         "normalized filters (title_contains allows query spellings with "
-                        "the same final NFKC→casefold→NFKC fold), unclaimed, "
+                        "the same final NFKC→casefold→NFKC fold; update bounds allow "
+                        "offsets resolving to the same UTC instant), unclaimed, "
                         "include_archived and sort; changed context is rejected."
                     )
                 ),
@@ -531,6 +554,8 @@ class TaskTreeMCPServer(MCPServer):
                     unclaimed=unclaimed,
                     branch_id=branch_id,
                     title_contains=title_contains,
+                    updated_since=updated_since,
+                    updated_before=updated_before,
                     limit=limit,
                     cursor=cursor,
                     include_archived=include_archived,

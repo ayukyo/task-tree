@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 至 `v0.51.0` 的增量见 §6，其中 `v0.51.0` 的叶子工作队列直接父分支标题见第 6.55 节；`v0.52.0` 为只读树总览顶层增加整棵所选范围可见子树叶子状态汇总 `scope_leaf_status_counts`（第 6.56 节）；`v0.53.0` 为叶子工作队列增加基于叶自身标题的 NFKC→casefold→NFKC 连续片段筛选 `title_contains`（第 6.57 节）；`v0.54.0` 为工作队列增加按当前有效租约的无有效认领筛选 `unclaimed`（第 6.58 节）；`v0.55.0` 为工作队列增加规范化标题升序排序 `sort=title`（第 6.59 节）；`v0.56.0` 为工作队列增加最早更新优先排序 `sort=updated_asc`（第 6.60 节），共 29 个工具；schema v3 与写路径不变 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 至 `v0.51.0` 的增量见 §6，其中 `v0.51.0` 的叶子工作队列直接父分支标题见第 6.55 节；`v0.52.0` 为只读树总览顶层增加整棵所选范围可见子树叶子状态汇总 `scope_leaf_status_counts`（第 6.56 节）；`v0.53.0` 为叶子工作队列增加基于叶自身标题的 NFKC→casefold→NFKC 连续片段筛选 `title_contains`（第 6.57 节）；`v0.54.0` 为工作队列增加按当前有效租约的无有效认领筛选 `unclaimed`（第 6.58 节）；`v0.55.0` 为工作队列增加规范化标题升序排序 `sort=title`（第 6.59 节）；`v0.56.0` 为工作队列增加最早更新优先排序 `sort=updated_asc`（第 6.60 节），共 29 个工具；schema v3 与写路径不变；`v0.57.0` 为工作队列增加基于叶自身 `updated_at` 的半开更新时间窗筛选 `updated_since`/`updated_before`（第 6.61 节），仍共 29 个工具、schema v3 与既有写路径不变 |
 | 更新日期 | 2026-12-21 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
@@ -335,7 +335,7 @@ MCP 层把领域错误映射为工具调用的结构化错误结果（如 `isErr
 ### 6.11 终端工作队列视图（v0.7.0，仅 CLI）
 
 - `task-tree leaves [path]` 是第 6.9 节 `leaf_list` 的终端适配层，不重复实现状态派生或过滤：状态、认领人、分支子树、归档边界与稳定分页均来自同一领域调用。默认人读输出仅显示有限行：项目与 schema、筛选条件、已显示/总匹配数、每个叶子的 ID、有效状态、归档标记、当前有效认领人/到期时间、标题，存在阻塞时再显示原因；被截断时给出 `next cursor`。
-- `--json` 输出机器可读对象：`command="leaves"`、CLI `version`、解析后的 `workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`sort`、`truncated`、`next_cursor`；领域参数错误沿用 `{"ok": false, "error": {...}}` 信封与退出码 1。`--status`、`--claimed-by`、`--branch`、`--include-archived` 与 `leaf_list` 同义，`--sort {created,updated,updated_asc,title,closed}` 默认 `created`：`updated` 按叶自身更新时间降序，`updated_asc` 在全部过滤后按同一叶自身更新时间升序、并列保留创建顺序，`title` 在全部过滤后按叶自身标题经 NFKC→casefold→NFKC 折叠的 Unicode 码点稳定升序、等价并列保留创建顺序，`closed` 把当前终态且有派生完成时间的叶按完成时间降序置前、其余按创建顺序列后，并列和后一组保留创建顺序；`--limit` 默认 50、范围 1–200。`path` 省略时读取 `TASK_TREE_WORKSPACE`，再回退当前目录。
+- `--json` 输出机器可读对象：`command="leaves"`、CLI `version`、解析后的 `workspace`、`project`、`schema_version`、`leaves`、`total_matches`、`limit`、`filters`、`sort`、`truncated`、`next_cursor`；领域参数错误沿用 `{"ok": false, "error": {...}}` 信封与退出码 1。`--status`、`--claimed-by`、`--branch`、`--include-archived` 与 `leaf_list` 同义，`--sort {created,updated,updated_asc,title,closed}` 默认 `created`；`--updated-since TIME` / `--updated-before TIME` 为可选的半开 UTC 更新时间窗，须带显式偏移，只比较叶自身 `updated_at`：`updated` 按叶自身更新时间降序，`updated_asc` 在全部过滤后按同一叶自身更新时间升序、并列保留创建顺序，`title` 在全部过滤后按叶自身标题经 NFKC→casefold→NFKC 折叠的 Unicode 码点稳定升序、等价并列保留创建顺序，`closed` 把当前终态且有派生完成时间的叶按完成时间降序置前、其余按创建顺序列后，并列和后一组保留创建顺序；`--limit` 默认 50、范围 1–200。`path` 省略时读取 `TASK_TREE_WORKSPACE`，再回退当前目录。
 - 它打开已有数据库时会走正常迁移检查，目录或数据库不存在时返回 `NOT_FOUND` 而不初始化；命令只查询，不认领、不续租、不追加任务或事件。它不提供 `--claim`/`--finish` 等写操作，也不是 `doctor` 的全只读连接；并发写入期间的跨页结果与 `leaf_list` 一样不保证同一快照，输出与 JSON 均不包含 `claim_id`/fence。
 
 ### 6.12 终端只读树总览（v0.8.0，仅 CLI）
@@ -814,3 +814,11 @@ CLI `leaves` 人读在每个叶标题下一行追加 `branch: <parent_title>`，
 `TaskTree.leaf_list` 的 `sort` 新增允许值 `updated_asc`；MCP `leaf_list` 的 `sort` 枚举与说明同步，CLI `leaves --sort` 增加 `updated_asc`，JSON 与 MCP 透传规范化值。它沿用既有读取快照、AND 过滤、计数、分页和游标绑定：状态、多状态、当前认领人、无有效认领、分支、标题片段与归档先缩小匹配集合，`updated_asc` 再按每个叶自身的 `updated_at` 升序稳定排序，最后切片；时间相同的并列项保留创建顺序。它只表示久未更新优先的浏览顺序，不筛选状态或有效认领，不判断是否阻塞或可接手，不把最近活动汇总到父分支，也不改写任何时间或返回字段。
 
 默认 `created` 与 `updated`、`title`、`closed` 的规则不变。仅 `updated_asc` 新增，响应 `sort` 回显规范化值，CLI 非默认时人读显示 `Filters: sort=updated_asc`；`next_cursor` 绑定排序名，续页须保留，换排序或旧游标被拒。非法排序值在领域、MCP schema 与 CLI choices 层拒绝。这是只读查询增量，仍 29 个 MCP 工具、schema v3，无新表、迁移、事件或写入入口。实现、回归、分发和宿主事实见 `docs/evidence/v0.56.0-release-verification.md`。
+
+## 6.61 v0.57.0 叶子工作队列更新时间窗筛选
+
+`TaskTree.leaf_list` 新增可选关键字参数 `updated_since: str | None = None` 与 `updated_before: str | None = None`；MCP `leaf_list` 透传同名可选字符串参数，CLI `leaves` 使用 `--updated-since TIME` 与 `--updated-before TIME`。两个边界都必须是带显式 UTC 偏移（`Z` 或 `±HH:MM`）的 ISO 8601 扩展格式时间（日期、时分秒与可选小数秒）；先截断到毫秒再规范化为 UTC。基本/周日期写法、带秒的偏移、缺少偏移的本地时间、空值、非字符串、非法或越界日期时间均以 `INVALID_ARGUMENT` 拒绝，字段详情指向对应参数。省略任一或两者时该侧无限定，`filters.updated_since` 与 `filters.updated_before` 仍始终回显规范化 UTC 字符串或 `null`。
+
+筛选只比较每个叶自身的 `updated_at`：在状态、多状态、当前认领人、无有效认领、分支、标题片段与归档门禁全部按 AND 过滤后、排序计数分页之前应用 `updated_since <= updated_at < updated_before`。相等边界是空区间；两者均给出且下界晚于上界时明确拒绝（`details.field="updated_before"`），不悄悄交换或扩大范围。它不检查认领到期、创建时间或父分支活动，不判断阻塞或是否可接手，不重算或改写任何时间，不改变排序、分页预算、归档口径、返回的叶字段或只读快照。
+
+`next_cursor` 上下文绑定规范化后的上下界，同一 UTC 时刻的不同偏移写法等价并可续页，改边界须从头；省略与未设置等价。CLI 仅设置边界时人读 `Filters` 显示对应规范化 UTC 值，JSON 与 MCP 始终回显。它沿用既有读取快照，不新增工具、表、迁移、事件或写入入口，仍 29 个 MCP 工具、schema v3。实现、回归、分发和宿主事实见 `docs/evidence/v0.57.0-release-verification.md`。

@@ -279,6 +279,27 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     leaves.add_argument(
+        "--updated-since",
+        default=None,
+        metavar="TIMESTAMP",
+        help=(
+            "Keep leaves whose own updated_at is at or after this ISO 8601 timestamp "
+            "with an explicit UTC offset; input is truncated to milliseconds before "
+            "comparison. Combines with --updated-before as a half-open "
+            "[updated_since, updated_before) window."
+        ),
+    )
+    leaves.add_argument(
+        "--updated-before",
+        default=None,
+        metavar="TIMESTAMP",
+        help=(
+            "Keep leaves whose own updated_at is strictly before this ISO 8601 timestamp "
+            "with an explicit UTC offset; input is truncated to milliseconds before "
+            "comparison. It does not inspect claim expiry or change times."
+        ),
+    )
+    leaves.add_argument(
         "--sort",
         choices=("created", "updated", "updated_asc", "title", "closed"),
         default="created",
@@ -305,7 +326,8 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Opaque next_cursor from a previous leaves response. Repeat equivalent "
             "filters (title text is compared after the same final Unicode "
-            "NFKC→casefold→NFKC fold), unclaimed, branch, include-archived option "
+            "NFKC→casefold→NFKC fold; update bounds are compared normalized to UTC), "
+            "unclaimed, branch, include-archived option "
             "and sort; changing them requires starting again."
         ),
     )
@@ -956,6 +978,10 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"branch_id={filters['branch_id']}")
     if filters["title_contains"] is not None:
         selected.append(f"title_contains={filters['title_contains']}")
+    if filters["updated_since"] is not None:
+        selected.append(f"updated_since={filters['updated_since']}")
+    if filters["updated_before"] is not None:
+        selected.append(f"updated_before={filters['updated_before']}")
     if filters["include_archived"]:
         selected.append("include_archived=true")
     if payload["sort"] != "created":
@@ -1613,6 +1639,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     unclaimed=args.unclaimed,
                     branch_id=args.branch_id,
                     title_contains=args.title_contains,
+                    updated_since=args.updated_since,
+                    updated_before=args.updated_before,
                     limit=args.limit,
                     cursor=args.cursor,
                     include_archived=args.include_archived,

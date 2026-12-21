@@ -8,6 +8,17 @@
 
 - **贡献者文档索引重新覆盖全部发布证据。** `docs/README.md` 的建议阅读顺序补齐 `v0.54.0`、`v0.55.0`、`v0.56.0` 并消除重复编号；文档清单补回九份已有证据，恢复 `v0.38.0` 的版本位置，同时把需求、架构、开发计划、兼容性和开发说明的索引状态对齐当前 `v0.56.0`。这是文档与契约测试维护，不改变运行时、工具面、schema、包版本、标签、制品或宿主安装。
 
+## [0.57.0] - 2026-12-22
+
+### Added
+
+- **工作队列可以只看某段更新时间内动过的叶。** 只读 `leaf_list`、MCP `leaf_list` 与 CLI `leaves` 新增可选 `updated_since`（含）与 `updated_before`（不含）/ `--updated-since` / `--updated-before`。它们只比较每个叶自身的 `updated_at`：先经过全部既有 AND 过滤，再按半开 UTC 时间窗筛选，之后才排序、计数、分页和生成游标；不检查认领到期、不汇总父分支活动、不重算或改写时间。
+- 两个边界都必须是带显式 UTC 偏移的 ISO 8601 时间，响应 `filters.updated_since` / `updated_before` 回显规范化的 UTC 值，省略为 `null`。相等的边界得到空区间；下界晚于上界以 `INVALID_ARGUMENT` / `details.field="updated_before"` 拒绝。游标绑定规范化后的边界，同一 UTC 时刻的不同偏移写法可以续页，改边界须从头。CLI 人读在设置边界时显示对应 `Filters`。
+
+### Compatibility
+
+- 这是向后兼容的只读查询参数增量，仍为 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径。字段为新增可空回显，既有过滤、排序和返回字段保持原义。实现、验证与发布事实见 [v0.57.0 发布验证记录](docs/evidence/v0.57.0-release-verification.md)。
+
 ## [0.56.0] - 2026-12-21
 
 ### Added

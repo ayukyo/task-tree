@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.56.0`** 为只读 `leaf_list`（MCP 同名工具与 CLI `leaves`）的 `sort`/`--sort` 增加 `updated_asc`。它先应用状态、多状态、当前认领人、无有效认领、分支、标题片段与归档等全部 AND 过滤，再按每个叶自身的 `updated_at` 升序稳定排序，最后计数分页；时间相同的并列项保留创建顺序。它只表示久未更新优先的浏览顺序，不筛选状态或有效认领，不判断阻塞或是否可接手，不汇总父分支活动，不改写时间或返回字段。默认 `created` 与 `updated`、`title`、`closed` 保持原义，响应回显排序名，CLI 非默认时显示 `Filters: sort=updated_asc`，游标绑定 `sort`。仍只读、29 工具、schema v3，无新表、迁移、事件或写入路径。完整验证、分发与宿主边界见[v0.56.0 发布验证记录](evidence/v0.56.0-release-verification.md)。2026-12-22 仅修复贡献者文档索引并增加契约测试，运行时、工具面、schema、包版本、标签、制品与宿主安装不变；见 [v0.56.0 文档索引维护记录](evidence/v0.56.0-docs-index-alignment.md)。
+> 当前实现进度：**`v0.57.0`** 为只读 `leaf_list`（MCP 同名工具与 CLI `leaves`）新增可选 `updated_since`（含）与 `updated_before`（不含）/ `--updated-since` / `--updated-before`。边界须为带显式 UTC 偏移的 ISO 8601 时间，先截断到毫秒再规范化为 UTC；只比较每个叶自身的 `updated_at`，在既有状态、多状态、当前认领人、无有效认领、分支、标题片段与归档等全部 AND 过滤之后、排序计数分页之前应用。任一边界可省略，相等为空区间，下界晚于上界以 `INVALID_ARGUMENT`、`details.field="updated_before"` 拒绝。`filters` 始终回显规范化 UTC 边界或 `null`，游标绑定边界，同一时刻不同偏移写法等价；CLI 仅在设置边界时人读显示对应过滤器，JSON/MCP 透传。它不检查认领到期、不汇总父分支活动、不重算或改写时间，既有排序、返回字段与归档口径不变。仍只读、29 工具、schema v3，无新表、迁移、事件或写入路径。完整验证、分发与宿主边界见[v0.57.0 发布验证记录](evidence/v0.57.0-release-verification.md)。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 
@@ -20,12 +20,12 @@
 
 ### 方式 0：仅使用已发布版本（不克隆仓库）
 
-当前可从 `v0.56.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.56.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.56.0 发布验证记录](evidence/v0.56.0-release-verification.md)）：
+当前可从 `v0.57.0` Git 标签安装。`task-tree` 尚未发布到 PyPI，必须带 `--from "git+...@v0.57.0"`；Git 标签安装、版本与 `uvx` 路径沿用已验证的分发配置（本版见[v0.57.0 发布验证记录](evidence/v0.57.0-release-verification.md)）：
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.56.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.57.0" task-tree
 task-tree --version
-uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.56.0" task-tree --version
+uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.57.0" task-tree --version
 ```
 
 若用户级 bin 目录不在 PATH，按 uv 提示运行 `uv tool update-shell` 并重开终端，或用 `uv tool dir --bin` 查看实际位置。从标签安装后，宿主 MCP 配置的 `command` 应指向该 bin 目录下的 `task-tree`/`task-tree.exe`（发布流水线验证的是安装产物的 CLI 与 stdio 协议冒烟；安装冒烟不替代宿主验收，`v0.3.0` 发布后的 Claude Code/DSH M3 单会话补测另见[兼容性记录](compat.md)）。开发贡献仍使用下面的源码安装：
@@ -317,7 +317,7 @@ uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.3.0" task
 
 - 架构文档已将 schema v3 幂等表、搜索/归档/恢复、休眠/来源提示、叶子工作队列、29 个 MCP 工具与信封格式同步到第 5–9 节，精确 schema 以运行中的 MCP `tools/list` 与[工具参考](../skills/task-tree/references/tools.md)为准。
 - 此前版本 `0.51.0`：`leaf_list` 每项返回直接父分支当前标题 `parent_title`，CLI 人读显示 `branch:`，JSON/MCP 透传；只读，不改变筛选、排序、分页、归档/认领、`closed_at` 或游标，详见[v0.51.0 发布验证记录](evidence/v0.51.0-release-verification.md)。
-- 当前版本 `0.56.0`：`leaf_list`（MCP `leaf_list`、CLI `leaves`）的 `sort`/`--sort` 新增 `updated_asc`。先应用状态、多状态、认领人、无有效认领、分支、标题片段和归档等全部 AND 过滤，再按每个叶自身的 `updated_at` 升序稳定排序，最后计数分页；时间并列保留创建顺序。它只是久未更新优先的浏览顺序，不筛选状态或有效认领，不判断阻塞或可接手，不汇总父分支活动，也不改写时间。默认 `created` 与 `updated`、`title`、`closed` 规则不变；响应回显排序名，CLI 非默认时人读显示 `Filters: sort=updated_asc`，游标绑定 `sort`，更换须从头。领域、MCP schema 与 CLI choices 拒绝非法值，只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.56.0 发布验证记录](evidence/v0.56.0-release-verification.md)。
+- 当前版本 `0.57.0`：`leaf_list`（MCP `leaf_list`、CLI `leaves`）新增可选 `updated_since`（含）和 `updated_before`（不含）/ `--updated-since` / `--updated-before`。两者都是带显式 UTC 偏移的 ISO 8601 时间，先截断到毫秒再规范化为 UTC；只比较每个叶自身的 `updated_at`，在状态、多状态、认领人、无有效认领、分支、标题片段及归档等全部 AND 过滤后、排序计数分页前应用半开区间 `updated_since <= updated_at < updated_before`。任一边界可省略，相等边界为空区间，下界晚于上界明确拒绝。`filters` 始终回显规范化 UTC 值或 `null`，游标绑定规范化边界，同一时刻不同偏移写法可续页；CLI 仅在设置边界时人读显示对应值时 JSON/MCP 透传。它不检查认领到期、不汇总父分支活动、不改写时间或返回字段，既有排序不变；只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.57.0 发布验证记录](evidence/v0.57.0-release-verification.md)。
 - 此前版本 `0.54.0`：`leaf_list`（MCP `leaf_list`、CLI `leaves`）新增可选 `unclaimed`/`--unclaimed` 筛选。`true` 只保留当前没有有效认领的叶，`false` 与省略参数保持原有集合；有效性沿用认领过期与 CLI/MCP 显式续租入口的现有规则，判断时不自动过期、不写事件或数据库，也不以是否曾认领过来代替。该筛选与状态、认领人、分支、归档、标题片段和排序 AND，在排序分页前应用；`filters.unclaimed` 回显布尔值，游标绑定该值，切换筛选须从头。只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.54.0 发布验证记录](evidence/v0.54.0-release-verification.md)。
 - 此前版本 `0.53.0`：`leaf_list`（MCP `leaf_list`、CLI `leaves`）新增可选叶标题连续片段筛选 `title_contains`/`--title-contains`，去首尾空白后须为 1–500 字符的单个非空行且不含控制/行段分隔字符，查询与叶自身标题分别做 NFKC→casefold→NFKC 折叠后再判一个连续子串，仅折叠结果相同的查询写法才等价（并非任意大小写都等价）；不搜索父分支标题、`brief` 或其他字段，不分词、不折叠内部空白。与状态、认领人、分支、归档和排序 AND，在排序分页前应用；`filters.title_contains` 回显去除首尾空白后的原查询写法或 `null`，游标绑定最终折叠字符串并接受折叠结果相同的写法续页，换语义拒绝。只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.53.0 发布验证记录](evidence/v0.53.0-release-verification.md)。
 - 此前版本 `0.50.0`：`tree_overview` 可选 `leaf_statuses`（CLI 重复 `--leaf-status`，MCP 字符串数组）只保留整棵当前可见子树含匹配有效叶状态的节点；五态白名单精确、非空、去重、固定顺序回显，省略默认不过滤。候选先于深度截断与分页，未匹配分支/后代不返回不占预算；顶层旧计数、匹配总数和截断描述筛选后视图，节点 `subtree_leaf_status_counts` 仍为完整可见子树，`child_count`/归档/休眠/认领元数据不变。规范化白名单绑定游标，等价重复可续页；只读、schema v3、29 工具、无新表/迁移/写入，详见[工具参考](../skills/task-tree/references/tools.md)与[v0.50.0 发布验证记录](evidence/v0.50.0-release-verification.md)。

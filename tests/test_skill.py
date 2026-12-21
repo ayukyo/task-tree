@@ -329,6 +329,23 @@ def test_skill_documents_multi_status_leaf_filters() -> None:
     assert "固定顺序" in tools
 
 
+def test_skill_documents_leaf_updated_window() -> None:
+    skill = SKILL.read_text(encoding="utf-8")
+    tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")
+    assert "updated_since/before" in skill
+    for flag in ("--updated-since", "--updated-before"):
+        assert flag in tools
+    for phrase in (
+        "显式 UTC 偏移",
+        "截断到毫秒",
+        "updated_since <= updated_at < updated_before",
+        "相等为空",
+        "details.field=updated_before",
+        "不检查认领到期",
+    ):
+        assert phrase in tools
+
+
 def test_skill_documents_terminal_audit_history() -> None:
     skill = SKILL.read_text(encoding="utf-8")
     tools = (SKILL_DIR / "references" / "tools.md").read_text(encoding="utf-8")

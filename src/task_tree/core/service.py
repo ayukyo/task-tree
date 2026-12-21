@@ -14,6 +14,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import unicodedata
 import uuid
@@ -93,20 +94,38 @@ LEAF_STATUSES = ("open", "in_progress", "blocked", "done", "dropped")
 TERMINAL_STATUSES = ("done", "dropped")
 SEARCH_RESULT_TYPES = ("node", "document", "output", "sediment")
 MAX_HISTORY_BOUND_LENGTH = 64
+_TIMESTAMP_FRACTION = re.compile(r"(\d{2}:\d{2}:\d{2})[.,](\d+)")
+_TIMESTAMP_BOUND = re.compile(
+    r"^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$"
+)
 
 
-def _normalize_history_bound(value: Any, field: str) -> str | None:
-    """Validate an explicit-offset timestamp for a half-open history window."""
+def _normalize_time_bound(value: Any, field: str) -> str | None:
+    """Truncate fractional seconds to milliseconds and normalize to UTC."""
 
     if value is None:
         return None
     raw = require_text(value, field, max_length=MAX_HISTORY_BOUND_LENGTH, single_line=True)
     try:
-        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if _TIMESTAMP_BOUND.fullmatch(raw) is None:
+            raise ValueError("unsupported ISO 8601 timestamp form")
+        fraction = _TIMESTAMP_FRACTION.search(raw)
+        if fraction is not None:
+            milliseconds = fraction.group(2)[:3].ljust(3, "0")
+            raw = (
+                raw[: fraction.start()]
+                + fraction.group(1)
+                + "."
+                + milliseconds
+                + raw[fraction.end() :]
+            )
+        if raw[-1] in "Zz":
+            raw = raw[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(raw)
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValueError("missing UTC offset")
         return format_time(parsed)
-    except ValueError:
+    except (OverflowError, ValueError):
         raise TaskTreeError(
             ErrorCode.INVALID_ARGUMENT,
             f"{field} must be an ISO 8601 timestamp with an explicit UTC offset.",
@@ -1309,6 +1328,8 @@ class TaskTree:
         unclaimed: bool = False,
         branch_id: str | None = None,
         title_contains: str | None = None,
+        updated_since: str | None = None,
+        updated_before: str | None = None,
         limit: int = DEFAULT_LEAF_LIST_LIMIT,
         cursor: str | None = None,
         include_archived: bool = False,
@@ -1351,6 +1372,12 @@ class TaskTree:
         Cursors are bound to this list view and its normalized filters; reuse them
         only with the same effective filters, final title substring fold,
         include-archived option and sort.
+        Optional updated_since (inclusive) and updated_before (exclusive) restrict
+        each leaf's own updated_at to a half-open UTC window. Both bounds must be
+        ISO 8601 timestamps with explicit UTC offsets. Inputs are truncated to
+        milliseconds before comparison and echoed normalized to UTC at millisecond
+        precision. Equal bounds select no leaves; a lower bound later than the upper
+        bound is rejected. They do not inspect claim expiry or alter any stored time.
         Page size is not part of the cursor binding.
         """
 
@@ -1389,6 +1416,18 @@ class TaskTree:
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         title_value = _require_title_filter(title_contains)
         title_fold = _fold_title_filter(title_value) if title_value is not None else None
+        updated_since_value = _normalize_time_bound(updated_since, "updated_since")
+        updated_before_value = _normalize_time_bound(updated_before, "updated_before")
+        if (
+            updated_since_value is not None
+            and updated_before_value is not None
+            and updated_since_value > updated_before_value
+        ):
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "updated_since must not be later than updated_before.",
+                details={"field": "updated_before"},
+            )
         include_archived = require_bool(include_archived, "include_archived")
         sort_value = require_choice(
             sort, "sort", ("created", "updated", "updated_asc", "title", "closed")
@@ -1405,6 +1444,8 @@ class TaskTree:
             "unclaimed": unclaimed_value,
             "branch_id": branch_key,
             "title_contains": title_fold,
+            "updated_since": updated_since_value,
+            "updated_before": updated_before_value,
             "include_archived": include_archived,
             "sort": sort_value,
         }
@@ -1522,6 +1563,10 @@ class TaskTree:
                     continue
                 if title_fold is not None and title_fold not in _fold_title_filter(row["title"]):
                     continue
+                if updated_since_value is not None and row["updated_at"] < updated_since_value:
+                    continue
+                if updated_before_value is not None and row["updated_at"] >= updated_before_value:
+                    continue
                 matches.append(
                     {
                         "id": row["id"],
@@ -1568,6 +1613,8 @@ class TaskTree:
                     "unclaimed": unclaimed_value,
                     "branch_id": branch_key,
                     "title_contains": title_value,
+                    "updated_since": updated_since_value,
+                    "updated_before": updated_before_value,
                     "include_archived": include_archived,
                 },
                 "sort": sort_value,
@@ -2453,8 +2500,8 @@ class TaskTree:
             )
         )
         entity_id_value = None if entity_id is None else _require_id(entity_id, "entity_id")
-        since_value = _normalize_history_bound(since, "since")
-        until_value = _normalize_history_bound(until, "until")
+        since_value = _normalize_time_bound(since, "since")
+        until_value = _normalize_time_bound(until, "until")
         if since_value is not None and until_value is not None and since_value > until_value:
             raise TaskTreeError(
                 ErrorCode.INVALID_ARGUMENT,

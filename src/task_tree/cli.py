@@ -419,6 +419,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     overview.add_argument(
+        "--show-activity",
+        action="store_true",
+        help=(
+            "In human-readable output, print each returned node's existing whole-subtree "
+            "last_activity_at below that node; JSON output is unchanged."
+        ),
+    )
+    overview.add_argument(
         "--json", action="store_true", help="Print one machine-readable JSON object."
     )
 
@@ -1015,7 +1023,7 @@ def _print_leaves(payload: dict[str, object]) -> None:
         )
 
 
-def _print_overview(payload: dict[str, object]) -> None:
+def _print_overview(payload: dict[str, object], *, show_activity: bool = False) -> None:
     project = payload["project"]
     print(f"task-tree overview {__version__}")
     print(f"Project: {project['name']} (schema v{payload['schema_version']})")
@@ -1072,6 +1080,9 @@ def _print_overview(payload: dict[str, object]) -> None:
             qualifiers.append(f"claimed by {claim['actor']} until {claim['expires_at']}")
         indent = "  " * depth
         print(f"{indent}- [{'; '.join(qualifiers)}] {node['title']} ({node['id']})")
+        if show_activity:
+            activity = node["last_activity_at"]
+            print(f"{indent}  last activity: {activity if activity is not None else 'none'}")
         for child in children.get(node["id"], []):
             print_node(child, depth + 1)
 
@@ -1694,7 +1705,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.json:
             print(json.dumps(payload, ensure_ascii=False))
         else:
-            _print_overview(payload)
+            _print_overview(payload, show_activity=args.show_activity)
         return 0
     if args.command == "search":
         configured = _workspace_from_argument(args.path)

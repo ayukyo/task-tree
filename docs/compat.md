@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.59.0 终端树总览可选显示最近活动时间（2026-12-23）
+
+`v0.59.0` 为只读 CLI `task-tree overview` 增加 opt-in `--show-activity`：默认人读输出不变，启用时每个返回节点标题下新增 `  last activity: <last_activity_at>`（无活动时间时 `none`）。值直接取自同一份 `tree_overview` 结果已有的最近活动字段，汇总节点所在完整子树（含未显示及已归档后代）的直接或间接活动，包含领域既有活动折叠口径；不是仅节点自身 `updated_at`，也不能据此判断有效认领、可接手性、阻塞或完成。`--json`、MCP、领域字段、筛选、`sort=recent`、分页、游标、计数、归档与只读语义保持；仍 29 个工具、schema v3，无新表、迁移或写入。实现、回归、分发、宿主边界与真实树回填见 [v0.59.0 发布验证记录](evidence/v0.59.0-release-verification.md)。
+
 ### v0.58.0 终端工作队列显示叶更新时间（2026-12-23）
 
 `v0.58.0` 在只读 CLI `task-tree leaves` 的默认人读输出中，为每个返回叶在标题下新增 `  updated: <updated_at>`，位于直接父分支 `branch:` 行之后、可空 `closed:` 行之前。值直接取同一次领域结果已有的叶自身 UTC 时间；活动认领叶、未认领叶和终态叶都显示，不重算、不改写，也不据此判断租约到期、父分支活动或是否可接手。`--json`、MCP `leaf_list` 与领域字段、全部筛选/排序/分页/游标/计数/归档口径不变；仍只读、29 工具、schema v3，无新表、迁移或写入。实现、回归、分发、宿主边界与真实树回填见 [v0.58.0 发布验证记录](evidence/v0.58.0-release-verification.md)。

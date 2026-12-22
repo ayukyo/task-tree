@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.58.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.59.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.58.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.58.0" task-tree`.
+The version command should print `task-tree 0.59.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.59.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.58.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. Human-readable CLI output from `task-tree leaves` now prints `  updated: <updated_at>` below each leaf, using the leaf's own UTC timestamp already returned by the domain and leaving `--json`, MCP and domain fields unchanged. Terminal leaves still show their nullable derived `closed:` line after it. Existing filters, ordering, paging, cursors, counts, archiving and read-only semantics are unchanged; this is not a claim-expiry test or a rewrite of timestamps. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.59.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. Human-readable `task-tree overview --show-activity` adds `  last activity: <last_activity_at>` below every returned node, or `none` when the value is `null`. The value is the existing `last_activity_at` from the same `tree_overview` result, representing the existing folded most recent direct or indirect activity for the node's complete subtree, including hidden and archived descendants, rather than only the node's own `updated_at`. The option does not filter nodes or change ordering; without it the human view and `--json` remain unchanged. JSON, MCP and domain fields, filters, `sort=recent`, paging, cursors, counts, archiving and read-only semantics keep their meanings. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -7,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from task_tree import TaskTree, __version__
-from task_tree.cli import main
+from task_tree.cli import _print_overview, main
 from task_tree.clock import SystemClock
 
 
@@ -920,3 +921,72 @@ def test_overview_leaf_status_filter_cli_json_human_and_cursor(workspace, db_pat
     assert invalid["error"]["code"] == "INVALID_ARGUMENT"
     assert invalid["error"]["details"] == {"field": "leaf_statuses"}
     assert "--leaf-status open --leaf-status blocked" in invalid["error"]["hint"]
+
+
+def test_overview_human_show_activity_reveals_existing_last_activity_at(workspace, db_path, capsys):
+    _seed_overview_workspace(workspace, db_path)
+    before_counts = _database_counts(db_path)
+    arguments = ["overview", str(workspace), "--include-archived"]
+
+    assert main([*arguments, "--json"]) == 0
+    expected = _json(capsys)
+    assert main([*arguments, "--show-activity", "--json"]) == 0
+    assert _json(capsys) == expected
+
+    assert main(arguments) == 0
+    assert "last activity:" not in capsys.readouterr().out
+
+    assert main([*arguments, "--show-activity"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len([line for line in lines if line.lstrip().startswith("last activity:")]) == len(
+        expected["nodes"]
+    )
+    for node in expected["nodes"]:
+        marker = f"({node['id']})"
+        node_line = next(index for index, line in enumerate(lines) if line.endswith(marker))
+        indent = "  " * node["depth"]
+        assert lines[node_line + 1] == (
+            f"{indent}  last activity: "
+            f"{node['last_activity_at'] if node['last_activity_at'] is not None else 'none'}"
+        )
+
+    inactive = copy.deepcopy(expected)
+    inactive["nodes"] = inactive["nodes"][:1]
+    inactive["nodes"][0]["last_activity_at"] = None
+    _print_overview(inactive, show_activity=True)
+    assert "  last activity: none\n" in capsys.readouterr().out
+
+    assert _database_counts(db_path) == before_counts
+
+
+def test_overview_show_activity_applies_to_next_page_without_changing_cursor(
+    workspace, db_path, capsys
+):
+    _seed_overview_workspace(workspace, db_path)
+    before_counts = _database_counts(db_path)
+    arguments = ["overview", str(workspace), "--limit", "2"]
+
+    assert main([*arguments, "--json"]) == 0
+    first = _json(capsys)
+    assert first["next_cursor"] is not None
+    assert main([*arguments, "--cursor", first["next_cursor"], "--json"]) == 0
+    expected = _json(capsys)
+    assert expected["nodes"]
+
+    assert main([*arguments, "--cursor", first["next_cursor"], "--show-activity", "--json"]) == 0
+    assert _json(capsys) == expected
+    assert main([*arguments, "--cursor", first["next_cursor"], "--show-activity"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len([line for line in lines if line.lstrip().startswith("last activity:")]) == len(
+        expected["nodes"]
+    )
+    for node in expected["nodes"]:
+        marker = f"({node['id']})"
+        node_line = next(index for index, line in enumerate(lines) if line.endswith(marker))
+        indent = "  " * node["depth"]
+        assert lines[node_line + 1] == (
+            f"{indent}  last activity: "
+            f"{node['last_activity_at'] if node['last_activity_at'] is not None else 'none'}"
+        )
+
+    assert _database_counts(db_path) == before_counts

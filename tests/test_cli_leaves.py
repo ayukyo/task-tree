@@ -6,7 +6,7 @@ import sqlite3
 import pytest
 
 from task_tree import TaskTree, __version__
-from task_tree.cli import main
+from task_tree.cli import _print_leaves, main
 
 
 def _json(capsys) -> dict:
@@ -376,6 +376,15 @@ def test_leaves_updated_sort_json_human_and_cursor(workspace, db_path, clock, ca
     assert f"task-tree leaves {__version__}" in human
     assert "Filters: sort=updated" in human
     assert human.index(first["title"]) < human.index(third["title"]) < human.index(second["title"])
+    for leaf in updated_payload["leaves"]:
+        expected = (
+            f"  {leaf['title']}\n"
+            f"  branch: {leaf['parent_title']}\n"
+            f"  updated: {leaf['updated_at']}\n"
+        )
+        if leaf["effective_status"] == "blocked" and leaf["blocked_reason"]:
+            expected += f"  blocked: {leaf['blocked_reason']}\n"
+        assert expected in human
 
     assert main(["leaves", str(workspace), "--sort", "updated", "--limit", "1", "--json"]) == 0
     first_page = _json(capsys)
@@ -435,6 +444,24 @@ def test_leaves_closed_sort_json_human_and_cursor(workspace, db_path, clock, cap
                 fence=claim["fence"],
                 outcome="done",
             )
+        claim = tree.leaf_claim(open_leaf["id"])
+        active_payload = tree.leaf_list(sort="updated")
+        tree.leaf_release(open_leaf["id"], claim_id=claim["claim_id"], fence=claim["fence"])
+
+    _print_leaves(active_payload)
+    active_human = capsys.readouterr().out
+    active = next(leaf for leaf in active_payload["leaves"] if leaf["id"] == open_leaf["id"])
+    assert active["effective_status"] == "in_progress"
+    assert active["active_claim"] is not None
+    assert active["closed_at"] is None
+    assert f"claimed by owner until {active['active_claim']['expires_at']}" in active_human
+    active_block = (
+        f"  {active['title']}\n"
+        f"  branch: {active['parent_title']}\n"
+        f"  updated: {active['updated_at']}\n"
+    )
+    assert active_block in active_human
+    assert f"{active_block}  closed:" not in active_human
 
     assert main(["leaves", str(workspace), "--sort", "closed", "--json"]) == 0
     closed_payload = _json(capsys)
@@ -451,6 +478,9 @@ def test_leaves_closed_sort_json_human_and_cursor(workspace, db_path, clock, cap
         False,
         True,
     ]
+    active = closed_payload["leaves"][-1]
+    assert active["effective_status"] == "open"
+    assert active["active_claim"] is None
     assert closed_payload["total_matches"] == 4
 
     assert main(["leaves", str(workspace), "--sort", "closed"]) == 0
@@ -463,6 +493,15 @@ def test_leaves_closed_sort_json_human_and_cursor(workspace, db_path, clock, cap
         < human.index(first_done["title"])
         < human.index(open_leaf["title"])
     )
+    for leaf in closed_payload["leaves"]:
+        expected = (
+            f"  {leaf['title']}\n"
+            f"  branch: {leaf['parent_title']}\n"
+            f"  updated: {leaf['updated_at']}\n"
+        )
+        if leaf["closed_at"] is not None:
+            expected += f"  closed: {leaf['closed_at']}\n"
+        assert expected in human
 
     assert main(["leaves", str(workspace), "--sort", "closed", "--limit", "2", "--json"]) == 0
     first_page = _json(capsys)

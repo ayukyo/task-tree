@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.58.0 终端工作队列显示叶更新时间（2026-12-23）
+
+`v0.58.0` 在只读 CLI `task-tree leaves` 的默认人读输出中，为每个返回叶在标题下新增 `  updated: <updated_at>`，位于直接父分支 `branch:` 行之后、可空 `closed:` 行之前。值直接取同一次领域结果已有的叶自身 UTC 时间；活动认领叶、未认领叶和终态叶都显示，不重算、不改写，也不据此判断租约到期、父分支活动或是否可接手。`--json`、MCP `leaf_list` 与领域字段、全部筛选/排序/分页/游标/计数/归档口径不变；仍只读、29 工具、schema v3，无新表、迁移或写入。实现、回归、分发、宿主边界与真实树回填见 [v0.58.0 发布验证记录](evidence/v0.58.0-release-verification.md)。
+
 ### v0.57.0 叶子工作队列更新时间窗筛选（2026-12-22）
 
 `v0.57.0` 在既有只读 `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves` 增加可选 `updated_since`（含）与 `updated_before`（不含）/ `--updated-since` / `--updated-before`。边界必须是带显式 UTC 偏移的 ISO 8601 时间，先截断到毫秒再规范化为 UTC；只比较每个叶自身的 `updated_at`，在既有全部 AND 过滤之后、排序计数分页之前应用。任一或两个边界省略表示该侧不限，相等边界得到空区间，下界晚于上界以 `INVALID_ARGUMENT`、`details.field="updated_before"` 拒绝。`filters` 新增始终回显的规范化 UTC 边界或 `null`，游标绑定规范化边界；同一时刻不同偏移写法等价，换边界须从头。它不检查认领到期、不汇总父分支活动、不改写时间，既有排序、返回字段、归档与只读语义不变。仍 29 个工具、schema v3、只读、无新表/迁移/事件/写入。实现、回归、分发、宿主边界与真实树回填见 [v0.57.0 发布验证记录](evidence/v0.57.0-release-verification.md)。

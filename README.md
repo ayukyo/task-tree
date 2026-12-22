@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.57.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.58.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.57.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.57.0" task-tree`.
+The version command should print `task-tree 0.58.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.58.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.57.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. `leaf_list` now accepts optional `updated_since` (inclusive) and `updated_before` (exclusive), also available through CLI `task-tree leaves --updated-since` and `--updated-before`. Both bounds are ISO 8601 timestamps with an explicit UTC offset, normalized to UTC, and only each leaf's own `updated_at` is compared after the existing AND filters and before ordering and paging. Either bound may be omitted; equal bounds produce an empty window and a later lower bound is rejected. `filters` echoes normalized UTC bounds or `null`, and the cursor binds them. This is a read-only time-window filter, not a claim-expiry test or a rewrite of timestamps; existing orders and returned fields keep their meanings. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.58.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. Human-readable CLI output from `task-tree leaves` now prints `  updated: <updated_at>` below each leaf, using the leaf's own UTC timestamp already returned by the domain and leaving `--json`, MCP and domain fields unchanged. Terminal leaves still show their nullable derived `closed:` line after it. Existing filters, ordering, paging, cursors, counts, archiving and read-only semantics are unchanged; this is not a claim-expiry test or a rewrite of timestamps. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

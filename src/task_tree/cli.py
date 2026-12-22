@@ -1002,6 +1002,7 @@ def _print_leaves(payload: dict[str, object]) -> None:
         print(f"- {leaf['id']} [{'; '.join(qualifiers)}]")
         print(f"  {leaf['title']}")
         print(f"  branch: {leaf['parent_title']}")
+        print(f"  updated: {leaf['updated_at']}")
         if leaf["effective_status"] == "blocked" and leaf["blocked_reason"]:
             print(f"  blocked: {leaf['blocked_reason']}")
         if leaf["closed_at"] is not None:

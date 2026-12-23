@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.60.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.61.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.60.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.60.0" task-tree`.
+The version command should print `task-tree 0.61.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.61.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.60.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. Human-readable `task-tree show --show-updated` adds `Updated at: <updated_at>` immediately after `Revision:` in the default human view. The value is the existing `updated_at` stored on that node in the same `node_get` result, not a subtree activity aggregate or derived completion time. The option does not renew claims or change which claims are valid, and it does not re-query, recompute, or write timestamps. Without it the human view and `--json` remain unchanged; JSON, MCP and domain fields, section pagination and cursors, archiving and read-only semantics keep their meanings. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.61.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. The read-only `leaf_list` query, its MCP tool and the `task-tree leaves` CLI accept opt-in `include_details` (CLI `--include-details`). The default page still omits each leaf's `brief` and `done_criteria`; when enabled, each returned item adds the stored brief verbatim and the stored done criteria or `null` when absent. This is a projection of the current page, not a filter, search, sort or cursor option: it does not truncate, load documents or sediments, or change matching, order, counts or continuation. JSON, CLI and MCP read paths remain read-only. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

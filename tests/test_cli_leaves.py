@@ -1088,3 +1088,153 @@ def test_leaves_updated_window_json_human_filters_errors_and_cursor(
         assert invalid["error"]["details"] == {"field": option.removeprefix("--").replace("-", "_")}
     assert _database_counts(db_path) == before_counts
     assert later["id"] not in json.dumps(payload)
+
+
+def test_leaves_include_details_json_human_cursor_and_read_only(workspace, db_path, capsys):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="CLI Details")
+    root_id = initialized["project"]["root_node_id"]
+    rich_brief = "第一行  \n\n    第二行\t结束\n尾行 😀\u2028仍是说明"
+    rich_criteria = "条件 A  \n    条件 B"
+    tree = TaskTree.open(db_path, actor="owner")
+    try:
+        branch = tree.branch_add(root_id, title="Details queue")
+        sparse = tree.leaf_add(branch["id"], title="alpha sparse")
+        rich = tree.leaf_add(
+            branch["id"],
+            title="beta detailed",
+            brief=f"  {rich_brief}\n",
+            done_criteria=f"{rich_criteria}\n",
+        )
+        claim = tree.leaf_claim(sparse["id"])
+        stored = tree.node_get(rich["id"])["node"]
+        assert stored["brief"] == rich_brief
+        assert stored["done_criteria"] == rich_criteria
+    finally:
+        tree.close()
+    before_counts = _database_counts(db_path)
+
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    compact = _json(capsys)
+    assert [leaf["id"] for leaf in compact["leaves"]] == [sparse["id"], rich["id"]]
+    assert all("brief" not in leaf and "done_criteria" not in leaf for leaf in compact["leaves"])
+
+    assert main(["leaves", str(workspace), "--sort", "title"]) == 0
+    compact_human = capsys.readouterr().out
+    assert "  brief:" not in compact_human
+    assert "  done criteria:" not in compact_human
+
+    assert main(["leaves", str(workspace), "--sort", "title", "--include-details"]) == 0
+    human = capsys.readouterr().out
+    assert human.count("  brief:") == 1
+    assert human.count("  done criteria:") == 1
+    between = human.split("alpha sparse", 1)[1].split("beta detailed", 1)[0]
+    assert "brief:" not in between
+    assert "done criteria:" not in between
+
+    def indented(label, value):
+        lines = [f"  {label}:"] + [f"    {line}" for line in (value.splitlines() or [""])]
+        return "\n".join(lines)
+
+    assert indented("brief", rich_brief) in human
+    assert indented("done criteria", rich_criteria) in human
+    assert human.index("alpha sparse") < human.index("beta detailed") < human.index("  brief:")
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--limit",
+                "1",
+                "--include-details",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first = _json(capsys)
+    assert [leaf["id"] for leaf in first["leaves"]] == [sparse["id"]]
+    assert first["leaves"][0]["brief"] == ""
+    assert first["leaves"][0]["done_criteria"] is None
+    assert first["leaves"][0]["active_claim"] == {
+        "actor": "owner",
+        "expires_at": claim["expires_at"],
+    }
+    assert claim["claim_id"] not in json.dumps(first)
+    assert '"fence"' not in json.dumps(first)
+    cursor = first["next_cursor"]
+    assert cursor is not None
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--limit",
+                "1",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    plain_second = _json(capsys)
+    assert [leaf["id"] for leaf in plain_second["leaves"]] == [rich["id"]]
+    assert "brief" not in plain_second["leaves"][0]
+    assert "done_criteria" not in plain_second["leaves"][0]
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--limit",
+                "1",
+                "--cursor",
+                cursor,
+                "--include-details",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    detailed_second = _json(capsys)
+    assert [leaf["id"] for leaf in detailed_second["leaves"]] == [rich["id"]]
+    assert detailed_second["leaves"][0]["brief"] == rich_brief
+    assert detailed_second["leaves"][0]["done_criteria"] == rich_criteria
+    assert detailed_second["total_matches"] == plain_second["total_matches"] == 2
+    assert detailed_second["next_cursor"] is None
+    assert detailed_second["filters"] == plain_second["filters"]
+    assert compact["filters"] == first["filters"] == detailed_second["filters"]
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--include-details",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    both = _json(capsys)
+    both_by_id = {leaf["id"]: leaf for leaf in both["leaves"]}
+    assert (both_by_id[rich["id"]]["brief"], both_by_id[rich["id"]]["done_criteria"]) == (
+        rich_brief,
+        rich_criteria,
+    )
+    assert (both_by_id[sparse["id"]]["brief"], both_by_id[sparse["id"]]["done_criteria"]) == (
+        "",
+        None,
+    )
+    assert _database_counts(db_path) == before_counts

@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.61.0 叶子工作队列按需返回存储详情（2026-12-24）
+
+`v0.61.0` 为只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 增加可选 `include_details`/`--include-details`：默认叶项仍无 `brief` 与 `done_criteria`，启用后仅为当前页各叶项加入原样存储的 brief 与完成标准（空 brief 保留空字符串，缺省标准为 `null`），不裁剪、截断或加载文档/沉淀。投影不筛选、搜索、排序、计数、改预算或绑定游标，切换布尔值可在同一续读中生效；CLI 人读仅打印非空文本块。仍只读、29 个工具、schema v3，无新表、迁移或写入。领域、CLI、真实 MCP/stdio、全量回归、分发、安装、宿主边界与真实树回填见 [v0.61.0 发布验证记录](evidence/v0.61.0-release-verification.md)。
+
 ### v0.60.0 终端节点上下文可选显示节点自身更新时间（2026-12-24）
 
 `v0.60.0` 为只读 CLI `task-tree show` 增加 opt-in `--show-updated`：默认人读不变，启用时在同一次 `node_get` 结果对应的 `Revision:` 行后打印 `Updated at: <updated_at>`。值直接来自该节点的既有 `updated_at`，不是子树活动汇总或派生 `closed_at`；不续租、不检查认领有效性、不重算或写回时间。`--json`、MCP、领域字段、各节分页与游标、归档与只读语义保持；仍 29 个工具、schema v3，无新表、迁移或写入。实现、回归、分发、宿主边界与真实树回填见 [v0.60.0 发布验证记录](evidence/v0.60.0-release-verification.md)。

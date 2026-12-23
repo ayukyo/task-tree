@@ -1334,8 +1334,9 @@ class TaskTree:
         cursor: str | None = None,
         include_archived: bool = False,
         sort: str = "created",
+        include_details: bool = False,
     ) -> dict[str, Any]:
-        """List leaves matching effective work-queue filters without loading details.
+        """List leaves matching effective work-queue filters as compact summaries by default.
 
         Effective status and active claims are derived from the current lease at
         read time. Filters are AND-combined. unclaimed=True keeps only leaves
@@ -1379,8 +1380,15 @@ class TaskTree:
         precision. Equal bounds select no leaves; a lower bound later than the upper
         bound is rejected. They do not inspect claim expiry or alter any stored time.
         Page size is not part of the cursor binding.
+        include_details=True is an opt-in projection of the current result page:
+        each item also carries its stored brief and done_criteria verbatim, without
+        trimming, normalization or truncation. An absent criterion remains null.
+        This does not load documents or sediments, filter or sort, or change the
+        matched leaves. It is not part of cursor binding, so switching it between
+        pages does not change the matched leaves, order or continuation cursor.
         """
 
+        include_details_value = require_bool(include_details, "include_details")
         if status is not None and statuses is not None:
             raise TaskTreeError(
                 ErrorCode.INVALID_ARGUMENT,
@@ -1567,25 +1575,24 @@ class TaskTree:
                     continue
                 if updated_before_value is not None and row["updated_at"] >= updated_before_value:
                     continue
-                matches.append(
-                    {
-                        "id": row["id"],
-                        "parent_id": row["parent_id"],
-                        "parent_title": by_id[row["parent_id"]]["title"],
-                        "title": row["title"],
-                        "effective_status": row["effective_status"],
-                        "blocked_reason": row["blocked_reason"],
-                        "revision": row["revision"],
-                        "archived": archived,
-                        "active_claim": claim,
-                        "updated_at": row["updated_at"],
-                        "closed_at": (
-                            finish_times.get(row["id"])
-                            if row["effective_status"] in TERMINAL_STATUSES
-                            else None
-                        ),
-                    }
-                )
+                item = {
+                    "id": row["id"],
+                    "parent_id": row["parent_id"],
+                    "parent_title": by_id[row["parent_id"]]["title"],
+                    "title": row["title"],
+                    "effective_status": row["effective_status"],
+                    "blocked_reason": row["blocked_reason"],
+                    "revision": row["revision"],
+                    "archived": archived,
+                    "active_claim": claim,
+                    "updated_at": row["updated_at"],
+                    "closed_at": (
+                        finish_times.get(row["id"])
+                        if row["effective_status"] in TERMINAL_STATUSES
+                        else None
+                    ),
+                }
+                matches.append(item)
 
             if sort_value == "title":
                 matches.sort(key=lambda item: _fold_title_filter(item["title"]))
@@ -1599,6 +1606,11 @@ class TaskTree:
                     reverse=True,
                 )
             page = matches[offset : offset + page_limit]
+            if include_details_value:
+                for item in page:
+                    detail_row = by_id[item["id"]]
+                    item["brief"] = detail_row["brief"]
+                    item["done_criteria"] = detail_row["done_criteria"]
             has_more = offset + len(page) < len(matches)
             return {
                 "project": project,

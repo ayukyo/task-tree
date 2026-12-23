@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.61.0] - 2026-12-24
+
+### Added
+
+- **叶子工作队列按需返回存储的 brief 与完成标准。** 只读 `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves` 新增可选 `include_details`（CLI `--include-details`），默认仍返回紧凑摘要，不包含 `brief` 或 `done_criteria`。启用后只给本次当前页的每个叶项加入按原样存储的 `brief`（空字符串保留）与 `done_criteria`（缺省为 `null`），不裁剪、不折叠、不截断，也不加载文档、产出或沉淀。它是返回投影，不是筛选、搜索、排序或游标选项；与其他条件组合时先按原规则筛选、排序和分页，切换投影不改变匹配叶、顺序、总数或续读位置。领域严格接受布尔值，CLI JSON 与 MCP 透传；仍为只读、29 个 MCP 工具、schema v3，无新表、迁移或事件。
+
 ## [Unreleased]
 
 ### Fixed

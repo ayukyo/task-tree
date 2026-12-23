@@ -220,6 +220,117 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
 
 
+def test_leaf_list_include_details_is_an_opt_in_cursor_compatible_projection(
+    tree: TaskTree, root_id: str, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Details queue")
+    other_branch = tree.branch_add(root_id, title="Unrelated branch")
+    archived_parent = tree.branch_add(root_id, title="Archived details")
+    rich_brief = "第一行  \n\n  第二行\t结束\n尾行 😀\u2028仍是一行说明"
+    rich_criteria = "条件 A  \n  条件 B"
+    rich = tree.leaf_add(
+        branch["id"],
+        title="beta detailed",
+        brief=f"\n  {rich_brief}\n",
+        done_criteria=f"\n   {rich_criteria}   ",
+    )
+    sparse = tree.leaf_add(other_branch["id"], title="alpha sparse")
+    claim = tree.leaf_claim(sparse["id"])
+    archived_leaf = tree.leaf_add(
+        archived_parent["id"],
+        title="archived detailed",
+        brief="归档叶说明",
+        done_criteria="归档叶标准",
+    )
+    tree.branch_archive(archived_parent["id"])
+    unicode_leaf = tree.leaf_add(
+        branch["id"], title="ärger detailed", brief="\t单行说明\n", done_criteria=None
+    )
+    expected_persisted = {
+        rich["id"]: (rich_brief, rich_criteria),
+        sparse["id"]: ("", None),
+        unicode_leaf["id"]: ("单行说明", None),
+        archived_leaf["id"]: ("归档叶说明", "归档叶标准"),
+    }
+    for leaf_id, (brief, criteria) in expected_persisted.items():
+        stored = tree.node_get(leaf_id, include_archived=True)["node"]
+        assert (stored["brief"], stored["done_criteria"]) == (brief, criteria)
+
+    with sqlite3.connect(db_path) as conn:
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    default = tree.leaf_list(sort="title")
+    detailed = tree.leaf_list(sort="title", include_details=True)
+    assert _ids(default) == _ids(detailed) == [sparse["id"], rich["id"], unicode_leaf["id"]]
+    for key in (
+        "project",
+        "schema_version",
+        "total_matches",
+        "limit",
+        "filters",
+        "sort",
+        "truncated",
+        "next_cursor",
+    ):
+        assert detailed[key] == default[key]
+    assert all("brief" not in item and "done_criteria" not in item for item in default["leaves"])
+    by_id = {item["id"]: item for item in detailed["leaves"]}
+    assert {
+        leaf_id: (by_id[leaf_id]["brief"], by_id[leaf_id]["done_criteria"]) for leaf_id in by_id
+    } == {
+        rich["id"]: expected_persisted[rich["id"]],
+        sparse["id"]: expected_persisted[sparse["id"]],
+        unicode_leaf["id"]: expected_persisted[unicode_leaf["id"]],
+    }
+    assert by_id[sparse["id"]]["active_claim"] == {
+        "actor": "owner",
+        "expires_at": claim["expires_at"],
+    }
+    serialized = json.dumps(detailed, ensure_ascii=False)
+    assert claim["claim_id"] not in serialized
+    assert '"fence"' not in serialized
+
+    first_plain = tree.leaf_list(sort="title", limit=2)
+    first_detailed = tree.leaf_list(sort="title", limit=2, include_details=True)
+    assert _ids(first_detailed) == _ids(first_plain) == [sparse["id"], rich["id"]]
+    assert first_detailed["next_cursor"] == first_plain["next_cursor"]
+    assert first_detailed["total_matches"] == first_plain["total_matches"] == 3
+    assert first_detailed["truncated"] is first_plain["truncated"] is True
+    assert "brief" not in first_plain["leaves"][0]
+    assert first_detailed["leaves"][0]["brief"] == ""
+    assert first_detailed["leaves"][0]["done_criteria"] is None
+
+    second_detailed = tree.leaf_list(
+        sort="title", limit=2, cursor=first_plain["next_cursor"], include_details=True
+    )
+    second_plain = tree.leaf_list(sort="title", limit=2, cursor=first_detailed["next_cursor"])
+    assert _ids(second_detailed) == _ids(second_plain) == [unicode_leaf["id"]]
+    assert second_detailed["leaves"][0]["brief"] == "单行说明"
+    assert second_detailed["leaves"][0]["done_criteria"] is None
+    assert "brief" not in second_plain["leaves"][0]
+    assert second_plain["truncated"] is False
+    assert second_plain["next_cursor"] is None
+
+    filtered = tree.leaf_list(status="in_progress", include_details=True)
+    assert _ids(filtered) == [sparse["id"]]
+    assert filtered["leaves"][0]["brief"] == ""
+    included = tree.leaf_list(include_archived=True, include_details=True)
+    included_by_id = {item["id"]: item for item in included["leaves"]}
+    assert included_by_id[archived_leaf["id"]]["archived"] is True
+    assert included_by_id[archived_leaf["id"]]["brief"] == "归档叶说明"
+    assert included_by_id[archived_leaf["id"]]["done_criteria"] == "归档叶标准"
+
+    for invalid_value in ("yes", 1, 0, None, []):
+        bad = _expect_error(
+            lambda value=invalid_value: tree.leaf_list(include_details=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "include_details"}
+
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+
+
 def test_leaf_list_updated_asc_orders_oldest_first_filters_paginates_and_binds_cursor(
     tree: TaskTree, root_id: str, clock, db_path
 ) -> None:

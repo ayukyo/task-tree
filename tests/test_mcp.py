@@ -110,6 +110,7 @@ EXPECTED_PARAMETERS = {
         "cursor",
         "include_archived",
         "sort",
+        "include_details",
     },
     "node_get": {
         "node_id",
@@ -489,8 +490,116 @@ def test_doc_excerpt_returns_windows_and_errors_through_mcp(tmp_path: Path) -> N
         assert included["returned_lines"] == 1
 
     _run(scenario())
+
     with TaskTree.open(db_path, actor="owner") as tree:
         assert tree.export_snapshot()["data"] == before
+
+
+def test_leaf_list_include_details_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    rich_brief = "第一行  \n\n  第二行\t结束\n尾行 😀\u2028仍是说明"
+    rich_criteria = "条件 A  \n  条件 B"
+    with TaskTree.open(db_path, actor="seed") as tree:
+        branch = tree.branch_add(root_id, title="MCP details queue")
+        sparse = tree.leaf_add(branch["id"], title="alpha sparse")
+        rich = tree.leaf_add(
+            branch["id"],
+            title="beta detailed",
+            brief=f"\t{rich_brief}\n",
+            done_criteria=f"{rich_criteria}\n",
+        )
+        claim = tree.leaf_claim(sparse["id"])
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    server = build_server(workspace=workspace, actor="mcp-details-reader")
+    tools = _run(server.list_tools())
+    leaf_list_tool = next(tool for tool in tools if tool.name == "leaf_list")
+    details_schema = leaf_list_tool.input_schema["properties"]["include_details"]
+    assert details_schema["type"] == "boolean"
+    assert details_schema["default"] is False
+    assert "verbatim" in details_schema["description"]
+    assert "not bound to the cursor" in details_schema["description"]
+    assert "brief and done_criteria" in leaf_list_tool.description
+
+    async def scenario() -> None:
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        compact = _success(await call("leaf_list", sort="title"))["data"]
+        detailed = _success(await call("leaf_list", sort="title", include_details=True))["data"]
+        assert [item["id"] for item in compact["leaves"]] == [sparse["id"], rich["id"]]
+        assert [item["id"] for item in detailed["leaves"]] == [sparse["id"], rich["id"]]
+        assert all(
+            "brief" not in item and "done_criteria" not in item for item in compact["leaves"]
+        )
+        for key in (
+            "project",
+            "schema_version",
+            "total_matches",
+            "limit",
+            "filters",
+            "sort",
+            "truncated",
+            "next_cursor",
+        ):
+            assert detailed[key] == compact[key]
+        by_id = {item["id"]: item for item in detailed["leaves"]}
+        assert by_id[sparse["id"]]["brief"] == ""
+        assert by_id[sparse["id"]]["done_criteria"] is None
+        assert by_id[sparse["id"]]["active_claim"] == {
+            "actor": "seed",
+            "expires_at": claim["expires_at"],
+        }
+        assert by_id[rich["id"]]["brief"] == rich_brief
+        assert by_id[rich["id"]]["done_criteria"] == rich_criteria
+        serialized = json.dumps(detailed, ensure_ascii=False)
+        assert claim["claim_id"] not in serialized
+        assert '"fence"' not in serialized
+
+        first_compact = _success(await call("leaf_list", sort="title", limit=1))["data"]
+        first_detailed = _success(
+            await call("leaf_list", sort="title", limit=1, include_details=True)
+        )["data"]
+        assert [item["id"] for item in first_detailed["leaves"]] == [sparse["id"]]
+        assert first_detailed["next_cursor"] == first_compact["next_cursor"]
+        assert first_detailed["leaves"][0]["brief"] == ""
+        assert first_detailed["leaves"][0]["done_criteria"] is None
+        continuation = first_detailed["next_cursor"]
+        assert continuation is not None
+        second_compact = _success(
+            await call("leaf_list", sort="title", limit=1, cursor=continuation)
+        )["data"]
+        second_detailed = _success(
+            await call(
+                "leaf_list",
+                sort="title",
+                limit=1,
+                cursor=continuation,
+                include_details=True,
+            )
+        )["data"]
+        assert [item["id"] for item in second_compact["leaves"]] == [rich["id"]]
+        assert "brief" not in second_compact["leaves"][0]
+        assert "done_criteria" not in second_compact["leaves"][0]
+        assert [item["id"] for item in second_detailed["leaves"]] == [rich["id"]]
+        assert second_detailed["leaves"][0]["brief"] == rich_brief
+        assert second_detailed["leaves"][0]["done_criteria"] == rich_criteria
+        assert second_detailed["total_matches"] == second_compact["total_matches"] == 2
+        assert second_detailed["truncated"] is False
+        assert second_detailed["next_cursor"] is None
+
+    _run(scenario())
+    with sqlite3.connect(db_path) as conn:
+        after = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+    assert after == counts
 
 
 def test_doc_find_returns_bounded_matching_lines_and_errors_through_mcp(tmp_path: Path) -> None:
@@ -3666,3 +3775,96 @@ def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
             ]
 
     _run(scenario())
+
+
+def test_leaf_list_include_details_through_real_stdio(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    submitted_brief = "\n  第一行  \n\n  第二行\t结束\n尾行 😀\u2028仍是说明\n"
+    submitted_criteria = "\n  条件 A  \n  条件 B\n"
+
+    async def scenario() -> None:
+        parameters = StdioServerParameters(
+            command=sys.executable,
+            args=[
+                "-m",
+                "task_tree",
+                "mcp",
+                "--workspace",
+                str(workspace),
+                "--actor",
+                "mcp-details-stdio",
+            ],
+            cwd=str(workspace),
+            env=_stdio_environment(),
+        )
+        async with (
+            stdio_client(parameters) as (read_stream, write_stream),
+            ClientSession(read_stream, write_stream, read_timeout_seconds=15.0) as session,
+        ):
+            await session.initialize()
+            listed = await session.list_tools()
+            leaf_list_tool = next(tool for tool in listed.tools if tool.name == "leaf_list")
+            assert leaf_list_tool.input_schema["properties"]["include_details"]["default"] is False
+
+            async def call(name: str, **arguments: Any) -> Any:
+                return await session.call_tool(name, arguments)
+
+            branch = _success(await call("branch_add", parent_id=root_id, title="MCP details"))[
+                "data"
+            ]
+            sparse = _success(
+                await call("leaf_add", parent_id=branch["id"], title="alpha sparse over stdio")
+            )["data"]
+            rich = _success(
+                await call(
+                    "leaf_add",
+                    parent_id=branch["id"],
+                    title="beta detailed over stdio",
+                    brief=submitted_brief,
+                    done_criteria=submitted_criteria,
+                )
+            )["data"]
+            stored = _success(await call("node_get", node_id=rich["id"]))["data"]["node"]
+            assert stored["brief"] == submitted_brief.strip()
+            assert stored["done_criteria"] == submitted_criteria.strip()
+
+            compact = _success(await call("leaf_list", sort="title", limit=1))["data"]
+            explicit_false = _success(
+                await call("leaf_list", sort="title", limit=1, include_details=False)
+            )["data"]
+            detailed = _success(
+                await call("leaf_list", sort="title", limit=1, include_details=True)
+            )["data"]
+            assert explicit_false == compact
+            assert [item["id"] for item in compact["leaves"]] == [sparse["id"]]
+            assert [item["id"] for item in detailed["leaves"]] == [sparse["id"]]
+            assert "brief" not in compact["leaves"][0]
+            assert "done_criteria" not in compact["leaves"][0]
+            assert detailed["leaves"][0]["brief"] == ""
+            assert detailed["leaves"][0]["done_criteria"] is None
+            assert detailed["next_cursor"] == compact["next_cursor"]
+            continuation = compact["next_cursor"]
+            assert continuation is not None
+
+            second_compact = _success(
+                await call("leaf_list", sort="title", limit=1, cursor=continuation)
+            )["data"]
+            second_detailed = _success(
+                await call(
+                    "leaf_list",
+                    sort="title",
+                    limit=1,
+                    cursor=continuation,
+                    include_details=True,
+                )
+            )["data"]
+            assert [item["id"] for item in second_compact["leaves"]] == [rich["id"]]
+            assert [item["id"] for item in second_detailed["leaves"]] == [rich["id"]]
+            assert "brief" not in second_compact["leaves"][0]
+            assert "done_criteria" not in second_compact["leaves"][0]
+            assert second_detailed["leaves"][0]["brief"] == stored["brief"]
+            assert second_detailed["leaves"][0]["done_criteria"] == stored["done_criteria"]
+            assert second_detailed["total_matches"] == second_compact["total_matches"] == 2
+            assert second_detailed["next_cursor"] is None
+
+    _run(scenario(), timeout=60.0)

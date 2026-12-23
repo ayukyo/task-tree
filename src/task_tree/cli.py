@@ -260,6 +260,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     leaves.add_argument(
+        "--include-details",
+        action="store_true",
+        help=(
+            "Include each returned leaf's stored brief and done criteria verbatim, "
+            "without loading documents or sediments. Empty criteria remain null in JSON "
+            "and are omitted from human output. This is not a filter or cursor option."
+        ),
+    )
+    leaves.add_argument(
         "--branch",
         dest="branch_id",
         default=None,
@@ -1020,6 +1029,12 @@ def _print_leaves(payload: dict[str, object]) -> None:
             print(f"  blocked: {leaf['blocked_reason']}")
         if leaf["closed_at"] is not None:
             print(f"  closed: {leaf['closed_at']}")
+        if leaf.get("brief"):
+            print("  brief:")
+            _print_indented_block(leaf["brief"], indent="    ")
+        if leaf.get("done_criteria"):
+            print("  done criteria:")
+            _print_indented_block(leaf["done_criteria"], indent="    ")
     if payload["truncated"]:
         print(f"More results available; next cursor: {payload['next_cursor']}")
         print(
@@ -1664,6 +1679,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     cursor=args.cursor,
                     include_archived=args.include_archived,
                     sort=args.sort,
+                    include_details=args.include_details,
                 )
         except TaskTreeError as exc:
             _report_error(exc, json_mode=args.json)

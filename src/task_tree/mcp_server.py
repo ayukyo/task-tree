@@ -426,7 +426,13 @@ class TaskTreeMCPServer(MCPServer):
                 "Each item also carries closed_at: the "
                 "latest leaf.finished event time for currently done or dropped leaves, otherwise "
                 "null. Archived leaves and subtrees are hidden "
-                "by default; dormant hints and full criteria are not included."
+                "by default; dormant hints are not included. By default each item omits "
+                "brief and done_criteria. Set include_details=true to add each returned "
+                "leaf's stored brief and done_criteria verbatim to the current page, "
+                "without truncation or loading documents or sediments. Empty briefs are "
+                "strings and absent criteria are null. include_details is a projection, "
+                "not a filter or cursor option; switching it does not change matched "
+                "leaves or continuation."
             ),
             annotations=_read_annotations("List leaves"),
             structured_output=False,
@@ -545,6 +551,17 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = "created",
+            include_details: Annotated[
+                bool,
+                Field(
+                    description=(
+                        "Include stored brief and done_criteria for each returned leaf only; "
+                        "defaults to false. Values are verbatim and not truncated; empty "
+                        "briefs are strings and absent criteria are null. Does not read "
+                        "documents or sediments and is not bound to the cursor."
+                    )
+                ),
+            ] = False,
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.leaf_list(
@@ -560,6 +577,7 @@ class TaskTreeMCPServer(MCPServer):
                     cursor=cursor,
                     include_archived=include_archived,
                     sort=sort,
+                    include_details=include_details,
                 )
             )
 

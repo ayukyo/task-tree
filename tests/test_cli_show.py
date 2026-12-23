@@ -388,6 +388,131 @@ def test_show_human_output_and_workspace_environment(workspace, db_path, monkeyp
     assert "Archived context leaf" in archived_output
 
 
+def test_show_updated_is_opt_in_human_only_and_read_only(workspace, db_path, capsys):
+    tree, data = _seed_show_workspace(workspace, db_path)
+    blocked = tree.leaf_add(data["branch"]["id"], title="Blocked leaf")
+    tree.leaf_block(blocked["id"], reason="Waiting for an external decision")
+    finished = tree.leaf_add(data["branch"]["id"], title="Finished leaf")
+    finished_claim = tree.leaf_claim(finished["id"])
+    tree.leaf_finish(
+        finished["id"],
+        claim_id=finished_claim["claim_id"],
+        fence=finished_claim["fence"],
+        outcome="done",
+    )
+    derived_document = tree.doc_create(
+        data["branch"]["id"], title="Derived source", content="first requirement text"
+    )["document"]
+    derived_leaf = tree.leaf_add(
+        data["branch"]["id"],
+        title="Derived leaf",
+        origin="document",
+        document_id=derived_document["id"],
+        anchor="R1",
+    )
+    tree.doc_revise(
+        derived_document["id"],
+        base_revision=1,
+        title="Derived source v2",
+        content="revised requirement text",
+    )
+    cases = [
+        (data["leaf"]["id"], False, False),
+        (blocked["id"], False, False),
+        (finished["id"], False, False),
+        (derived_leaf["id"], False, False),
+        (data["branch"]["id"], False, False),
+        (data["archived"]["id"], True, True),
+        (data["archived_leaf"]["id"], True, True),
+    ]
+    expected = {
+        node_id: tree.node_get(node_id, include_archived=include_archived)["node"]
+        for node_id, include_archived, _ in cases
+    }
+    derived_detail = tree.node_get(derived_leaf["id"])
+    assert derived_detail["node"]["source"]["revision_no"] == 1
+    assert derived_detail["source_update"]["stale"] is True
+    assert derived_detail["source_update"]["anchored_revision"] == 1
+    assert derived_detail["source_update"]["latest_revision"] == 2
+    active_detail = tree.node_get(data["leaf"]["id"])
+    assert active_detail["effective_status"] == "in_progress"
+    assert active_detail["active_claim"] is not None
+    assert tree.node_get(blocked["id"])["effective_status"] == "blocked"
+    finished_detail = tree.node_get(finished["id"])
+    assert finished_detail["effective_status"] == "done"
+    assert finished_detail["closed_at"] is not None
+    snapshot_before = tree.export_snapshot()["data"]
+    tree.close()
+
+    assert main(["show", data["leaf"]["id"], str(workspace)]) == 0
+    assert "Updated at:" not in capsys.readouterr().out
+    for node_id, include_archived, _ in cases:
+        argv = ["show", node_id, str(workspace), "--show-updated"]
+        if include_archived:
+            argv.append("--include-archived")
+        assert main(argv) == 0
+        output = capsys.readouterr().out
+        lines = output.splitlines()
+        revision_line = f"Revision: {expected[node_id]['revision']}"
+        assert lines.count(revision_line) == 1
+        assert lines.count(f"Updated at: {expected[node_id]['updated_at']}") == 1
+        assert lines[lines.index(revision_line) + 1] == (
+            f"Updated at: {expected[node_id]['updated_at']}"
+        )
+    assert main(["show", data["branch"]["id"], str(workspace), "--show-updated"]) == 0
+    branch_lines = capsys.readouterr().out.splitlines()
+    ordered_labels = ("Revision:", "Updated at:", "Active claim:", "Children:")
+    positions = [
+        next(index for index, line in enumerate(branch_lines) if line.startswith(label))
+        for label in ordered_labels
+    ]
+    assert positions == sorted(positions)
+
+    assert main(["show", str(derived_leaf["id"]), str(workspace), "--show-updated"]) == 0
+    stale_output = capsys.readouterr().out
+    assert "Source update: stale; anchored revision 1, latest revision 2 (Derived source v2)" in (
+        stale_output
+    )
+
+    page_args = ["show", data["branch"]["id"], str(workspace), "--children-limit", "1"]
+    assert main([*page_args, "--json"]) == 0
+    plain_page = _json(capsys)
+    assert main([*page_args, "--show-updated", "--json"]) == 0
+    flagged_page = _json(capsys)
+    assert flagged_page == plain_page
+    assert flagged_page["children"]["truncated"] is True
+    cursor = flagged_page["children"]["next_cursor"]
+    assert cursor
+    assert "Updated at:" not in json.dumps(flagged_page)
+    assert main([*page_args, "--children-cursor", cursor, "--show-updated"]) == 0
+    second_page = capsys.readouterr().out
+    second_lines = second_page.splitlines()
+    assert second_page.count("Updated at: ") == 1
+    branch_revision = f"Revision: {expected[data['branch']['id']]['revision']}"
+    assert second_lines[second_lines.index(branch_revision) + 1] == (
+        f"Updated at: {expected[data['branch']['id']]['updated_at']}"
+    )
+    assert "More available; next cursor:" in second_page
+
+    assert main(["show", data["leaf"]["id"], str(workspace), "--json"]) == 0
+    plain_json = _json(capsys)
+    assert main(["show", data["leaf"]["id"], str(workspace), "--show-updated", "--json"]) == 0
+    flagged_json = _json(capsys)
+    assert flagged_json == plain_json
+    assert flagged_json["node"]["updated_at"] == expected[data["leaf"]["id"]]["updated_at"]
+    assert "Updated at:" not in json.dumps(flagged_json)
+    assert main(["show", derived_leaf["id"], str(workspace), "--show-updated", "--json"]) == 0
+    derived_json = _json(capsys)
+    assert derived_json["source_update"]["stale"] is True
+    assert "Updated at:" not in json.dumps(derived_json)
+
+    reopened = TaskTree.open(db_path, actor="owner")
+    try:
+        assert reopened.export_snapshot()["data"] == snapshot_before
+    finally:
+        reopened.close()
+
+
 def test_show_invalid_section_options_are_machine_readable(tree, root_id, workspace, capsys):
     cases = [
         (["--children-limit", "0"], "children_limit"),

@@ -20,7 +20,7 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 ## 1. 先读树，再行动
 
-1. 先读 tree_overview；recent优先；subtree/scope_leaf_status_counts 汇总节点/整棵；leaf_statuses 只留命中子树。按状态（可多选）用 leaf_list，unclaimed=true 只看无有效认领叶；sort=updated|updated_asc|title|closed、parent_title、title_contains（NFKC折叠标题片段，1–500字符单行）、updated_since/before（仅叶自身更新窗，含/不含；带偏移ISO8601→UTC毫秒）。无MCP用 task-tree overview、task-tree leaves、task-tree show、task-tree doc、task-tree revisions、task-tree revision、`task-tree history`。
+1. 先读 tree_overview；recent优先；subtree/scope_leaf_status_counts 汇总节点/整棵；leaf_statuses 只留命中子树。按状态（可多选）用 leaf_list，unclaimed=true 仅无有效认领；sort=updated|updated_asc|title|closed、parent_title、title_contains（NFKC标题，1–500单行）、updated_since/before（仅叶自身更新窗，半开；偏移ISO8601→UTC毫秒）。无MCP用 task-tree overview、task-tree leaves、task-tree show --show-updated（仅人读）、task-tree doc、task-tree revisions、task-tree revision、`task-tree history`。
 2. 检索用 `search`（CLI `task-tree search`）查节点、文档、摘要；`types`/`branch_id`/subtree先过滤。完整产出或沉淀按 ID 用 `output_get`/`sediment_get`（CLI `output`/`sediment`），不加载来源；归档隐藏。续页保留筛选、分支、分节与归档选项；可改 `limit`，换范围须重读。
 3. `node_get` 看 `ancestors`、`summary_document`。`doc_get` 读资料，`doc_excerpt` 按行读，`doc_find`（CLI `task-tree find`）定位；`context_lines`（0–5，默认0）加邻接预览。`doc_outline`（CLI `task-tree outline`）列 ATX/单行 Setext；级别先筛后分页；`section_end_line` 按全篇算，`parent_line_no` 为最近更低级父行；保守预览。`next_start_line` 续读同修订号，不替代正文；差异用 `doc_diff`。沉淀的 `source_doc_revision_id` 用 `doc_get(revision_id=...)`/`task-tree revision`。总览 `archived`/`dormant` 仅提示，后者可认领；`source_update.stale=true` 先重读。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：

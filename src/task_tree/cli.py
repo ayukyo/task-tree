@@ -525,6 +525,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Allow an archived node and include archived children or related records.",
     )
+    show.add_argument(
+        "--show-updated",
+        action="store_true",
+        help="In human output only, also print the node's own stored updated_at.",
+    )
     show.add_argument("--json", action="store_true", help="Print one machine-readable JSON object.")
 
     doc = sub.add_parser(
@@ -1169,7 +1174,7 @@ def _print_show_section_tail(
         )
 
 
-def _print_show(payload: dict[str, object]) -> None:
+def _print_show(payload: dict[str, object], *, show_updated: bool = False) -> None:
     node = payload["node"]
     print(f"task-tree show {__version__}")
     print(f"Workspace: {payload['workspace']}")
@@ -1203,6 +1208,8 @@ def _print_show(payload: dict[str, object]) -> None:
     else:
         print("Ancestors: (none)")
     print(f"Revision: {node['revision']}")
+    if show_updated:
+        print(f"Updated at: {node['updated_at']}")
     if node["archived_at"] is not None:
         print(f"Archived at: {node['archived_at']}")
     if payload["closed_at"] is not None:
@@ -2108,7 +2115,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.json:
             print(json.dumps(payload, ensure_ascii=False))
         else:
-            _print_show(payload)
+            _print_show(payload, show_updated=args.show_updated)
         return 0
     if args.command == "mcp":
         from .mcp_server import run_server

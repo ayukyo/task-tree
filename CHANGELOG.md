@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.62.0] - 2026-12-25
+
+### Added
+
+- **叶子工作队列按当前可认领状态筛选。** 只读 `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves` 新增可选 `claimable`（CLI `--claimable`）。为 `true` 时只保留未归档且当前有效状态为 `open` 的叶，即符合 `leaf_claim` 所需的状态；它不认领、不预占、不改租约，即使同时 `include_archived=true` 也不包含归档叶。省略或 `false` 只是不启用，不要求叶为 `open`；它不等同于 `unclaimed`，后者仅判断无有效认领，仍可包含阻塞或终态叶。`filters.claimable` 始终回显布尔值，参与游标绑定，与既有条件以 AND 组合并先筛选后排序分页。领域严格校验布尔值，CLI JSON/MCP 透传，CLI 仅非默认时在人读筛选行显示 `claimable=true`。仍只读、29 个 MCP 工具、schema v3，无新表、迁移、事件或写入路径。
+- 实现、本地验证、分发与真实树回填事实见 [v0.62.0 发布验证记录](docs/evidence/v0.62.0-release-verification.md)。
+
 ## [0.61.0] - 2026-12-24
 
 ### Added

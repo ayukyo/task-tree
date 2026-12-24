@@ -260,6 +260,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     leaves.add_argument(
+        "--claimable",
+        action="store_true",
+        help=(
+            "Keep only non-archived leaves whose current effective status is open, "
+            "the state required to claim them now. This does not reserve or claim work, "
+            "and still excludes archived leaves with --include-archived. It is distinct "
+            "from --unclaimed, which also includes blocked and terminal leaves."
+        ),
+    )
+    leaves.add_argument(
         "--include-details",
         action="store_true",
         help=(
@@ -336,7 +346,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Opaque next_cursor from a previous leaves response. Repeat equivalent "
             "filters (title text is compared after the same final Unicode "
             "NFKC→casefold→NFKC fold; update bounds are compared normalized to UTC), "
-            "unclaimed, branch, include-archived option "
+            "unclaimed, claimable, branch, include-archived option "
             "and sort; changing them requires starting again."
         ),
     )
@@ -996,6 +1006,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"claimed_by={filters['claimed_by']}")
     if filters["unclaimed"]:
         selected.append("unclaimed=true")
+    if filters["claimable"]:
+        selected.append("claimable=true")
     if filters["branch_id"] is not None:
         selected.append(f"branch_id={filters['branch_id']}")
     if filters["title_contains"] is not None:
@@ -1671,6 +1683,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     statuses=statuses,
                     claimed_by=args.claimed_by,
                     unclaimed=args.unclaimed,
+                    claimable=args.claimable,
                     branch_id=args.branch_id,
                     title_contains=args.title_contains,
                     updated_since=args.updated_since,

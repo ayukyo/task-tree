@@ -81,6 +81,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "statuses": [],
         "claimed_by": None,
         "unclaimed": False,
+        "claimable": False,
         "branch_id": None,
         "title_contains": None,
         "updated_since": None,
@@ -1430,6 +1431,231 @@ def test_leaf_list_unclaimed_expiry_boundary_and_archived_expired_claim_visibili
     archived = tree.leaf_list(unclaimed=True, include_archived=True)
     assert [item["id"] for item in archived["leaves"]] == [leaf["id"]]
     assert archived["leaves"][0]["active_claim"] is None
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
+
+
+def test_leaf_list_claimable_selects_only_current_open_work_and_binds_cursor(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Claimable coordination queue")
+    available = tree.leaf_add(branch["id"], title="Available leaf")
+    owner_leaf = tree.leaf_add(branch["id"], title="Owner active leaf")
+    owner_claim = tree.leaf_claim(owner_leaf["id"])
+    alice_leaf = tree.leaf_add(branch["id"], title="Alice active leaf")
+    alice_tree = TaskTree.open(db_path, actor="alice", clock=clock)
+    try:
+        alice_claim = alice_tree.leaf_claim(alice_leaf["id"])
+    finally:
+        alice_tree.close()
+    blocked_leaf = tree.leaf_add(branch["id"], title="Blocked leaf")
+    tree.leaf_block(blocked_leaf["id"], reason="Waiting for a decision")
+    done_leaf = tree.leaf_add(branch["id"], title="Finished leaf")
+    done_claim = tree.leaf_claim(done_leaf["id"])
+    tree.leaf_finish(
+        done_leaf["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    dropped_leaf = tree.leaf_add(branch["id"], title="Dropped leaf")
+    dropped_claim = tree.leaf_claim(dropped_leaf["id"])
+    tree.leaf_finish(
+        dropped_leaf["id"],
+        claim_id=dropped_claim["claim_id"],
+        fence=dropped_claim["fence"],
+        outcome="dropped",
+    )
+    expired_leaf = tree.leaf_add(branch["id"], title="Expired lease leaf")
+    tree.leaf_claim(expired_leaf["id"], lease_seconds=60)
+    released_leaf = tree.leaf_add(branch["id"], title="Released lease leaf")
+    released_claim = tree.leaf_claim(released_leaf["id"])
+    tree.leaf_release(
+        released_leaf["id"],
+        claim_id=released_claim["claim_id"],
+        fence=released_claim["fence"],
+    )
+    archived_branch = tree.branch_add(root_id, title="Archived queue")
+    archived_leaf = tree.leaf_add(archived_branch["id"], title="Open but archived by ancestor")
+    tree.branch_archive(archived_branch["id"])
+    clock.advance(seconds=61)
+    with sqlite3.connect(db_path) as conn:
+        events_before = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    claimable = tree.leaf_list(claimable=True)
+    assert _ids(claimable) == [
+        available["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+    ]
+    assert claimable["filters"]["claimable"] is True
+    assert claimable["filters"]["unclaimed"] is False
+    assert claimable["total_matches"] == 3
+    assert all(item["effective_status"] == "open" for item in claimable["leaves"])
+    assert all(item["archived"] is False for item in claimable["leaves"])
+    assert all(item["active_claim"] is None for item in claimable["leaves"])
+
+    # Default and explicit false preserve the full queue. unclaimed retains its
+    # original meaning: no active lease, even for blocked or terminal work.
+    default_view = tree.leaf_list()
+    false_view = tree.leaf_list(claimable=False)
+    assert default_view["filters"]["claimable"] is False
+    assert false_view == default_view
+    assert _ids(default_view) == _ids(tree.leaf_list(unclaimed=False))
+    unclaimed = tree.leaf_list(unclaimed=True)
+    assert _ids(unclaimed) == [
+        available["id"],
+        blocked_leaf["id"],
+        done_leaf["id"],
+        dropped_leaf["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+    ]
+    assert _ids(tree.leaf_list(unclaimed=True, claimable=True)) == _ids(claimable)
+    assert tree.leaf_list(claimable=True, claimed_by="owner")["leaves"] == []
+    assert tree.leaf_list(claimable=True, status="in_progress")["leaves"] == []
+    assert tree.leaf_list(claimable=True, statuses=["blocked", "done"])["leaves"] == []
+    assert _ids(tree.leaf_list(claimable=True, status="open")) == _ids(claimable)
+    assert _ids(tree.leaf_list(claimable=True, branch_id=branch["id"])) == _ids(claimable)
+    assert _ids(tree.leaf_list(claimable=True, title_contains="LEASE")) == [
+        expired_leaf["id"],
+        released_leaf["id"],
+    ]
+    assert _ids(tree.leaf_list(claimable=True, sort="title")) == [
+        available["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+    ]
+    # An explicit archive-inclusive view may show archived work in general, but
+    # archived leaves are never claimable. This holds for ancestor archival too.
+    assert _ids(tree.leaf_list(include_archived=True, unclaimed=True)) == [
+        available["id"],
+        blocked_leaf["id"],
+        done_leaf["id"],
+        dropped_leaf["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+        archived_leaf["id"],
+    ]
+    archive_inclusive = tree.leaf_list(claimable=True, include_archived=True)
+    assert _ids(archive_inclusive) == _ids(claimable)
+    assert archive_inclusive["filters"]["include_archived"] is True
+    assert all(item["archived"] is False for item in archive_inclusive["leaves"])
+
+    first_page = tree.leaf_list(claimable=True, limit=2)
+    assert _ids(first_page) == [available["id"], expired_leaf["id"]]
+    assert first_page["truncated"] is True
+    # A real pre-claimable cursor has no claimable key in its bound context.
+    payload = json.loads(
+        base64.urlsafe_b64decode(
+            first_page["next_cursor"] + "=" * (-len(first_page["next_cursor"]) % 4)
+        ).decode("utf-8")
+    )
+    assert payload["context"]["claimable"] is True
+    legacy_payload = json.loads(json.dumps(payload))
+    del legacy_payload["context"]["claimable"]
+    legacy_cursor = (
+        base64.urlsafe_b64encode(
+            json.dumps(legacy_payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        )
+        .decode("ascii")
+        .rstrip("=")
+    )
+    legacy_mismatch = _expect_error(
+        lambda: tree.leaf_list(claimable=True, limit=2, cursor=legacy_cursor),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert legacy_mismatch.details == {"field": "cursor"}
+    # include_details is an orthogonal projection, not part of cursor binding.
+    resumed = tree.leaf_list(
+        claimable=True,
+        limit=3,
+        cursor=first_page["next_cursor"],
+        include_details=True,
+    )
+    assert _ids(resumed) == [released_leaf["id"]]
+    assert "brief" in resumed["leaves"][0]
+    assert resumed["next_cursor"] is None
+    for replacement in ({}, {"claimable": False}):
+        mismatch = _expect_error(
+            lambda values=replacement: tree.leaf_list(
+                limit=2, cursor=first_page["next_cursor"], **values
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+    all_first = tree.leaf_list(limit=2)
+    mismatch = _expect_error(
+        lambda: tree.leaf_list(claimable=True, limit=2, cursor=all_first["next_cursor"]),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert mismatch.details == {"field": "cursor"}
+    for invalid in (None, 0, 1, "true", [], {}):
+        bad = _expect_error(
+            lambda value=invalid: tree.leaf_list(claimable=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "claimable"}
+
+    # Reading the claimable queue neither claims nor renews/releases leases.
+    assert tree.node_get(owner_leaf["id"])["active_claim"] == {
+        "actor": "owner",
+        "expires_at": owner_claim["expires_at"],
+    }
+    assert tree.node_get(alice_leaf["id"])["active_claim"] == {
+        "actor": "alice",
+        "expires_at": alice_claim["expires_at"],
+    }
+    assert tree.node_get(available["id"])["active_claim"] is None
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
+
+    # Reopening a terminal leaf makes it claimable again. Its newer updated_at
+    # also makes the AND with an updated-time window observable on a real row.
+    reopened = tree.leaf_reopen(done_leaf["id"])
+    assert reopened["effective_status"] == "open"
+    assert tree.node_get(done_leaf["id"])["active_claim"] is None
+    assert _ids(tree.leaf_list(claimable=True)) == [
+        available["id"],
+        done_leaf["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+    ]
+    recent_window = tree.leaf_list(claimable=True, updated_since=reopened["updated_at"])
+    assert _ids(recent_window) == [done_leaf["id"]]
+    assert recent_window["filters"]["claimable"] is True
+    assert recent_window["filters"]["updated_since"] == reopened["updated_at"]
+    old_window = tree.leaf_list(claimable=True, updated_before=reopened["updated_at"])
+    assert _ids(old_window) == [
+        available["id"],
+        expired_leaf["id"],
+        released_leaf["id"],
+    ]
+
+
+def test_leaf_list_claimable_expiry_boundary_and_archive_visibility(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Claimable lease boundary")
+    leaf = tree.leaf_add(branch["id"], title="Open at the lease boundary")
+    tree.leaf_claim(leaf["id"], lease_seconds=60)
+    clock.advance(seconds=59)
+    assert tree.leaf_list(claimable=True)["leaves"] == []
+    assert tree.leaf_list(unclaimed=True)["leaves"] == []
+    assert tree.leaf_list()["leaves"][0]["effective_status"] == "in_progress"
+
+    clock.advance(seconds=1)
+    ready = tree.leaf_list(claimable=True)
+    assert _ids(ready) == [leaf["id"]]
+    assert ready["leaves"][0]["effective_status"] == "open"
+    assert ready["leaves"][0]["active_claim"] is None
+    assert _ids(tree.leaf_list(unclaimed=True)) == [leaf["id"]]
+    tree.branch_archive(branch["id"])
+    with sqlite3.connect(db_path) as conn:
+        events_before = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    assert tree.leaf_list(claimable=True)["leaves"] == []
+    assert tree.leaf_list(claimable=True, include_archived=True)["leaves"] == []
+    assert _ids(tree.leaf_list(unclaimed=True, include_archived=True)) == [leaf["id"]]
     with sqlite3.connect(db_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
 

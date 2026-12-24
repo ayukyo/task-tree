@@ -402,12 +402,22 @@ class TaskTreeMCPServer(MCPServer):
                 "List visible leaves as a compact work queue without loading full node "
                 "details. Filters by one or several effective statuses, current active claimant, "
                 "no active claim (unclaimed=true), a branch and all its descendant branches, "
-                "or title_contains; filters are "
+                "currently claimable work (claimable=true), or title_contains; filters are "
                 "AND-combined. title_contains is one contiguous substring of the leaf's own "
                 "title after Unicode NFKC, casefold and a final NFKC normalization, with "
                 "surrounding whitespace ignored; after trimming it must be one line without "
                 "control or line-separator characters. It does not search parent titles or "
                 "other fields or split on whitespace. "
+                "claimable=true keeps only non-archived leaves whose current effective_status "
+                "is open, matching the state required by leaf_claim without reserving or "
+                "claiming them; it excludes archived leaves even with include_archived=true. "
+                "unclaimed=true still only means no active claim and can include blocked or "
+                "terminal leaves. Set include_details=true to add each returned "
+                "leaf's stored brief and done_criteria verbatim to the current page, "
+                "without truncation or loading documents or sediments. Empty briefs are "
+                "strings and absent criteria are null. include_details is a projection, "
+                "not a filter or cursor option; switching it does not change matched "
+                "leaves or continuation. "
                 "Returns blocked "
                 "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
                 "plus parent_title with the direct parent branch's current title for queue context, "
@@ -427,12 +437,7 @@ class TaskTreeMCPServer(MCPServer):
                 "latest leaf.finished event time for currently done or dropped leaves, otherwise "
                 "null. Archived leaves and subtrees are hidden "
                 "by default; dormant hints are not included. By default each item omits "
-                "brief and done_criteria. Set include_details=true to add each returned "
-                "leaf's stored brief and done_criteria verbatim to the current page, "
-                "without truncation or loading documents or sediments. Empty briefs are "
-                "strings and absent criteria are null. include_details is a projection, "
-                "not a filter or cursor option; switching it does not change matched "
-                "leaves or continuation."
+                "brief and done_criteria."
             ),
             annotations=_read_annotations("List leaves"),
             structured_output=False,
@@ -471,6 +476,18 @@ class TaskTreeMCPServer(MCPServer):
                         "When true, only leaves without an unexpired, unreleased active claim. "
                         "Expired and released claims do not hide a leaf. False disables this "
                         "filter and does not require a claim; other filters remain AND-combined."
+                    )
+                ),
+            ] = False,
+            claimable: Annotated[
+                bool,
+                Field(
+                    description=(
+                        "When true, only non-archived leaves whose current effective_status is "
+                        "open. This matches the state required by leaf_claim without claiming or "
+                        "reserving work; archived leaves are excluded even with "
+                        "include_archived=true. False disables this filter without requiring "
+                        "open status. Unlike unclaimed, terminal and blocked leaves are excluded."
                     )
                 ),
             ] = False,
@@ -526,7 +543,7 @@ class TaskTreeMCPServer(MCPServer):
                         "normalized filters (title_contains allows query spellings with "
                         "the same final NFKC→casefold→NFKC fold; update bounds allow "
                         "offsets resolving to the same UTC instant), unclaimed, "
-                        "include_archived and sort; changed context is rejected."
+                        "claimable, include_archived and sort; changed context is rejected."
                     )
                 ),
             ] = None,
@@ -569,6 +586,7 @@ class TaskTreeMCPServer(MCPServer):
                     statuses=statuses,
                     claimed_by=claimed_by,
                     unclaimed=unclaimed,
+                    claimable=claimable,
                     branch_id=branch_id,
                     title_contains=title_contains,
                     updated_since=updated_since,

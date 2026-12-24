@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 至 `v0.51.0` 的增量见 §6，其中 `v0.51.0` 的叶子工作队列直接父分支标题见第 6.55 节；`v0.52.0` 为只读树总览顶层增加整棵所选范围可见子树叶子状态汇总 `scope_leaf_status_counts`（第 6.56 节）；`v0.53.0` 为叶子工作队列增加基于叶自身标题的 NFKC→casefold→NFKC 连续片段筛选 `title_contains`（第 6.57 节）；`v0.54.0` 为工作队列增加按当前有效租约的无有效认领筛选 `unclaimed`（第 6.58 节）；`v0.55.0` 为工作队列增加规范化标题升序排序 `sort=title`（第 6.59 节）；`v0.56.0` 为工作队列增加最早更新优先排序 `sort=updated_asc`（第 6.60 节），共 29 个工具；schema v3 与写路径不变；`v0.57.0` 为工作队列增加基于叶自身 `updated_at` 的半开更新时间窗筛选 `updated_since`/`updated_before`（第 6.61 节），仍共 29 个工具、schema v3 与既有写路径不变；`v0.58.0` 让终端工作队列人读在每个叶标题下显示叶自身 UTC `updated_at`（第 6.62 节），仍共 29 个工具、schema v3 与既有读模型不变；`v0.59.0` 为只读终端 `overview` 增加可选 `--show-activity` 人读行，直接展示每节点节点所在完整子树（含未显示及已归档后代）的已有最近活动时间，默认人读及 JSON/MCP/领域不变（第 6.63 节）；`v0.60.0` 为只读终端 `show` 增加可选 `--show-updated` 人读行，直接展示同一 `node_get` 结果已有的节点自身存储更新时间，不取子树活动汇总或派生完成时间，默认人读及 JSON/MCP/领域不变（第 6.64 节）；`v0.61.0` 为工作队列增加默认关闭的 `include_details` 返回投影，仅为当前页叶项按原样返回存储的 brief 与完成标准，不改筛选、排序、计数、分页、游标或写入（第 6.65 节），仍共 29 个工具、schema v3 |
-| 更新日期 | 2026-12-24 |
+| 文档状态 | 实现说明 v0.9；`v0.1.0` 至 `v0.16.2` 交付内核、只读视图、工作队列、审计筛选与许可证元数据；`v0.18.0` 至 `v0.51.0` 的增量见 §6，其中 `v0.51.0` 的叶子工作队列直接父分支标题见第 6.55 节；`v0.52.0` 为只读树总览顶层增加整棵所选范围可见子树叶子状态汇总 `scope_leaf_status_counts`（第 6.56 节）；`v0.53.0` 为叶子工作队列增加基于叶自身标题的 NFKC→casefold→NFKC 连续片段筛选 `title_contains`（第 6.57 节）；`v0.54.0` 为工作队列增加按当前有效租约的无有效认领筛选 `unclaimed`（第 6.58 节）；`v0.55.0` 为工作队列增加规范化标题升序排序 `sort=title`（第 6.59 节）；`v0.56.0` 为工作队列增加最早更新优先排序 `sort=updated_asc`（第 6.60 节），共 29 个工具；schema v3 与写路径不变；`v0.57.0` 为工作队列增加基于叶自身 `updated_at` 的半开更新时间窗筛选 `updated_since`/`updated_before`（第 6.61 节），仍共 29 个工具、schema v3 与既有写路径不变；`v0.58.0` 让终端工作队列人读在每个叶标题下显示叶自身 UTC `updated_at`（第 6.62 节），仍共 29 个工具、schema v3 与既有读模型不变；`v0.59.0` 为只读终端 `overview` 增加可选 `--show-activity` 人读行，直接展示每节点节点所在完整子树（含未显示及已归档后代）的已有最近活动时间，默认人读及 JSON/MCP/领域不变（第 6.63 节）；`v0.60.0` 为只读终端 `show` 增加可选 `--show-updated` 人读行，直接展示同一 `node_get` 结果已有的节点自身存储更新时间，不取子树活动汇总或派生完成时间，默认人读及 JSON/MCP/领域不变（第 6.64 节）；`v0.61.0` 为工作队列增加默认关闭的 `include_details` 返回投影，仅为当前页叶项按原样返回存储的 brief 与完成标准，不改筛选、排序、计数、分页、游标或写入（第 6.65 节）；`v0.62.0` 为只读叶子工作队列增加可选 `claimable` 筛选，仅保留当前有效状态为 `open` 且未归档的叶，不认领、不保留（第 6.66 节），仍共 29 个工具、schema v3 |
+| 更新日期 | 2026-12-25 |
 | 适用范围 | v0.x 的组件边界、数据模型、并发协议、接口与分发方案 |
 | 相关文档 | [需求文档](requirements.md) · [开发计划](development-plan.md) |
 
@@ -846,3 +846,11 @@ CLI `leaves` 人读在每个叶标题下一行追加 `branch: <parent_title>`，
 `TaskTree.leaf_list` 新增仅关键字参数 `include_details: bool = False`，由 `require_bool` 严格校验。它与 MCP `leaf_list` 与 CLI `leaves --include-details` 共用同一条读取路径：省略或 `false` 时保持紧凑叶摘要，不出现 `brief`、`done_criteria`；为 `true` 时，在筛选、稳定排序与游标切片完成后，仅为本次当前页各叶项加入查询行中按原样存储的 `brief` 与 `done_criteria`。空 brief 仍是空字符串，缺省或空的完成标准为 `null`；字段不裁剪、不规范化、不截断，不加载文档、产出、沉淀或父分支正文。CLI 的 JSON 与 MCP 返回该投影；CLI 默认人读仅对非空文本在叶的 `updated`（及可空 `closed`）行后显示缩进的 `brief:` / `done criteria:`，空字符串不打印区块。响应顶层不回显 `include_details`，`filters`、叶数量、顺序与其他字段均不因投影改变。
 
 投影不参与筛选、搜索、排序、计数或分页预算，也不参与游标上下文绑定；同一查询在后续页切换 `include_details` 不需要重置游标，旧游标保持有效。它不改变归档门禁、认领有效性、状态派生或只读事务，不产生事件。仍 29 个 MCP 工具、schema v3，无新表、迁移或写入路径。实现、验证与发布事实见 `docs/evidence/v0.61.0-release-verification.md`。
+
+## 6.66 v0.62.0 叶子工作队列当前可认领筛选
+
+`TaskTree.leaf_list` 新增仅关键字参数 `claimable: bool = False`，由 `require_bool` 严格校验。MCP `leaf_list` 与 CLI `leaves --claimable` 共用同一读取路径；CLI 的 `store_true` 默认关闭。`claimable=true` 在既有叶子候选集上只保留未归档且当前 `effective_status` 为 `open` 的叶。有效状态与活动认领沿用读取快照的派生规则，因此过期、释放和重开后的 `open` 叶均可见，无需先执行写操作；`blocked`、`done`、`dropped`、`in_progress` 与归档叶（含归档继承）均不出现，即使 `include_archived=true`。`false` 或省略只是不启用，不要求 `open`。
+
+此条件与 `unclaimed` 独立但可组合：`unclaimed` 只判断没有未过期且未释放的活动认领，仍可包含阻塞或终态叶；`claimable=true` 则同时要求未归档和当前 `open`。两者为 `true` 时按 AND 取交集。筛选不认领、不预占、不续租、不释放、不改写状态或租约；返回可认领不等于保证下一步认领成功。
+
+响应 `filters.claimable` 始终为布尔值，CLI 仅在 `true` 时人读显示 `claimable=true`，JSON 与 MCP 透传。它与其他筛选按 AND 组合，并按既有顺序先过滤、再稳定排序、计数、分页与详情投影。规范化条件写入 `next_cursor` 上下文：省略与 `false` 等价，切换值、使用缺少该绑定的旧版游标会以 `INVALID_ARGUMENT`/`details.field=cursor` 拒绝，改 `limit` 仍可续页。仍 29 个 MCP 工具、schema v3，无新表、迁移、事件或写入路径；旧字段与只读性保持。实现、验证与发布事实见 `docs/evidence/v0.62.0-release-verification.md`。

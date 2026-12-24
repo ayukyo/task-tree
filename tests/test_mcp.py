@@ -102,6 +102,7 @@ EXPECTED_PARAMETERS = {
         "statuses",
         "claimed_by",
         "unclaimed",
+        "claimable",
         "branch_id",
         "title_contains",
         "updated_since",
@@ -382,9 +383,15 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert unclaimed_schema["default"] is False
     assert "unexpired" in unclaimed_schema["description"]
     assert "AND-combined" in unclaimed_schema["description"]
+    claimable_schema = leaf_schema["properties"]["claimable"]
+    assert claimable_schema["default"] is False
+    assert "effective_status" in claimable_schema["description"]
+    assert "include_archived=true" in claimable_schema["description"]
+    assert "Unlike unclaimed" in claimable_schema["description"]
     assert "title_contains" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
     assert "sort='title'" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
     assert "unclaimed=true" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
+    assert "claimable=true" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
 
 
 def test_doc_excerpt_returns_windows_and_errors_through_mcp(tmp_path: Path) -> None:
@@ -1126,6 +1133,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "statuses": ["in_progress"],
             "claimed_by": None,
             "unclaimed": False,
+            "claimable": False,
             "branch_id": None,
             "title_contains": None,
             "updated_since": None,
@@ -1152,6 +1160,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "statuses": ["in_progress", "blocked"],
             "claimed_by": None,
             "unclaimed": False,
+            "claimable": False,
             "branch_id": None,
             "title_contains": None,
             "updated_since": None,
@@ -3536,6 +3545,120 @@ def test_leaf_list_unclaimed_through_mcp(tmp_path: Path) -> None:
         assert resumed["next_cursor"] is None
 
     _run(scenario())
+
+
+def test_leaf_list_claimable_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed") as tree:
+        branch = tree.branch_add(root_id, title="Shared executable queue")
+        first = tree.leaf_add(branch["id"], title="First claimable")
+        second = tree.leaf_add(branch["id"], title="Second claimable")
+        claimed = tree.leaf_add(branch["id"], title="Actively claimed")
+        tree.leaf_claim(claimed["id"])
+        blocked = tree.leaf_add(branch["id"], title="Blocked without a claim")
+        tree.leaf_block(blocked["id"], reason="Waiting for a decision")
+        done = tree.leaf_add(branch["id"], title="Done without a claim")
+        done_claim = tree.leaf_claim(done["id"])
+        tree.leaf_finish(
+            done["id"],
+            claim_id=done_claim["claim_id"],
+            fence=done_claim["fence"],
+            outcome="done",
+        )
+        archived_branch = tree.branch_add(root_id, title="Archived queue")
+        archived = tree.leaf_add(archived_branch["id"], title="Open archived by ancestor")
+        tree.branch_archive(archived_branch["id"])
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-claimable-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        default_view = _success(await call("leaf_list"))["data"]
+        assert default_view["filters"]["claimable"] is False
+        assert [item["id"] for item in default_view["leaves"]] == [
+            first["id"],
+            second["id"],
+            claimed["id"],
+            blocked["id"],
+            done["id"],
+        ]
+        explicit_false = _success(await call("leaf_list", claimable=False))["data"]
+        assert explicit_false == default_view
+        unclaimed = _success(await call("leaf_list", unclaimed=True))["data"]
+        assert unclaimed["filters"]["claimable"] is False
+        assert [item["id"] for item in unclaimed["leaves"]] == [
+            first["id"],
+            second["id"],
+            blocked["id"],
+            done["id"],
+        ]
+
+        available = _success(await call("leaf_list", claimable=True))["data"]
+        assert available["filters"]["claimable"] is True
+        assert available["filters"]["unclaimed"] is False
+        assert available["total_matches"] == 2
+        assert [item["id"] for item in available["leaves"]] == [first["id"], second["id"]]
+        assert all(item["effective_status"] == "open" for item in available["leaves"])
+        assert all(item["active_claim"] is None for item in available["leaves"])
+        assert archived["id"] not in json.dumps(available)
+        assert "claim_id" not in json.dumps(available)
+        assert '"fence"' not in json.dumps(available)
+
+        same = _success(await call("leaf_list", claimable=True, unclaimed=True))["data"]
+        assert same["leaves"] == available["leaves"]
+        filtered = _success(await call("leaf_list", claimable=True, status="open"))["data"]
+        assert filtered["leaves"] == available["leaves"]
+        contradictory = _success(await call("leaf_list", claimable=True, status="blocked"))["data"]
+        assert contradictory["leaves"] == []
+        archive_inclusive = _success(
+            await call("leaf_list", claimable=True, include_archived=True)
+        )["data"]
+        assert archive_inclusive["filters"]["include_archived"] is True
+        assert archive_inclusive["leaves"] == available["leaves"]
+
+        first_page = _success(await call("leaf_list", claimable=True, limit=1))["data"]
+        assert [item["id"] for item in first_page["leaves"]] == [first["id"]]
+        assert first_page["truncated"] is True
+        for replacement in ({}, {"claimable": False}, {"claimable": True, "status": "blocked"}):
+            mismatch = _error(
+                await call(
+                    "leaf_list",
+                    limit=1,
+                    cursor=first_page["next_cursor"],
+                    **replacement,
+                ),
+                "INVALID_ARGUMENT",
+            )
+            assert mismatch["error"]["details"] == {"field": "cursor"}
+        resumed = _success(
+            await call(
+                "leaf_list",
+                claimable=True,
+                limit=2,
+                cursor=first_page["next_cursor"],
+                include_details=True,
+            )
+        )["data"]
+        assert [item["id"] for item in resumed["leaves"]] == [second["id"]]
+        assert "brief" in resumed["leaves"][0]
+        assert "done_criteria" in resumed["leaves"][0]
+        assert resumed["next_cursor"] is None
+
+    _run(scenario())
+    with sqlite3.connect(db_path) as conn:
+        after = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+    assert after == counts
 
 
 def test_leaf_list_updated_window_through_mcp(tmp_path: Path) -> None:

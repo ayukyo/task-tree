@@ -1326,6 +1326,7 @@ class TaskTree:
         statuses: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
         claimed_by: str | None = None,
         unclaimed: bool = False,
+        claimable: bool = False,
         branch_id: str | None = None,
         title_contains: str | None = None,
         updated_since: str | None = None,
@@ -1341,7 +1342,11 @@ class TaskTree:
         Effective status and active claims are derived from the current lease at
         read time. Filters are AND-combined. unclaimed=True keeps only leaves
         without an unexpired, unreleased claim; false disables that filter and
-        does not require a claim. Results keep stable creation order by default;
+        does not require a claim. claimable=True keeps only non-archived leaves
+        whose current effective_status is open, matching the state required by
+        leaf_claim without reserving or claiming them. It excludes archived leaves
+        even with include_archived=True, while false disables this filter and
+        does not require an open status. Results keep stable creation order by default;
         sort="updated" orders the filtered leaves by their own latest
         update, descending, preserving creation order for ties. sort="updated_asc"
         uses the same own-update timestamp ascending so the least recently updated
@@ -1372,7 +1377,7 @@ class TaskTree:
         language-specific rules such as dotless i.
         Cursors are bound to this list view and its normalized filters; reuse them
         only with the same effective filters, final title substring fold,
-        include-archived option and sort.
+        unclaimed, claimable, include-archived option and sort.
         Optional updated_since (inclusive) and updated_before (exclusive) restrict
         each leaf's own updated_at to a half-open UTC window. Both bounds must be
         ISO 8601 timestamps with explicit UTC offsets. Inputs are truncated to
@@ -1421,6 +1426,7 @@ class TaskTree:
             )
         )
         unclaimed_value = require_bool(unclaimed, "unclaimed")
+        claimable_value = require_bool(claimable, "claimable")
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         title_value = _require_title_filter(title_contains)
         title_fold = _fold_title_filter(title_value) if title_value is not None else None
@@ -1450,6 +1456,7 @@ class TaskTree:
             "statuses": list(selected_statuses),
             "claimed_by": claimed_value,
             "unclaimed": unclaimed_value,
+            "claimable": claimable_value,
             "branch_id": branch_key,
             "title_contains": title_fold,
             "updated_since": updated_since_value,
@@ -1569,6 +1576,8 @@ class TaskTree:
                     continue
                 if unclaimed_value and claim is not None:
                     continue
+                if claimable_value and (archived or row["effective_status"] != "open"):
+                    continue
                 if title_fold is not None and title_fold not in _fold_title_filter(row["title"]):
                     continue
                 if updated_since_value is not None and row["updated_at"] < updated_since_value:
@@ -1623,6 +1632,7 @@ class TaskTree:
                     "statuses": list(selected_statuses),
                     "claimed_by": claimed_value,
                     "unclaimed": unclaimed_value,
+                    "claimable": claimable_value,
                     "branch_id": branch_key,
                     "title_contains": title_value,
                     "updated_since": updated_since_value,

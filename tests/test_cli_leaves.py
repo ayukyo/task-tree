@@ -1370,3 +1370,141 @@ def test_leaves_include_details_json_human_cursor_and_read_only(workspace, db_pa
         None,
     )
     assert _database_counts(db_path) == before_counts
+
+
+def test_leaves_status_counts_json_human_filters_and_read_only(workspace, db_path, capsys):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="CLI Counts")
+    root_id = initialized["project"]["root_node_id"]
+    tree = TaskTree.open(db_path, actor="owner")
+    try:
+        branch = tree.branch_add(root_id, title="Counted CLI queue")
+        tree.leaf_add(branch["id"], title="Idle")
+        active = tree.leaf_add(branch["id"], title="Active")
+        tree.leaf_claim(active["id"])
+        blocked = tree.leaf_add(branch["id"], title="Blocked")
+        tree.leaf_block(blocked["id"], reason="Waiting")
+        done = tree.leaf_add(branch["id"], title="Done")
+        done_claim = tree.leaf_claim(done["id"])
+        tree.leaf_finish(
+            done["id"],
+            claim_id=done_claim["claim_id"],
+            fence=done_claim["fence"],
+            outcome="done",
+        )
+        dropped = tree.leaf_add(branch["id"], title="Dropped")
+        dropped_claim = tree.leaf_claim(dropped["id"])
+        tree.leaf_finish(
+            dropped["id"],
+            claim_id=dropped_claim["claim_id"],
+            fence=dropped_claim["fence"],
+            outcome="dropped",
+        )
+        archived_branch = tree.branch_add(root_id, title="Archived CLI counts")
+        tree.leaf_add(archived_branch["id"], title="Archived idle")
+        tree.branch_archive(archived_branch["id"])
+    finally:
+        tree.close()
+    before_counts = _database_counts(db_path)
+    expected = {
+        "open": 1,
+        "in_progress": 1,
+        "blocked": 1,
+        "done": 1,
+        "dropped": 1,
+    }
+    expected_line = "Matched leaf status: open=1, in_progress=1, blocked=1, done=1, dropped=1"
+
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    payload = _json(capsys)
+    assert list(payload["status_counts"]) == [
+        "open",
+        "in_progress",
+        "blocked",
+        "done",
+        "dropped",
+    ]
+    assert payload["status_counts"] == expected
+    assert payload["total_matches"] == 5
+    assert payload["filters"]["statuses"] == []
+
+    assert main(["leaves", str(workspace)]) == 0
+    human = capsys.readouterr().out.splitlines()
+    assert expected_line in human
+    assert human.index(expected_line) < next(
+        index for index, line in enumerate(human) if line.startswith("- ")
+    )
+
+    assert main(["leaves", str(workspace), "--limit", "1"]) == 0
+    paged_human = capsys.readouterr().out.splitlines()
+    assert expected_line in paged_human
+    assert "More results available" in "\n".join(paged_human)
+
+    assert main(["leaves", str(workspace), "--limit", "1", "--json"]) == 0
+    first = _json(capsys)
+    assert first["total_matches"] == 5
+    assert first["status_counts"] == expected
+    cursor = first["next_cursor"]
+    assert cursor is not None
+    assert main(["leaves", str(workspace), "--limit", "1", "--cursor", cursor, "--json"]) == 0
+    second = _json(capsys)
+    assert second["total_matches"] == 5
+    assert second["status_counts"] == expected
+    assert [item["id"] for item in first["leaves"]] != [item["id"] for item in second["leaves"]]
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--status",
+                "open",
+                "--status",
+                "blocked",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    selected = _json(capsys)
+    assert selected["total_matches"] == 2
+    assert selected["status_counts"] == {
+        "open": 1,
+        "in_progress": 0,
+        "blocked": 1,
+        "done": 0,
+        "dropped": 0,
+    }
+
+    assert main(["leaves", str(workspace), "--claimable", "--json"]) == 0
+    claimable = _json(capsys)
+    assert claimable["filters"]["claimable"] is True
+    assert claimable["status_counts"] == {
+        "open": 1,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+
+    assert main(["leaves", str(workspace), "--include-archived", "--json"]) == 0
+    archived = _json(capsys)
+    assert archived["total_matches"] == 6
+    assert archived["status_counts"] == {**expected, "open": 2}
+
+    assert main(["leaves", str(workspace), "--title-contains", "no such leaf", "--json"]) == 0
+    empty = _json(capsys)
+    assert empty["total_matches"] == 0
+    assert empty["status_counts"] == {
+        "open": 0,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+
+    assert main(["leaves", str(workspace), "--status", "blocked"]) == 0
+    filtered_human = capsys.readouterr().out
+    assert (
+        "Matched leaf status: open=0, in_progress=0, blocked=1, done=0, dropped=0" in filtered_human
+    )
+    assert _database_counts(db_path) == before_counts

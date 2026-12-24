@@ -609,6 +609,138 @@ def test_leaf_list_include_details_through_mcp(tmp_path: Path) -> None:
     assert after == counts
 
 
+def test_leaf_list_status_counts_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    expected = {
+        "open": 1,
+        "in_progress": 1,
+        "blocked": 1,
+        "done": 1,
+        "dropped": 1,
+    }
+    with TaskTree.open(db_path, actor="seed") as tree:
+        branch = tree.branch_add(root_id, title="MCP counted queue")
+        idle = tree.leaf_add(branch["id"], title="Idle")
+        active = tree.leaf_add(branch["id"], title="Active")
+        tree.leaf_claim(active["id"])
+        blocked = tree.leaf_add(branch["id"], title="Blocked")
+        tree.leaf_block(blocked["id"], reason="Waiting for input")
+        done = tree.leaf_add(branch["id"], title="Done")
+        done_claim = tree.leaf_claim(done["id"])
+        tree.leaf_finish(
+            done["id"],
+            claim_id=done_claim["claim_id"],
+            fence=done_claim["fence"],
+            outcome="done",
+        )
+        dropped = tree.leaf_add(branch["id"], title="Dropped")
+        dropped_claim = tree.leaf_claim(dropped["id"])
+        tree.leaf_finish(
+            dropped["id"],
+            claim_id=dropped_claim["claim_id"],
+            fence=dropped_claim["fence"],
+            outcome="dropped",
+        )
+        archived_branch = tree.branch_add(root_id, title="MCP archived counts")
+        tree.leaf_add(archived_branch["id"], title="Archived idle")
+        tree.branch_archive(archived_branch["id"])
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    server = build_server(workspace=workspace, actor="mcp-counts-reader")
+    tools = _run(server.list_tools())
+    leaf_list_tool = next(tool for tool in tools if tool.name == "leaf_list")
+    assert "status_counts" in leaf_list_tool.description
+    assert "before pagination" in leaf_list_tool.description
+    assert "do not change with sort, limit, cursor or include_details" in (
+        leaf_list_tool.description
+    )
+
+    async def scenario() -> None:
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        plain = _success(await call("leaf_list"))["data"]
+        detailed = _success(await call("leaf_list", include_details=True))["data"]
+        assert plain["total_matches"] == detailed["total_matches"] == 5
+        assert list(plain["status_counts"]) == [
+            "open",
+            "in_progress",
+            "blocked",
+            "done",
+            "dropped",
+        ]
+        assert plain["status_counts"] == detailed["status_counts"] == expected
+        assert [item["id"] for item in plain["leaves"]] == [
+            idle["id"],
+            active["id"],
+            blocked["id"],
+            done["id"],
+            dropped["id"],
+        ]
+        assert all("brief" not in item and "done_criteria" not in item for item in plain["leaves"])
+        assert all("brief" in item and "done_criteria" in item for item in detailed["leaves"])
+
+        first = _success(await call("leaf_list", sort="title", limit=2, include_archived=True))[
+            "data"
+        ]
+        assert first["truncated"] is True
+        assert first["total_matches"] == 6
+        assert first["status_counts"] == {**expected, "open": 2}
+        continuation = first["next_cursor"]
+        assert continuation is not None
+        second = _success(
+            await call(
+                "leaf_list",
+                sort="title",
+                limit=2,
+                cursor=continuation,
+                include_archived=True,
+            )
+        )["data"]
+        assert second["status_counts"] == first["status_counts"]
+        assert second["total_matches"] == first["total_matches"]
+        assert {item["id"] for item in first["leaves"]}.isdisjoint(
+            item["id"] for item in second["leaves"]
+        )
+
+        selected = _success(await call("leaf_list", statuses=["blocked", "in_progress"]))["data"]
+        assert selected["total_matches"] == 2
+        assert selected["status_counts"] == {
+            "open": 0,
+            "in_progress": 1,
+            "blocked": 1,
+            "done": 0,
+            "dropped": 0,
+        }
+        claimable = _success(await call("leaf_list", claimable=True))["data"]
+        assert claimable["total_matches"] == 1
+        assert claimable["status_counts"] == {
+            "open": 1,
+            "in_progress": 0,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        empty = _success(await call("leaf_list", title_contains="missing title"))["data"]
+        assert empty["total_matches"] == 0
+        assert empty["status_counts"] == {status: 0 for status in expected}
+        assert "claim_id" not in json.dumps([plain, detailed, first, second])
+        assert '"fence"' not in json.dumps([plain, detailed, first, second])
+
+    _run(scenario())
+    with sqlite3.connect(db_path) as conn:
+        after = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+    assert after == counts
+
+
 def test_doc_find_returns_bounded_matching_lines_and_errors_through_mcp(tmp_path: Path) -> None:
     workspace, root_id = _init_workspace(tmp_path)
     db_path = workspace / ".task-tree" / "tree.db"
@@ -3928,6 +4060,7 @@ def test_leaf_list_include_details_through_real_stdio(tmp_path: Path) -> None:
             listed = await session.list_tools()
             leaf_list_tool = next(tool for tool in listed.tools if tool.name == "leaf_list")
             assert leaf_list_tool.input_schema["properties"]["include_details"]["default"] is False
+            assert "status_counts" in leaf_list_tool.description
 
             async def call(name: str, **arguments: Any) -> Any:
                 return await session.call_tool(name, arguments)
@@ -3966,6 +4099,15 @@ def test_leaf_list_include_details_through_real_stdio(tmp_path: Path) -> None:
             assert detailed["leaves"][0]["brief"] == ""
             assert detailed["leaves"][0]["done_criteria"] is None
             assert detailed["next_cursor"] == compact["next_cursor"]
+            all_open = {
+                "open": 2,
+                "in_progress": 0,
+                "blocked": 0,
+                "done": 0,
+                "dropped": 0,
+            }
+            assert compact["status_counts"] == explicit_false["status_counts"] == all_open
+            assert detailed["status_counts"] == all_open
             continuation = compact["next_cursor"]
             assert continuation is not None
 
@@ -3988,6 +4130,7 @@ def test_leaf_list_include_details_through_real_stdio(tmp_path: Path) -> None:
             assert second_detailed["leaves"][0]["brief"] == stored["brief"]
             assert second_detailed["leaves"][0]["done_criteria"] == stored["done_criteria"]
             assert second_detailed["total_matches"] == second_compact["total_matches"] == 2
+            assert second_compact["status_counts"] == second_detailed["status_counts"] == all_open
             assert second_detailed["next_cursor"] is None
 
     _run(scenario(), timeout=60.0)

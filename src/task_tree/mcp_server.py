@@ -437,7 +437,10 @@ class TaskTreeMCPServer(MCPServer):
                 "latest leaf.finished event time for currently done or dropped leaves, otherwise "
                 "null. Archived leaves and subtrees are hidden "
                 "by default; dormant hints are not included. By default each item omits "
-                "brief and done_criteria."
+                "brief and done_criteria. The top-level status_counts always has open, "
+                "in_progress, blocked, done and dropped keys (zero values included), counting "
+                "all leaves matching every active filter before pagination; its values sum "
+                "to total_matches and do not change with sort, limit, cursor or include_details."
             ),
             annotations=_read_annotations("List leaves"),
             structured_output=False,

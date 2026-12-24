@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.63.0] - 2026-12-25
+
+### Added
+
+- **叶子工作队列匹配集五态状态分面计数。** 只读 `leaf_list`、MCP `leaf_list` 与 CLI `leaves` 现在始终在响应顶层返回 `status_counts`。它固定按 `open`、`in_progress`、`blocked`、`done`、`dropped` 五态汇总当前有效状态，口径是全部 AND 筛选之后、分页之前的完整匹配集：五个非负整数始终存在，之和等于 `total_matches`，不受 `limit`、当前页或 `include_details` 影响。它是匹配集分面，不是整棵树或某个子树的统计，也不表示可认领资格。CLI 默认人读在叶列表前增加固定五态顺序的 `Matched leaf status: open=…, in_progress=…, blocked=…, done=…, dropped=…` 行，JSON 与 MCP 始终透传同一对象。筛选、排序、分页、游标、条目与详情投影、只读语义均不变；仍为只读，保持 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径。
+- 实现、本地验证、分发与真实树回填事实见 [v0.63.0 发布验证记录](docs/evidence/v0.63.0-release-verification.md)。
+
 ## [0.62.0] - 2026-12-25
 
 ### Added

@@ -1391,6 +1391,11 @@ class TaskTree:
         This does not load documents or sediments, filter or sort, or change the
         matched leaves. It is not part of cursor binding, so switching it between
         pages does not change the matched leaves, order or continuation cursor.
+        The top-level status_counts always reports all five effective leaf statuses,
+        including zero values, over every leaf matching all filters before pagination.
+        Its values sum to total_matches. Sorting, page size, cursor position and
+        include_details do not change it; status filters, when present, also constrain
+        the counted set. It is a read-only summary, not a hint of claimability.
         """
 
         include_details_value = require_bool(include_details, "include_details")
@@ -1621,11 +1626,15 @@ class TaskTree:
                     item["brief"] = detail_row["brief"]
                     item["done_criteria"] = detail_row["done_criteria"]
             has_more = offset + len(page) < len(matches)
+            status_counts = {status: 0 for status in LEAF_STATUSES}
+            for item in matches:
+                status_counts[item["effective_status"]] += 1
             return {
                 "project": project,
                 "schema_version": self.db.schema_version(),
                 "leaves": page,
                 "total_matches": len(matches),
+                "status_counts": status_counts,
                 "limit": page_limit,
                 "filters": {
                     "status": status_value,

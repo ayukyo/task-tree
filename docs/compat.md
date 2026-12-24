@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.63.0 叶子工作队列匹配集五态状态分面计数（2026-12-25）
+
+`v0.63.0` 为只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 的响应顶层增加始终返回的 `status_counts`。固定按 `open`、`in_progress`、`blocked`、`done`、`dropped` 五态统计同一次读取快照中全部 AND 筛选后、分页前的完整匹配集，零值保留，五值之和等于 `total_matches`，不受 `limit`、页码、排序或 `include_details` 影响。CLI 默认人读在列表前增加固定顺序的 `Matched leaf status:` 行，JSON/MCP 透传同一对象；它是匹配集分面，不是整树/子树汇总或可认领保证，不改变筛选、叶项、顺序、预算、游标或写入。仍只读、29 个工具、schema v3，无新表、迁移或写入。实现、回归、分发、宿主边界与真实树回填见 [v0.63.0 发布验证记录](evidence/v0.63.0-release-verification.md)。
+
 ### v0.62.0 叶子工作队列当前可认领筛选（2026-12-25）
 
 `v0.62.0` 为只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 增加可选 `claimable`/`--claimable`：为 `true` 时只保留未归档且当前有效状态为 `open` 的叶，不认领、不预占、不改租约，归档叶即使显式纳入也不出现；`false` 或省略只是不启用。它不等同于 `unclaimed`，与既有条件 AND 组合，响应 `filters.claimable` 始终回显并绑定游标。仍只读、29 个工具、schema v3，无新表、迁移或写入。实现、回归、分发、宿主边界与真实树回填见 [v0.62.0 发布验证记录](evidence/v0.62.0-release-verification.md)。

@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.62.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.63.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.62.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.62.0" task-tree`。
+版本命令应输出 `task-tree 0.63.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.63.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -162,7 +162,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.62.0（当前稳定版）。** task-tree 是一个本地优先的 Python 包，使用版本化 SQLite schema，并提供经过测试的命令行。当前 MCP 工具面为 **29 个 MCP 工具**，schema 为 v3。只读 `leaf_list`、其同名 MCP 工具与 `task-tree leaves` CLI 新增可选 `claimable=true`（CLI 为 `--claimable`），只列出未归档且当前有效状态为 `open` 的叶，也就是现在可以认领的状态；它不会认领或预占工作，即使同时 `include_archived` 也不包含归档叶，并不同于仍可包含阻塞或终态叶的 `unclaimed`。该条件与既有筛选以 AND 组合，始终回显在 `filters.claimable`，并绑定续读游标。JSON、CLI 与 MCP 读取路径保持只读。各版本范围与边界见[变更记录](CHANGELOG.md)和[验证记录](docs/evidence/)。
+**v0.63.0（当前稳定版）。** 只读 `leaf_list`、MCP `leaf_list` 与 CLI `leaves` 现在始终在响应顶层返回 `status_counts`。它固定按 `open`、`in_progress`、`blocked`、`done`、`dropped` 五态汇总当前有效状态，口径是全部 AND 筛选之后、分页之前的完整匹配集：五个非负整数始终存在，之和等于 `total_matches`，不受 `limit`、当前页或 `include_details` 影响。它是匹配集分面，不是整棵树或某个子树的统计，也不表示可认领资格。CLI 默认人读在叶列表前增加固定五态顺序的 `Matched leaf status: open=…, in_progress=…, blocked=…, done=…, dropped=…` 行，JSON 与 MCP 始终透传同一对象。筛选、排序、分页、游标、条目与详情投影、只读语义均不变；仍为只读，保持 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径。
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

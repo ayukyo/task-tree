@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.62.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.63.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.62.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.62.0" task-tree`.
+The version command should print `task-tree 0.63.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.63.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.62.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. The read-only `leaf_list` query, its MCP tool and the `task-tree leaves` CLI accept optional `claimable=true` (CLI `--claimable`) to list only non-archived leaves whose current effective status is `open`, the state required to claim work now. It does not reserve or claim anything, and excludes archived leaves even with `include_archived`; unlike `unclaimed`, it excludes blocked and terminal leaves. The filter is AND-combined with existing filters, echoed in `filters.claimable`, and bound to continuation cursors. JSON, CLI and MCP read paths remain read-only. See the [changelog](CHANGELOG.md) and [verification records](docs/evidence/).
+**v0.63.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. The read-only `leaf_list` query, its MCP tool and the `task-tree leaves` CLI now always return a top-level `status_counts` object. It contains the five effective leaf states `open`, `in_progress`, `blocked`, `done` and `dropped` in that fixed order. Counts describe the full match set after every AND filter and before pagination: all five non-negative integers are always present, their sum equals `total_matches`, and `limit`, the current page and `include_details` do not affect them. This is a facet of the filtered matches, not a whole-tree or subtree summary and not a claimability check. Default human output adds a fixed-order `Matched leaf status: open=…, in_progress=…, blocked=…, done=…, dropped=…` line before the leaves; JSON and MCP always return the same object. Filters, ordering, pagination, cursors, leaf items, detail projection and read-only behavior are unchanged. It remains read-only with **29 MCP tools** and schema v3, with no new tables, migrations, events or write paths.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

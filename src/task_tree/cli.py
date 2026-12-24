@@ -1026,6 +1026,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
     print(
         f"Leaves: {len(items)} shown, {payload['total_matches']} matched (limit {payload['limit']})"
     )
+    counts = payload["status_counts"]
+    print("Matched leaf status: " + ", ".join(f"{status}={counts[status]}" for status in counts))
     for leaf in items:
         qualifiers = [leaf["effective_status"]]
         if leaf["archived"]:

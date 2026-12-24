@@ -221,6 +221,137 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
 
 
+def test_leaf_list_status_counts_cover_filtered_matches_across_views(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    status_keys = ("open", "in_progress", "blocked", "done", "dropped")
+    branch = tree.branch_add(root_id, title="Counted queue")
+    nested = tree.branch_add(branch["id"], title="Counted nested queue")
+    idle = tree.leaf_add(branch["id"], title="Idle")
+    active = tree.leaf_add(nested["id"], title="Active")
+    tree.leaf_claim(active["id"], lease_seconds=3600)
+    blocked = tree.leaf_add(branch["id"], title="Blocked")
+    tree.leaf_block(blocked["id"], reason="Waiting for review")
+    done = tree.leaf_add(nested["id"], title="Done")
+    done_claim = tree.leaf_claim(done["id"])
+    tree.leaf_finish(
+        done["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    dropped = tree.leaf_add(branch["id"], title="Dropped")
+    dropped_claim = tree.leaf_claim(dropped["id"])
+    tree.leaf_finish(
+        dropped["id"],
+        claim_id=dropped_claim["claim_id"],
+        fence=dropped_claim["fence"],
+        outcome="dropped",
+    )
+    expired = tree.leaf_add(nested["id"], title="Expired")
+    tree.leaf_claim(expired["id"], lease_seconds=60)
+    archived_branch = tree.branch_add(root_id, title="Archived counts")
+    archived = tree.leaf_add(archived_branch["id"], title="Archived idle")
+    tree.branch_archive(archived_branch["id"])
+    clock.advance(seconds=61)
+    later = tree.leaf_add(branch["id"], title="Later idle")
+    later_updated = next(
+        item["updated_at"] for item in tree.leaf_list()["leaves"] if item["id"] == later["id"]
+    )
+
+    with sqlite3.connect(db_path) as conn:
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    baseline = tree.leaf_list(limit=1)
+    expected_all = {
+        "open": 3,
+        "in_progress": 1,
+        "blocked": 1,
+        "done": 1,
+        "dropped": 1,
+    }
+    assert baseline["total_matches"] == 7
+    assert list(baseline["status_counts"]) == list(status_keys)
+    assert baseline["status_counts"] == expected_all
+    assert sum(baseline["status_counts"].values()) == baseline["total_matches"]
+    assert all(type(value) is int and value >= 0 for value in baseline["status_counts"].values())
+
+    pages = []
+    cursor = None
+    while True:
+        page = tree.leaf_list(limit=2, cursor=cursor, include_details=bool(pages))
+        pages.append(page)
+        assert page["status_counts"] == expected_all
+        assert page["total_matches"] == 7
+        if not page["truncated"]:
+            break
+        cursor = page["next_cursor"]
+        assert cursor is not None
+    assert len(pages) == 4
+    assert [item["id"] for page in pages for item in page["leaves"]] == [
+        idle["id"],
+        active["id"],
+        blocked["id"],
+        done["id"],
+        dropped["id"],
+        expired["id"],
+        later["id"],
+    ]
+    assert pages[0]["next_cursor"] == tree.leaf_list(limit=2)["next_cursor"]
+
+    for sort in ("created", "updated", "updated_asc", "title", "closed"):
+        assert tree.leaf_list(sort=sort, limit=1)["status_counts"] == expected_all
+    assert tree.leaf_list(limit=100, include_details=True)["status_counts"] == expected_all
+
+    def counted(**filters) -> dict[str, int]:
+        result = tree.leaf_list(**filters)
+        assert sum(result["status_counts"].values()) == result["total_matches"]
+        return result["status_counts"]
+
+    zeros = {status: 0 for status in status_keys}
+    assert counted(status="open") == {**zeros, "open": 3}
+    assert counted(statuses=["blocked", "in_progress", "blocked"]) == {
+        **zeros,
+        "in_progress": 1,
+        "blocked": 1,
+    }
+    assert counted(claimed_by="owner") == {**zeros, "in_progress": 1}
+    assert counted(unclaimed=True) == {
+        **zeros,
+        "open": 3,
+        "blocked": 1,
+        "done": 1,
+        "dropped": 1,
+    }
+    assert counted(claimable=True) == {**zeros, "open": 3}
+    assert counted(claimable=True, include_archived=True) == {**zeros, "open": 3}
+    assert counted(branch_id=nested["id"]) == {
+        **zeros,
+        "open": 1,
+        "in_progress": 1,
+        "done": 1,
+    }
+    assert counted(branch_id=branch["id"]) == expected_all
+    assert counted(title_contains="later") == {**zeros, "open": 1}
+    assert counted(updated_since=later_updated) == {**zeros, "open": 1}
+    assert counted(updated_before=later_updated) == {**expected_all, "open": 2}
+    assert counted(include_archived=True) == {**expected_all, "open": 4}
+    assert counted(include_archived=True, status="open") == {**zeros, "open": 4}
+    assert counted(title_contains="no such title") == zeros
+    assert counted(status="dropped", claimable=True) == zeros
+
+    clock.advance(seconds=3600)
+    assert counted() == {**zeros, "open": 4, "blocked": 1, "done": 1, "dropped": 1}
+    assert counted(claimable=True) == {**zeros, "open": 4}
+    assert counted(claimed_by="owner") == zeros
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+        assert (
+            conn.execute("SELECT COUNT(*) FROM nodes WHERE id = ?", (archived["id"],)).fetchone()[0]
+            == 1
+        )
+
+
 def test_leaf_list_include_details_is_an_opt_in_cursor_compatible_projection(
     tree: TaskTree, root_id: str, db_path
 ) -> None:

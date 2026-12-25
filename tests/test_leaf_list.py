@@ -301,7 +301,7 @@ def test_leaf_list_status_counts_cover_filtered_matches_across_views(
     ]
     assert pages[0]["next_cursor"] == tree.leaf_list(limit=2)["next_cursor"]
 
-    for sort in ("created", "updated", "updated_asc", "title", "closed"):
+    for sort in ("created", "updated", "updated_asc", "title", "closed", "closed_asc"):
         assert tree.leaf_list(sort=sort, limit=1)["status_counts"] == expected_all
     assert tree.leaf_list(limit=100, include_details=True)["status_counts"] == expected_all
 
@@ -1227,7 +1227,7 @@ def test_leaf_list_closed_window_tracks_current_finish_bounds_filters_and_cursor
     tie_dropped = tree.leaf_add(review["id"], title="TIE dropped")
     repeated = tree.leaf_add(review["id"], title="Finished again later")
     late_done = tree.leaf_add(review["id"], title="Late delivery")
-    tree.leaf_add(review["id"], title="Open without a finish")
+    open_leaf = tree.leaf_add(review["id"], title="Open without a finish")
     active_leaf = tree.leaf_add(review["id"], title="Active without a finish")
     tree.leaf_claim(active_leaf["id"])
     blocked_leaf = tree.leaf_add(review["id"], title="Blocked without a finish")
@@ -1267,8 +1267,9 @@ def test_leaf_list_closed_window_tracks_current_finish_bounds_filters_and_cursor
     clock.advance(seconds=5)
     c60 = finish(archived_leaf)["closed_at"]
     tree.branch_archive(archived_branch["id"])
+    c70 = "2026-01-01T00:01:10.000Z"
     assert c10 == "2026-01-01T00:00:10.000Z"
-    assert c10 < c20 < c30 < c40 < c50 < c55 < c60
+    assert c10 < c20 < c30 < c40 < c50 < c55 < c60 < c70
 
     with sqlite3.connect(db_path) as conn:
         events_before = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
@@ -1475,6 +1476,109 @@ def test_leaf_list_closed_window_tracks_current_finish_bounds_filters_and_cursor
     )
     assert "brief" not in plain_page["leaves"][0]
     assert details_page["next_cursor"] == plain_page["next_cursor"]
+
+    # closed_asc is the oldest-current-finish-first companion to closed. It keeps
+    # ties in stable creation order and leaves every leaf without closed_at after
+    # the dated group in creation order. Nulls do not make a leaf actionable.
+    ascending = tree.leaf_list(sort="closed_asc")
+    assert ascending["sort"] == "closed_asc"
+    assert _ids(ascending) == [
+        first_done["id"],
+        tie_done["id"],
+        tie_dropped["id"],
+        late_done["id"],
+        other_done["id"],
+        repeated["id"],
+        open_leaf["id"],
+        active_leaf["id"],
+        blocked_leaf["id"],
+        reopened_leaf["id"],
+    ]
+    ascending_times = [item["closed_at"] for item in ascending["leaves"]]
+    dated_count = 6
+    assert all(value is not None for value in ascending_times[:dated_count])
+    assert ascending_times[:dated_count] == sorted(ascending_times[:dated_count])
+    assert all(value is None for value in ascending_times[dated_count:])
+    assert ascending["total_matches"] == len(_ids(ascending)) == baseline["total_matches"]
+    assert ascending["status_counts"] == baseline["status_counts"]
+
+    ascending_window = tree.leaf_list(
+        closed_since=c10,
+        closed_before=c60,
+        sort="closed_asc",
+        include_details=True,
+    )
+    assert _ids(ascending_window) == [
+        first_done["id"],
+        tie_done["id"],
+        tie_dropped["id"],
+        late_done["id"],
+        other_done["id"],
+        repeated["id"],
+    ]
+    assert _ids(tree.leaf_list(closed_since=c20, closed_before=c30, sort="closed_asc")) == [
+        tie_done["id"],
+        tie_dropped["id"],
+    ]
+    assert _ids(
+        tree.leaf_list(
+            closed_since=c30, closed_before=c50, branch_id=review["id"], sort="closed_asc"
+        )
+    ) == [late_done["id"]]
+    assert _ids(
+        tree.leaf_list(closed_since=c20, closed_before=c30, title_contains="tie", sort="closed_asc")
+    ) == [tie_done["id"], tie_dropped["id"]]
+    archived_ascending = tree.leaf_list(
+        closed_since=c10,
+        closed_before=c70,
+        include_archived=True,
+        sort="closed_asc",
+    )
+    assert _ids(archived_ascending)[-1] == archived_leaf["id"]
+    assert archived_ascending["leaves"][-1]["closed_at"] == c60
+
+    first_asc_page = tree.leaf_list(
+        closed_since=c10, closed_before=c60, sort="closed_asc", limit=2, include_details=True
+    )
+    assert _ids(first_asc_page) == [first_done["id"], tie_done["id"]]
+    assert first_asc_page["total_matches"] == 6
+    assert first_asc_page["status_counts"] == {**zeros, "done": 5, "dropped": 1}
+    assert first_asc_page["truncated"] is True
+    assert "brief" in first_asc_page["leaves"][0]
+    assert first_asc_page["next_cursor"]
+    second_asc_page = tree.leaf_list(
+        closed_since=c10,
+        closed_before=c60,
+        sort="closed_asc",
+        limit=3,
+        cursor=first_asc_page["next_cursor"],
+    )
+    assert _ids(second_asc_page) == [tie_dropped["id"], late_done["id"], other_done["id"]]
+    assert second_asc_page["next_cursor"]
+    assert second_asc_page["total_matches"] == 6
+    third_asc_page = tree.leaf_list(
+        closed_since=c10,
+        closed_before=c60,
+        sort="closed_asc",
+        limit=3,
+        cursor=second_asc_page["next_cursor"],
+    )
+    assert _ids(third_asc_page) == [repeated["id"]]
+    assert third_asc_page["truncated"] is False
+    assert third_asc_page["next_cursor"] is None
+    for changed in (
+        {"sort": "closed"},
+        {"sort": "created"},
+        {"closed_since": c20},
+        {"closed_before": c70},
+    ):
+        cursor_mismatch = _expect_error(
+            lambda values={**{"closed_since": c10, "closed_before": c60, "sort": "closed_asc", "limit": 2, "cursor": first_asc_page["next_cursor"]}, **changed}: (
+                tree.leaf_list(**values)
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert cursor_mismatch.details == {"field": "cursor"}
 
     equal = tree.leaf_list(closed_since=c30, closed_before=c30)
     assert equal["leaves"] == []

@@ -360,13 +360,23 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert "whole visible subtree" in leaf_statuses_schema["description"]
     leaf_schema = tools[EXPECTED_TOOL_NAMES.index("leaf_list")].input_schema
     leaf_sort_schema = leaf_schema["properties"]["sort"]
-    assert leaf_sort_schema["enum"] == ["created", "updated", "updated_asc", "title", "closed"]
+    assert leaf_sort_schema["enum"] == [
+        "created",
+        "updated",
+        "updated_asc",
+        "title",
+        "closed",
+        "closed_asc",
+    ]
     assert leaf_sort_schema["default"] == "created"
     assert "latest leaf update" in leaf_sort_schema["description"]
     assert "least recently updated" in leaf_sort_schema["description"]
     assert "Unicode code-point order" in leaf_sort_schema["description"]
     assert "locale, pinyin or numeric-natural" in leaf_sort_schema["description"]
     assert "latest terminal finish" in leaf_sort_schema["description"]
+    assert "closed_asc puts dated leaves first" in leaf_sort_schema["description"]
+    assert "earliest comes first" in leaf_sort_schema["description"]
+    assert "both then put leaves without closed_at last" in leaf_sort_schema["description"]
     title_contains_schema = leaf_schema["properties"]["title_contains"]
     assert title_contains_schema["default"] is None
     assert "NFKC" in title_contains_schema["description"]
@@ -3422,6 +3432,61 @@ def test_leaf_list_closed_sort_through_mcp(tmp_path: Path) -> None:
         assert resumed["leaves"][0]["closed_at"] is not None
         assert resumed["leaves"][1]["closed_at"] is None
         assert resumed["next_cursor"] is None
+
+        ascending = _success(
+            await call(
+                "leaf_list",
+                sort="closed_asc",
+                status="done",
+                limit=1,
+                include_details=True,
+            )
+        )["data"]
+        assert ascending["sort"] == "closed_asc"
+        assert [item["id"] for item in ascending["leaves"]] == [first_done["id"]]
+        assert ascending["total_matches"] == 3
+        assert ascending["status_counts"] == {
+            "open": 0,
+            "in_progress": 0,
+            "blocked": 0,
+            "done": 3,
+            "dropped": 0,
+        }
+        assert "done_criteria" in ascending["leaves"][0]
+        assert ascending["next_cursor"]
+        all_ascending = _success(await call("leaf_list", sort="closed_asc"))["data"]
+        assert [item["id"] for item in all_ascending["leaves"]] == [
+            first_done["id"],
+            second_done["id"],
+            latest_done["id"],
+            open_leaf["id"],
+        ]
+        assert all_ascending["leaves"][-1]["closed_at"] is None
+        mismatch = _error(
+            await call(
+                "leaf_list",
+                sort="closed",
+                status="done",
+                limit=2,
+                cursor=ascending["next_cursor"],
+            ),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+        resumed_ascending = _success(
+            await call(
+                "leaf_list",
+                sort="closed_asc",
+                status="done",
+                limit=2,
+                cursor=ascending["next_cursor"],
+            )
+        )["data"]
+        assert [item["id"] for item in resumed_ascending["leaves"]] == [
+            second_done["id"],
+            latest_done["id"],
+        ]
+        assert resumed_ascending["next_cursor"] is None
 
     _run(scenario())
 

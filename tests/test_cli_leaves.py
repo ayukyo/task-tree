@@ -545,6 +545,99 @@ def test_leaves_closed_sort_json_human_and_cursor(workspace, db_path, clock, cap
     assert second_page["limit"] == 3
     assert second_page["next_cursor"] is None
 
+    assert main(["leaves", str(workspace), "--sort", "closed_asc", "--json"]) == 0
+    ascending_payload = _json(capsys)
+    assert ascending_payload["sort"] == "closed_asc"
+    assert [leaf["id"] for leaf in ascending_payload["leaves"]] == [
+        first_done["id"],
+        second_done["id"],
+        latest_done["id"],
+        open_leaf["id"],
+    ]
+    assert [leaf["closed_at"] is None for leaf in ascending_payload["leaves"]] == [
+        False,
+        False,
+        False,
+        True,
+    ]
+    assert ascending_payload["status_counts"] == closed_payload["status_counts"]
+    assert main(["leaves", str(workspace), "--sort", "closed_asc"]) == 0
+    ascending_human = capsys.readouterr().out
+    assert "Filters: sort=closed_asc" in ascending_human
+    assert (
+        ascending_human.index(first_done["title"])
+        < ascending_human.index(second_done["title"])
+        < ascending_human.index(latest_done["title"])
+        < ascending_human.index(open_leaf["title"])
+    )
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "closed_asc",
+                "--status",
+                "done",
+                "--limit",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    ascending_first = _json(capsys)
+    assert [leaf["id"] for leaf in ascending_first["leaves"]] == [first_done["id"]]
+    assert ascending_first["total_matches"] == 3
+    assert ascending_first["filters"]["status"] == "done"
+    assert ascending_first["next_cursor"]
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "closed_asc",
+                "--status",
+                "done",
+                "--limit",
+                "2",
+                "--cursor",
+                ascending_first["next_cursor"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    ascending_second = _json(capsys)
+    assert [leaf["id"] for leaf in ascending_second["leaves"]] == [
+        second_done["id"],
+        latest_done["id"],
+    ]
+    assert ascending_second["sort"] == "closed_asc"
+    assert ascending_second["next_cursor"] is None
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "closed",
+                "--status",
+                "done",
+                "--limit",
+                "2",
+                "--cursor",
+                ascending_first["next_cursor"],
+                "--json",
+            ]
+        )
+        == 1
+    )
+    error = _json(capsys)
+    assert error["error"]["code"] == "INVALID_ARGUMENT"
+    assert error["error"]["details"] == {"field": "cursor"}
+
 
 def test_leaves_title_contains_json_human_errors_and_cursor(workspace, db_path, capsys):
     initialized = TaskTree.initialize(workspace, actor="owner", project_name="Title filter CLI")

@@ -1359,10 +1359,13 @@ class TaskTree:
         title folded with NFKC, casefold and a final NFKC; equal folded keys
         preserve creation order. It does not trim titles or use locale-aware,
         pinyin or numeric-natural ordering, and returns the original titles.
-        sort="closed" puts
-        currently terminal leaves with closed_at first, descending by that finish
-        time, and leaves without closed_at afterwards; ties and the trailing order
-        preserve creation order. Sorting happens before pagination. Each sort is a
+        sort="closed" puts currently terminal leaves with closed_at first,
+        descending by that finish time, and leaves without closed_at afterwards;
+        sort="closed_asc" uses the same ordering with dated leaves ascending,
+        so the earliest current finish comes first and leaves without closed_at
+        still follow. For either direction ties and the trailing order preserve
+        creation order; the ascending direction is not a reversal of those tie
+        groups. Sorting happens before pagination. Each sort is a
         read-only view and writes no events. Every item includes parent_title, the
         current title of its direct parent branch, so an opaque parent_id does not
         require a separate node_get lookup when choosing work.
@@ -1472,7 +1475,9 @@ class TaskTree:
             )
         include_archived = require_bool(include_archived, "include_archived")
         sort_value = require_choice(
-            sort, "sort", ("created", "updated", "updated_asc", "title", "closed")
+            sort,
+            "sort",
+            ("created", "updated", "updated_asc", "title", "closed", "closed_asc"),
         )
         page_limit = require_int(
             limit,
@@ -1651,6 +1656,10 @@ class TaskTree:
                 matches.sort(
                     key=lambda item: (item["closed_at"] is not None, item["closed_at"] or ""),
                     reverse=True,
+                )
+            elif sort_value == "closed_asc":
+                matches.sort(
+                    key=lambda item: (item["closed_at"] is None, item["closed_at"] or ""),
                 )
             page = matches[offset : offset + page_limit]
             if include_details_value:

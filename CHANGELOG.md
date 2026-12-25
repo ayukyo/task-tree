@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.65.0] - 2026-12-26
+
+### Added
+
+- **叶子工作队列最早完成优先排序。** 只读 `leaf_list`、CLI `leaves` 与 MCP `leaf_list` 的 `sort` 新增 `closed_asc`。全部既有筛选按 AND 应用后，当前有效状态为 `done`/`dropped` 且叶自身派生 `closed_at` 非空的记录按该完成时间升序置前，最早完成先；无派生完成时间的记录按原创建顺序列后。同值与尾组都保留稳定创建顺序；这是独立排序模式，不是反转 `closed`。不改变 `closed`、`created`、`updated`、`updated_asc`、`title`、筛选、状态计数、分页预算、`include_details` 投影或写入，仍为只读、29 个 MCP 工具、schema v3。
+- 验证见 [v0.65.0 发布验证记录](evidence/v0.65.0-release-verification.md)。
+
 ## [0.64.0] - 2026-12-26
 
 ### Added

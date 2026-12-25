@@ -432,7 +432,10 @@ class TaskTreeMCPServer(MCPServer):
                 "pinyin-based or numeric-natural. Original titles are returned. "
                 "sort='closed' puts terminal leaves with closed_at first by latest finish, "
                 "descending, then leaves without closed_at; ties, and the trailing group, preserve "
-                "creation order. "
+                "creation order. sort='closed_asc' uses the same current derived closed_at "
+                "with dated leaves ascending, so the earliest finish comes first; leaves "
+                "without closed_at still follow, and ties and the trailing group preserve "
+                "creation order rather than reversing it. "
                 "updated_since/updated_before bound the leaf's own updated_at; "
                 "closed_since/closed_before bound its current derived closed_at as a "
                 "half-open UTC window and keep only currently done or dropped leaves "
@@ -587,7 +590,7 @@ class TaskTreeMCPServer(MCPServer):
                 bool, Field(description="Include archived leaves and leaves in archived subtrees.")
             ] = False,
             sort: Annotated[
-                Literal["created", "updated", "updated_asc", "title", "closed"],
+                Literal["created", "updated", "updated_asc", "title", "closed", "closed_asc"],
                 Field(
                     description=(
                         "Leaf order: created keeps stable creation order (default); updated sorts "
@@ -599,7 +602,8 @@ class TaskTreeMCPServer(MCPServer):
                         "their own titles folded with NFKC→casefold→NFKC, without trimming or "
                         "locale, pinyin or numeric-natural ordering, preserving creation order "
                         "for equal folded keys; closed puts terminal leaves first by latest terminal finish, descending, "
-                        "then leaves without closed_at; ties, and the trailing group, preserve "
+                        "closed_asc puts dated leaves first by that current finish ascending so the earliest comes first; "
+                        "both then put leaves without closed_at last, and ties and the trailing group preserve "
                         "creation order."
                     )
                 ),

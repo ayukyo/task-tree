@@ -55,11 +55,11 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.63.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.64.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.63.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.63.0" task-tree`。
+版本命令应输出 `task-tree 0.64.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.64.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -162,7 +162,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.63.0（当前稳定版）。** 只读 `leaf_list`、MCP `leaf_list` 与 CLI `leaves` 现在始终在响应顶层返回 `status_counts`。它固定按 `open`、`in_progress`、`blocked`、`done`、`dropped` 五态汇总当前有效状态，口径是全部 AND 筛选之后、分页之前的完整匹配集：五个非负整数始终存在，之和等于 `total_matches`，不受 `limit`、当前页或 `include_details` 影响。它是匹配集分面，不是整棵树或某个子树的统计，也不表示可认领资格。CLI 默认人读在叶列表前增加固定五态顺序的 `Matched leaf status: open=…, in_progress=…, blocked=…, done=…, dropped=…` 行，JSON 与 MCP 始终透传同一对象。筛选、排序、分页、游标、条目与详情投影、只读语义均不变；仍为只读，保持 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径。
+**v0.64.0（当前稳定版）。** 在保留只读边界的前提下，`leaf_list`、CLI `leaves` 与 MCP 同名工具增加可选的当前终态完成时间窗 `closed_since` / `closed_before`（CLI `--closed-since` / `--closed-before`）。边界按带显式 UTC 偏移或 `Z` 的 ISO 8601 解析、截断到毫秒并规范化为 UTC，只比较当前 `done`/`dropped` 叶自身派生的 `closed_at`，采用 `closed_since <= closed_at < closed_before` 半开窗：任一侧可省略，相等为空，下界晚于上界拒绝。重开、升格或只有历史完成事件的叶不命中；不改写时间、不检查认领到期、不把租约等同完成。该窗与其他条件 AND，先过滤再排序分页，规范化边界绑定游标，旧游标或改动边界须从头，`include_details` 不绑定。仍是 **29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入路径。修订历史保留在 [CHANGELOG](CHANGELOG.md)。
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。
 

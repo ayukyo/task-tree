@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.64.0] - 2026-12-26
+
+### Added
+
+- 为只读叶工作队列 `leaf_list`、CLI `leaves` 与 MCP `leaf_list` 增加当前终态完成时间窗 `closed_since` / `closed_before`（CLI `--closed-since` / `--closed-before`）。半开窗只看当前 `done`/`dropped` 叶自身派生 `closed_at`，仅历史完成、重开或升格的叶不命中；筛选在排序分页前与其他条件 AND，规范化边界绑定游标，不改变时间、认领、详情投影或其他查询行为。
+- 验证见 [v0.64.0 发布验证记录](evidence/v0.64.0-release-verification.md)。
+
 ## [0.63.0] - 2026-12-25
 
 ### Added

@@ -107,6 +107,8 @@ EXPECTED_PARAMETERS = {
         "title_contains",
         "updated_since",
         "updated_before",
+        "closed_since",
+        "closed_before",
         "limit",
         "cursor",
         "include_archived",
@@ -379,6 +381,16 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert "strictly before" in before_schema["description"]
     assert "truncated to milliseconds" in before_schema["description"]
     assert "Does not inspect claim expiry" in before_schema["description"]
+    closed_since_schema = leaf_schema["properties"]["closed_since"]
+    closed_before_schema = leaf_schema["properties"]["closed_before"]
+    assert closed_since_schema["default"] is None
+    assert closed_before_schema["default"] is None
+    assert "currently done or dropped" in closed_since_schema["description"]
+    assert "derived closed_at" in closed_since_schema["description"]
+    assert "half-open [since, before) window" in closed_since_schema["description"]
+    assert "Reopened, promoted or open" in closed_since_schema["description"]
+    assert "strictly before" in closed_before_schema["description"]
+    assert "current terminal state only" in closed_before_schema["description"]
     unclaimed_schema = leaf_schema["properties"]["unclaimed"]
     assert unclaimed_schema["default"] is False
     assert "unexpired" in unclaimed_schema["description"]
@@ -1270,6 +1282,8 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "title_contains": None,
             "updated_since": None,
             "updated_before": None,
+            "closed_since": None,
+            "closed_before": None,
             "include_archived": False,
         }
         item = active["leaves"][0]
@@ -1297,6 +1311,8 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "title_contains": None,
             "updated_since": None,
             "updated_before": None,
+            "closed_since": None,
+            "closed_before": None,
             "include_archived": False,
         }
         serialized = json.dumps(active)
@@ -3937,6 +3953,177 @@ def test_leaf_list_updated_window_through_mcp(tmp_path: Path) -> None:
     assert after == counts
 
 
+def test_leaf_list_closed_window_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime.now(timezone.utc)
+
+        def now(self) -> datetime:
+            return self.current
+
+        def advance(self, **delta: float) -> None:
+            self.current += timedelta(**delta)
+
+    clock = SeedClock()
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Completion window")
+        first = tree.leaf_add(branch["id"], title="Before window")
+        second = tree.leaf_add(branch["id"], title="Done at lower bound")
+        third = tree.leaf_add(branch["id"], title="Dropped inside window")
+        reopened = tree.leaf_add(branch["id"], title="Finished twice")
+        open_leaf = tree.leaf_add(branch["id"], title="Never finished")
+
+        def finish(leaf: dict, outcome: str = "done") -> dict:
+            claim = tree.leaf_claim(leaf["id"])
+            return tree.leaf_finish(
+                leaf["id"],
+                claim_id=claim["claim_id"],
+                fence=claim["fence"],
+                outcome=outcome,
+            )
+
+        clock.advance(seconds=10)
+        finish(first)
+        clock.advance(seconds=10)
+        finish(second)
+        clock.advance(seconds=10)
+        finish(reopened)
+        tree.leaf_reopen(reopened["id"])
+        clock.advance(seconds=10)
+        finish(third, "dropped")
+        clock.advance(seconds=10)
+        finish(reopened)
+
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-closed-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        baseline = _success(await call("leaf_list"))["data"]
+        by_id = {item["id"]: item for item in baseline["leaves"]}
+        c10 = by_id[first["id"]]["closed_at"]
+        c20 = by_id[second["id"]]["closed_at"]
+        c40 = by_id[third["id"]]["closed_at"]
+        c50 = by_id[reopened["id"]]["closed_at"]
+        assert c10 and c20 and c40 and c50
+        assert c10 < c20 < c40 < c50
+        assert baseline["filters"]["closed_since"] is None
+        assert baseline["filters"]["closed_before"] is None
+        assert by_id[open_leaf["id"]]["closed_at"] is None
+
+        def plus_eight(timestamp: str) -> str:
+            parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            return parsed.astimezone(timezone(timedelta(hours=8))).isoformat(
+                timespec="milliseconds"
+            )
+
+        window = _success(
+            await call(
+                "leaf_list",
+                closed_since=plus_eight(c20),
+                closed_before=plus_eight(c50),
+            )
+        )["data"]
+        assert window["filters"]["closed_since"] == c20
+        assert window["filters"]["closed_before"] == c50
+        assert window["filters"]["updated_since"] is None
+        assert window["filters"]["updated_before"] is None
+        assert [item["id"] for item in window["leaves"]] == [second["id"], third["id"]]
+        assert window["total_matches"] == 2
+        assert window["status_counts"] == {
+            "open": 0,
+            "in_progress": 0,
+            "blocked": 0,
+            "done": 1,
+            "dropped": 1,
+        }
+        encoded = json.dumps(window)
+        assert "claim_id" not in encoded
+        assert '"fence"' not in encoded
+        assert open_leaf["id"] not in encoded
+
+        # The older finish event of a reopened leaf is now c50, not its former match.
+        history = _success(await call("leaf_list", closed_since=c10, closed_before=c50))["data"]
+        assert [item["id"] for item in history["leaves"]] == [
+            first["id"],
+            second["id"],
+            third["id"],
+        ]
+        assert reopened["id"] not in {item["id"] for item in history["leaves"]}
+        empty = _success(await call("leaf_list", closed_since=c40, closed_before=c40))["data"]
+        assert empty["leaves"] == []
+        assert empty["total_matches"] == 0
+
+        first_page = _success(
+            await call("leaf_list", closed_since=c20, closed_before="2099-01-01T00:00:00Z", limit=1)
+        )["data"]
+        assert [item["id"] for item in first_page["leaves"]] == [second["id"]]
+        assert first_page["truncated"] is True
+        resumed = _success(
+            await call(
+                "leaf_list",
+                closed_since=plus_eight(c20),
+                closed_before="2098-12-31T12:00:00-12:00",
+                limit=2,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert [item["id"] for item in resumed["leaves"]] == [third["id"], reopened["id"]]
+        assert resumed["next_cursor"] is None
+        assert resumed["filters"]["closed_before"] == "2099-01-01T00:00:00.000Z"
+        for changed in (
+            {"closed_before": "2099-01-01T00:00:00Z"},
+            {"closed_since": c10, "closed_before": "2099-01-01T00:00:00Z"},
+            {"closed_since": c20, "closed_before": c50},
+        ):
+            mismatch = _error(
+                await call(
+                    "leaf_list",
+                    limit=1,
+                    cursor=first_page["next_cursor"],
+                    **changed,
+                ),
+                "INVALID_ARGUMENT",
+            )
+            assert mismatch["error"]["details"] == {"field": "cursor"}
+
+        reverse = _error(
+            await call("leaf_list", closed_since=c50, closed_before=c20), "INVALID_ARGUMENT"
+        )
+        assert reverse["error"]["details"] == {"field": "closed_before"}
+        for field, invalid_value in (
+            ("closed_since", "2026-01-01T00:00:00"),
+            ("closed_since", "20260101T000010Z"),
+            ("closed_before", "9999-12-31T23:59:59-08:00"),
+        ):
+            robust = _error(await call("leaf_list", **{field: invalid_value}), "INVALID_ARGUMENT")
+            assert robust["error"]["details"] == {"field": field}
+        for field, invalid_value in (("closed_since", True), ("closed_before", 123)):
+            robust = _error(await call("leaf_list", **{field: invalid_value}), "INVALID_ARGUMENT")
+            assert robust["error"]["details"]["tool"] == "leaf_list"
+            assert robust["error"]["details"]["errors"][0]["location"] == field
+
+        await call("leaf_list", closed_since=c10, closed_before=c50)
+
+    _run(scenario())
+    with sqlite3.connect(db_path) as conn:
+        after = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+    assert after == counts
+
+
 def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
     workspace, root_id = _init_workspace(tmp_path)
 
@@ -3965,6 +4152,10 @@ def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
             assert list(tools) == EXPECTED_TOOL_NAMES
             assert "closed_at" in tools["leaf_list"].description
             assert "title_contains" in tools["leaf_list"].description
+            assert "closed_since/closed_before" in tools["leaf_list"].description
+            leaf_properties = tools["leaf_list"].input_schema["properties"]
+            assert leaf_properties["closed_since"]["default"] is None
+            assert leaf_properties["closed_before"]["default"] is None
             assert "closed_at" in tools["node_get"].description
 
             async def call(name: str, **arguments: Any) -> Any:
@@ -4004,6 +4195,16 @@ def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
             assert [(item["id"], item["closed_at"]) for item in listed_closed["leaves"]] == [
                 (leaf["id"], finished_at)
             ]
+            windowed = _success(
+                await call(
+                    "leaf_list",
+                    closed_since=finished_at,
+                    closed_before="9999-12-31T23:59:59Z",
+                )
+            )["data"]
+            assert [item["id"] for item in windowed["leaves"]] == [leaf["id"]]
+            assert windowed["filters"]["closed_since"] == finished_at
+            assert windowed["filters"]["closed_before"] == "9999-12-31T23:59:59.000Z"
             filtered = _success(await call("leaf_list", title_contains="FINISHED over"))["data"]
             assert [item["id"] for item in filtered["leaves"]] == [leaf["id"]]
             serialized = json.dumps([detail, listed_done])
@@ -4028,6 +4229,11 @@ def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:
             assert [(item["id"], item["closed_at"]) for item in reopened_closed["leaves"]] == [
                 (leaf["id"], None)
             ]
+            reopened_window = _success(
+                await call("leaf_list", closed_before="9999-12-31T23:59:59Z")
+            )["data"]
+            assert reopened_window["leaves"] == []
+            assert reopened_window["total_matches"] == 0
 
     _run(scenario())
 

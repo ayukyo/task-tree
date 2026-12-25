@@ -433,6 +433,11 @@ class TaskTreeMCPServer(MCPServer):
                 "sort='closed' puts terminal leaves with closed_at first by latest finish, "
                 "descending, then leaves without closed_at; ties, and the trailing group, preserve "
                 "creation order. "
+                "updated_since/updated_before bound the leaf's own updated_at; "
+                "closed_since/closed_before bound its current derived closed_at as a "
+                "half-open UTC window and keep only currently done or dropped leaves "
+                "with the corresponding latest finish. All bounds AND-combine with "
+                "other filters before sorting, pagination and status_counts. "
                 "Each item also carries closed_at: the "
                 "latest leaf.finished event time for currently done or dropped leaves, otherwise "
                 "null. Archived leaves and subtrees are hidden "
@@ -535,6 +540,33 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = None,
+            closed_since: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only currently done or dropped leaves whose derived closed_at is at "
+                        "or after this ISO 8601 timestamp with an explicit UTC offset. Uses "
+                        "the latest leaf.finished time of the current terminal state only, "
+                        "truncated to milliseconds before comparison and echoed normalized "
+                        "to UTC; used with closed_before as a half-open [since, before) "
+                        "window. Reopened, promoted or open leaves never match, even with "
+                        "an older finish event; leaves without closed_at are excluded."
+                    )
+                ),
+            ] = None,
+            closed_before: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only currently done or dropped leaves whose derived closed_at is "
+                        "strictly before this ISO 8601 timestamp with an explicit UTC "
+                        "offset. Uses the latest leaf.finished time of the current terminal "
+                        "state only, truncated to milliseconds before comparison and echoed "
+                        "normalized to UTC. Does not inspect claim expiry or alter any "
+                        "stored time; leaves without closed_at are excluded."
+                    )
+                ),
+            ] = None,
             limit: Annotated[
                 int, Field(description="Maximum leaves in this page (1-200; default 50).")
             ] = 50,
@@ -545,7 +577,8 @@ class TaskTreeMCPServer(MCPServer):
                         "Opaque next_cursor from this leaf_list view. Repeat the same "
                         "normalized filters (title_contains allows query spellings with "
                         "the same final NFKC→casefold→NFKC fold; update bounds allow "
-                        "offsets resolving to the same UTC instant), unclaimed, "
+                        "offsets resolving to the same UTC instant; closed bounds likewise "
+                        "allow equivalent offsets and both must stay the same), unclaimed, "
                         "claimable, include_archived and sort; changed context is rejected."
                     )
                 ),
@@ -594,6 +627,8 @@ class TaskTreeMCPServer(MCPServer):
                     title_contains=title_contains,
                     updated_since=updated_since,
                     updated_before=updated_before,
+                    closed_since=closed_since,
+                    closed_before=closed_before,
                     limit=limit,
                     cursor=cursor,
                     include_archived=include_archived,

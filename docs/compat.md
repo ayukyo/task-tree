@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.64.0 叶子工作队列当前终态完成时间窗（2026-12-26）
+
+`v0.64.0` 为只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 增加可选 `closed_since` / `closed_before`（CLI `--closed-since` / `--closed-before`）。边界须为带显式 UTC 偏移或 `Z` 的 ISO 8601，截断到毫秒后规范化为 UTC；仅当前有效状态为 `done`/`dropped` 且自身派生 `closed_at` 非空的叶参与半开窗 `closed_since <= closed_at < closed_before`，任一侧可省略、相等为空、下界晚于上界拒绝。窗口与其他筛选 AND，在排序分页前生效，规范化边界绑定游标；不改写时间或认领、不检查租约到期，重开、升格和仅历史完成不命中。仍只读、29 个工具、schema v3，无新表、迁移、事件或写入。本版没有新增宿主版本声明；本地与分发验证、宿主文件同步、真实树回填和证据边界见 [v0.64.0 发布验证记录](evidence/v0.64.0-release-verification.md)。
+
 ### v0.63.0 叶子工作队列匹配集五态状态分面计数（2026-12-25）
 
 `v0.63.0` 为只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 的响应顶层增加始终返回的 `status_counts`。固定按 `open`、`in_progress`、`blocked`、`done`、`dropped` 五态统计同一次读取快照中全部 AND 筛选后、分页前的完整匹配集，零值保留，五值之和等于 `total_matches`，不受 `limit`、页码、排序或 `include_details` 影响。CLI 默认人读在列表前增加固定顺序的 `Matched leaf status:` 行，JSON/MCP 透传同一对象；它是匹配集分面，不是整树/子树汇总或可认领保证，不改变筛选、叶项、顺序、预算、游标或写入。仍只读、29 个工具、schema v3，无新表、迁移或写入。实现、回归、分发、宿主边界与真实树回填见 [v0.63.0 发布验证记录](evidence/v0.63.0-release-verification.md)。

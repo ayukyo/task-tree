@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.63.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.64.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.63.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.63.0" task-tree`.
+The version command should print `task-tree 0.64.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.64.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.63.0 (current stable).** task-tree is a local-first Python package with a versioned SQLite schema and a tested CLI. The MCP server exposes **29 MCP tools**; schema is v3. The read-only `leaf_list` query, its MCP tool and the `task-tree leaves` CLI now always return a top-level `status_counts` object. It contains the five effective leaf states `open`, `in_progress`, `blocked`, `done` and `dropped` in that fixed order. Counts describe the full match set after every AND filter and before pagination: all five non-negative integers are always present, their sum equals `total_matches`, and `limit`, the current page and `include_details` do not affect them. This is a facet of the filtered matches, not a whole-tree or subtree summary and not a claimability check. Default human output adds a fixed-order `Matched leaf status: open=…, in_progress=…, blocked=…, done=…, dropped=…` line before the leaves; JSON and MCP always return the same object. Filters, ordering, pagination, cursors, leaf items, detail projection and read-only behavior are unchanged. It remains read-only with **29 MCP tools** and schema v3, with no new tables, migrations, events or write paths.
+**v0.64.0 (current stable).** The read-only `leaf_list`, CLI `leaves`, and same-named MCP tool add optional current-terminal completion-time filters `closed_since` / `closed_before` (CLI `--closed-since` / `--closed-before`). Bounds use ISO 8601 with an explicit UTC offset or `Z`, are truncated to milliseconds, and are stored as UTC. Only each leaf's derived `closed_at` is compared, and only while that leaf is currently `done` or `dropped`, using the half-open window `closed_since <= closed_at < closed_before`: either side may be omitted, equal bounds form an empty window, and a lower bound after the upper bound is rejected. Reopened, promoted, or historically finished leaves do not match; timestamps and claims are not modified and lease expiry is not checked. The window is ANDed with every other filter before sorting and pagination, and normalized bounds are bound to the cursor; changing bounds or using an older cursor requires reading from the first page, while `include_details` stays unbound. This remains read-only with **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

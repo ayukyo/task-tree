@@ -86,6 +86,8 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "title_contains": None,
         "updated_since": None,
         "updated_before": None,
+        "closed_since": None,
+        "closed_before": None,
         "include_archived": False,
     }
     by_id = {item["id"]: item for item in all_leaves["leaves"]}
@@ -1212,6 +1214,305 @@ def test_leaf_list_closed_sort_uses_finish_time_then_creation_order(
         ErrorCode.INVALID_ARGUMENT,
     )
     assert legacy_closed.details == {"field": "cursor"}
+
+
+def test_leaf_list_closed_window_tracks_current_finish_bounds_filters_and_cursor(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    review = tree.branch_add(root_id, title="Closed review")
+    other = tree.branch_add(root_id, title="Other work")
+    archived_branch = tree.branch_add(root_id, title="Archived delivery")
+    first_done = tree.leaf_add(review["id"], title="First delivery")
+    tie_done = tree.leaf_add(review["id"], title="TIE done")
+    tie_dropped = tree.leaf_add(review["id"], title="TIE dropped")
+    repeated = tree.leaf_add(review["id"], title="Finished again later")
+    late_done = tree.leaf_add(review["id"], title="Late delivery")
+    tree.leaf_add(review["id"], title="Open without a finish")
+    active_leaf = tree.leaf_add(review["id"], title="Active without a finish")
+    tree.leaf_claim(active_leaf["id"])
+    blocked_leaf = tree.leaf_add(review["id"], title="Blocked without a finish")
+    tree.leaf_block(blocked_leaf["id"], reason="Waiting")
+    reopened_leaf = tree.leaf_add(review["id"], title="Finished then reopened")
+    archived_leaf = tree.leaf_add(archived_branch["id"], title="Archived finished leaf")
+    other_done = tree.leaf_add(other["id"], title="Finished elsewhere")
+    promoted = tree.leaf_add(other["id"], title="Finished then promoted")
+
+    def finish(leaf: dict, outcome: str = "done") -> dict:
+        claim = tree.leaf_claim(leaf["id"])
+        return tree.leaf_finish(
+            leaf["id"],
+            claim_id=claim["claim_id"],
+            fence=claim["fence"],
+            outcome=outcome,
+        )
+
+    clock.advance(seconds=10)
+    c10 = finish(first_done)["closed_at"]
+    clock.advance(seconds=10)
+    c20 = finish(tie_done)["closed_at"]
+    assert finish(tie_dropped, "dropped")["closed_at"] == c20
+    assert finish(repeated)["closed_at"] == c20
+    clock.advance(seconds=10)
+    tree.leaf_reopen(repeated["id"])
+    c30 = finish(late_done)["closed_at"]
+    assert finish(other_done)["closed_at"] == c30
+    clock.advance(seconds=10)
+    c40 = finish(reopened_leaf)["closed_at"]
+    tree.leaf_reopen(reopened_leaf["id"])
+    clock.advance(seconds=10)
+    c50 = finish(repeated)["closed_at"]
+    clock.advance(seconds=5)
+    c55 = finish(promoted, "dropped")["closed_at"]
+    assert tree.leaf_promote(promoted["id"])["kind"] == "branch"
+    clock.advance(seconds=5)
+    c60 = finish(archived_leaf)["closed_at"]
+    tree.branch_archive(archived_branch["id"])
+    assert c10 == "2026-01-01T00:00:10.000Z"
+    assert c10 < c20 < c30 < c40 < c50 < c55 < c60
+
+    with sqlite3.connect(db_path) as conn:
+        events_before = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+        rows_before = conn.execute(
+            "SELECT id, updated_at, revision, archived_at FROM nodes ORDER BY id"
+        ).fetchall()
+
+    zeros = {status: 0 for status in ("open", "in_progress", "blocked", "done", "dropped")}
+    baseline = tree.leaf_list()
+    assert baseline["filters"]["closed_since"] is None
+    assert baseline["filters"]["closed_before"] is None
+    assert baseline["total_matches"] == 10
+    assert baseline["status_counts"] == {
+        **zeros,
+        "open": 2,
+        "in_progress": 1,
+        "blocked": 1,
+        "done": 5,
+        "dropped": 1,
+    }
+    assert promoted["id"] not in _ids(baseline)
+    assert archived_leaf["id"] not in _ids(baseline)
+    assert "claim_id" not in json.dumps(baseline)
+
+    # A lower-only or upper-only bound still excludes every leaf without a current finish.
+    upper_only = tree.leaf_list(closed_before=c20)
+    assert _ids(upper_only) == [first_done["id"]]
+    assert upper_only["filters"]["closed_before"] == c20
+    assert upper_only["filters"]["closed_since"] is None
+    assert _ids(tree.leaf_list(closed_since=c30)) == [
+        repeated["id"],
+        late_done["id"],
+        other_done["id"],
+    ]
+
+    # The window is [lower, upper): exact ties, reopened leaves and older finish events
+    # never broaden it. Only currently effective terminal finish times are compared.
+    ties = tree.leaf_list(closed_since=c20, closed_before=c30)
+    assert _ids(ties) == [tie_done["id"], tie_dropped["id"]]
+    assert ties["total_matches"] == 2
+    assert ties["status_counts"] == {**zeros, "done": 1, "dropped": 1}
+    assert ties["filters"]["closed_since"] == c20
+    assert ties["filters"]["closed_before"] == c30
+    assert _ids(tree.leaf_list(closed_since=c30, closed_before=c50)) == [
+        late_done["id"],
+        other_done["id"],
+    ]
+    assert _ids(tree.leaf_list(closed_since=c50, closed_before=c60)) == [repeated["id"]]
+    assert _ids(tree.leaf_list(closed_before=c60)) == [
+        first_done["id"],
+        tie_done["id"],
+        tie_dropped["id"],
+        repeated["id"],
+        late_done["id"],
+        other_done["id"],
+    ]
+    assert reopened_leaf["id"] not in _ids(tree.leaf_list(sort="closed", closed_before=c60))
+
+    # Explicit offsets normalize to UTC; sub-millisecond digits truncate before both bounds.
+    offset_window = tree.leaf_list(
+        closed_since="2026-01-01T08:00:20+08:00",
+        closed_before="2026-01-01T08:00:50+08:00",
+    )
+    assert _ids(offset_window) == [
+        tie_done["id"],
+        tie_dropped["id"],
+        late_done["id"],
+        other_done["id"],
+    ]
+    assert offset_window["filters"]["closed_since"] == c20
+    assert offset_window["filters"]["closed_before"] == c50
+    truncated = tree.leaf_list(
+        closed_since="2026-01-01T00:00:10.0009Z",
+        closed_before="2026-01-01T00:00:20.0009Z",
+    )
+    assert _ids(truncated) == [first_done["id"]]
+    assert truncated["filters"]["closed_since"] == c10
+    assert truncated["filters"]["closed_before"] == c20
+    assert _ids(tree.leaf_list(closed_before="2026-01-01T00:00:10.0009Z")) == []
+
+    # Archived leaves need the existing opt-in even when their finish is in the window.
+    assert _ids(tree.leaf_list(closed_since=c60)) == []
+    archived = tree.leaf_list(
+        closed_since=c60,
+        closed_before="2026-01-01T00:01:00.001Z",
+        include_archived=True,
+    )
+    assert _ids(archived) == [archived_leaf["id"]]
+    assert archived["leaves"][0]["archived"] is True
+    assert archived["leaves"][0]["closed_at"] == c60
+    assert _ids(tree.leaf_list(closed_before=c60, include_archived=True)) == _ids(
+        tree.leaf_list(closed_before=c60)
+    )
+    assert _ids(tree.leaf_list(closed_since=c30, include_archived=True)) == [
+        repeated["id"],
+        late_done["id"],
+        archived_leaf["id"],
+        other_done["id"],
+    ]
+
+    # Completion bounds AND-combine with every existing queue filter.
+    assert _ids(tree.leaf_list(closed_since=c20, closed_before=c30, status="done")) == [
+        tie_done["id"]
+    ]
+    assert _ids(
+        tree.leaf_list(closed_since=c20, closed_before=c30, statuses=["dropped", "done"])
+    ) == [tie_done["id"], tie_dropped["id"]]
+    assert _ids(tree.leaf_list(closed_since=c20, closed_before=c30, unclaimed=True)) == [
+        tie_done["id"],
+        tie_dropped["id"],
+    ]
+    assert _ids(tree.leaf_list(closed_before=c60, claimed_by="owner")) == []
+    assert _ids(tree.leaf_list(closed_before=c60, claimable=True)) == []
+    assert _ids(tree.leaf_list(closed_since=c20, closed_before=c30, title_contains="tie")) == [
+        tie_done["id"],
+        tie_dropped["id"],
+    ]
+    assert _ids(tree.leaf_list(closed_since=c30, closed_before=c50, branch_id=review["id"])) == [
+        late_done["id"]
+    ]
+    assert _ids(tree.leaf_list(closed_since=c10, closed_before=c60, updated_since=c20)) == [
+        tie_done["id"],
+        tie_dropped["id"],
+        repeated["id"],
+        late_done["id"],
+        other_done["id"],
+    ]
+    assert _ids(tree.leaf_list(closed_since=c10, closed_before=c60, updated_before=c20)) == [
+        first_done["id"]
+    ]
+
+    # Pagination uses the filtered set before slicing; counts cover every match, not the page.
+    first_page = tree.leaf_list(closed_since=c10, closed_before=c60, limit=2)
+    assert _ids(first_page) == [first_done["id"], tie_done["id"]]
+    assert first_page["total_matches"] == 6
+    assert first_page["status_counts"] == {**zeros, "done": 5, "dropped": 1}
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor
+    second_page = tree.leaf_list(
+        closed_since="2026-01-01T08:00:10+08:00",
+        closed_before="2026-01-01T08:01:00+08:00",
+        limit=3,
+        cursor=cursor,
+    )
+    assert _ids(second_page) == [tie_dropped["id"], repeated["id"], late_done["id"]]
+    assert second_page["total_matches"] == 6
+    assert second_page["truncated"] is True
+    assert second_page["filters"]["closed_before"] == c60
+    third_page = tree.leaf_list(
+        closed_since=c10,
+        closed_before=c60,
+        limit=3,
+        cursor=second_page["next_cursor"],
+    )
+    assert _ids(third_page) == [other_done["id"]]
+    assert third_page["status_counts"] == first_page["status_counts"]
+    assert third_page["truncated"] is False
+    assert third_page["next_cursor"] is None
+    base = {
+        "closed_since": c10,
+        "closed_before": c60,
+        "limit": 2,
+        "cursor": cursor,
+    }
+    for changed in (
+        {"closed_since": None},
+        {"closed_since": c20},
+        {"closed_before": None},
+        {"closed_before": c50},
+    ):
+        mismatch = _expect_error(
+            lambda values={**base, **changed}: tree.leaf_list(**values),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+
+    sorted_matches = tree.leaf_list(
+        closed_since=c10, closed_before=c60, sort="closed", include_details=True
+    )
+    assert _ids(sorted_matches) == [
+        repeated["id"],
+        late_done["id"],
+        other_done["id"],
+        tie_done["id"],
+        tie_dropped["id"],
+        first_done["id"],
+    ]
+    details_page = tree.leaf_list(
+        closed_since=c10,
+        closed_before=c60,
+        sort="closed",
+        limit=1,
+        include_details=True,
+    )
+    assert _ids(details_page) == [repeated["id"]]
+    assert details_page["leaves"][0]["done_criteria"] is None
+    assert details_page["next_cursor"] is not None
+    plain_page = tree.leaf_list(
+        closed_since=c10,
+        closed_before=c60,
+        sort="closed",
+        limit=1,
+    )
+    assert "brief" not in plain_page["leaves"][0]
+    assert details_page["next_cursor"] == plain_page["next_cursor"]
+
+    equal = tree.leaf_list(closed_since=c30, closed_before=c30)
+    assert equal["leaves"] == []
+    assert equal["total_matches"] == 0
+    assert equal["status_counts"] == zeros
+    reverse = _expect_error(
+        lambda: tree.leaf_list(closed_since=c50, closed_before=c30),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert reverse.details == {"field": "closed_before"}
+    for field, invalid in (
+        ("closed_since", "2026-01-01T00:00:10"),
+        ("closed_before", "2026-01-01"),
+        ("closed_since", "20260101T000010Z"),
+        ("closed_before", "2026-01-01T00:00:10+08:00:00.123456"),
+        ("closed_since", "0001-01-01T00:00:00+08:00"),
+        ("closed_before", "9999-12-31T23:59:59-08:00"),
+        ("closed_since", ""),
+        ("closed_before", "2026-01-01T00:00:10Z\nextra"),
+        ("closed_since", True),
+        ("closed_before", 123),
+    ):
+        bad = _expect_error(
+            lambda name=field, value=invalid: tree.leaf_list(**{name: value}),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": field}
+
+    clock.advance(hours=24)
+    assert _ids(tree.leaf_list(closed_since=c20, closed_before=c30)) == _ids(ties)
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == events_before
+        assert (
+            conn.execute(
+                "SELECT id, updated_at, revision, archived_at FROM nodes ORDER BY id"
+            ).fetchall()
+            == rows_before
+        )
 
 
 def test_leaf_list_includes_direct_parent_branch_title_in_scoped_and_paged_views(

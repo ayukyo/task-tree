@@ -319,6 +319,29 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     leaves.add_argument(
+        "--closed-since",
+        default=None,
+        metavar="TIMESTAMP",
+        help=(
+            "Keep currently done or dropped leaves whose derived closed_at is at or "
+            "after this ISO 8601 timestamp with an explicit UTC offset; input is "
+            "truncated to milliseconds before comparison. Combines with --closed-before "
+            "as a half-open [closed_since, closed_before) window. Excludes leaves without "
+            "a current terminal finish and does not change stored times."
+        ),
+    )
+    leaves.add_argument(
+        "--closed-before",
+        default=None,
+        metavar="TIMESTAMP",
+        help=(
+            "Keep currently done or dropped leaves whose derived closed_at is strictly "
+            "before this ISO 8601 timestamp with an explicit UTC offset; input is "
+            "truncated to milliseconds before comparison. Excludes leaves without a "
+            "current terminal finish and does not inspect claim expiry or change times."
+        ),
+    )
+    leaves.add_argument(
         "--sort",
         choices=("created", "updated", "updated_asc", "title", "closed"),
         default="created",
@@ -1016,6 +1039,10 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"updated_since={filters['updated_since']}")
     if filters["updated_before"] is not None:
         selected.append(f"updated_before={filters['updated_before']}")
+    if filters["closed_since"] is not None:
+        selected.append(f"closed_since={filters['closed_since']}")
+    if filters["closed_before"] is not None:
+        selected.append(f"closed_before={filters['closed_before']}")
     if filters["include_archived"]:
         selected.append("include_archived=true")
     if payload["sort"] != "created":
@@ -1690,6 +1717,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     title_contains=args.title_contains,
                     updated_since=args.updated_since,
                     updated_before=args.updated_before,
+                    closed_since=args.closed_since,
+                    closed_before=args.closed_before,
                     limit=args.limit,
                     cursor=args.cursor,
                     include_archived=args.include_archived,

@@ -1331,6 +1331,8 @@ class TaskTree:
         title_contains: str | None = None,
         updated_since: str | None = None,
         updated_before: str | None = None,
+        closed_since: str | None = None,
+        closed_before: str | None = None,
         limit: int = DEFAULT_LEAF_LIST_LIMIT,
         cursor: str | None = None,
         include_archived: bool = False,
@@ -1384,6 +1386,15 @@ class TaskTree:
         milliseconds before comparison and echoed normalized to UTC at millisecond
         precision. Equal bounds select no leaves; a lower bound later than the upper
         bound is rejected. They do not inspect claim expiry or alter any stored time.
+        Optional closed_since (inclusive) and closed_before (exclusive) similarly
+        restrict the leaf's current derived closed_at to a half-open UTC window.
+        Only currently done or dropped leaves with a latest finish event can match;
+        open, in-progress, blocked, reopened and promoted nodes never match, even
+        when they have an older finish event. Either bound alone excludes leaves
+        without closed_at. They use the same offset-required ISO 8601 parsing,
+        millisecond truncation, normalized UTC echo and reversed-bound rejection,
+        do not inspect claim expiry or alter stored times, and AND-combine with
+        all other filters before sorting, pagination and status_counts.
         Page size is not part of the cursor binding.
         include_details=True is an opt-in projection of the current result page:
         each item also carries its stored brief and done_criteria verbatim, without
@@ -1447,6 +1458,18 @@ class TaskTree:
                 "updated_since must not be later than updated_before.",
                 details={"field": "updated_before"},
             )
+        closed_since_value = _normalize_time_bound(closed_since, "closed_since")
+        closed_before_value = _normalize_time_bound(closed_before, "closed_before")
+        if (
+            closed_since_value is not None
+            and closed_before_value is not None
+            and closed_since_value > closed_before_value
+        ):
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "closed_since must not be later than closed_before.",
+                details={"field": "closed_before"},
+            )
         include_archived = require_bool(include_archived, "include_archived")
         sort_value = require_choice(
             sort, "sort", ("created", "updated", "updated_asc", "title", "closed")
@@ -1466,6 +1489,8 @@ class TaskTree:
             "title_contains": title_fold,
             "updated_since": updated_since_value,
             "updated_before": updated_before_value,
+            "closed_since": closed_since_value,
+            "closed_before": closed_before_value,
             "include_archived": include_archived,
             "sort": sort_value,
         }
@@ -1589,6 +1614,18 @@ class TaskTree:
                     continue
                 if updated_before_value is not None and row["updated_at"] >= updated_before_value:
                     continue
+                closed_at = (
+                    finish_times.get(row["id"])
+                    if row["effective_status"] in TERMINAL_STATUSES
+                    else None
+                )
+                if closed_since_value is not None or closed_before_value is not None:
+                    if closed_at is None:
+                        continue
+                    if closed_since_value is not None and closed_at < closed_since_value:
+                        continue
+                    if closed_before_value is not None and closed_at >= closed_before_value:
+                        continue
                 item = {
                     "id": row["id"],
                     "parent_id": row["parent_id"],
@@ -1600,11 +1637,7 @@ class TaskTree:
                     "archived": archived,
                     "active_claim": claim,
                     "updated_at": row["updated_at"],
-                    "closed_at": (
-                        finish_times.get(row["id"])
-                        if row["effective_status"] in TERMINAL_STATUSES
-                        else None
-                    ),
+                    "closed_at": closed_at,
                 }
                 matches.append(item)
 
@@ -1646,6 +1679,8 @@ class TaskTree:
                     "title_contains": title_value,
                     "updated_since": updated_since_value,
                     "updated_before": updated_before_value,
+                    "closed_since": closed_since_value,
+                    "closed_before": closed_before_value,
                     "include_archived": include_archived,
                 },
                 "sort": sort_value,

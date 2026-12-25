@@ -2,7 +2,7 @@
 
 本文件记录 task-tree 当前**已实装**的开发、测试、CLI 与 MCP 用法。产品边界以 [需求文档](requirements.md) 为准，接口与数据模型以 [架构文档](architecture.md) 为准，宿主实测状态见 [兼容性记录](compat.md)。
 
-> 当前实现进度：**`v0.64.0`** 为只读叶子工作队列增加当前终态完成时间窗筛选：`leaf_list`、CLI `leaves` 与 MCP `leaf_list` 的可选 `closed_since` / `closed_before`（CLI `--closed-since` / `--closed-before`）按当前 `done`/`dropped` 叶自身派生 `closed_at` 的 UTC 毫秒半开窗筛选，严格校验/规范化边界并绑定游标；不命中重开、升格或仅历史完成，不改时间、认领、默认页或详情投影。仍是只读、29 个 MCP 工具、schema v3。当前实现已发布为 [v0.64.0](https://github.com/ayukyo/task-tree/actions/workflows/release.yml)，发布证据见 [v0.64.0 发布验证记录](evidence/v0.64.0-release-verification.md)。
+> 当前实现进度：**`v0.64.0`** 为只读叶子工作队列增加当前终态完成时间窗筛选：`leaf_list`、CLI `leaves` 与 MCP `leaf_list` 的可选 `closed_since` / `closed_before`（CLI `--closed-since` / `--closed-before`）按当前 `done`/`dropped` 叶自身派生 `closed_at` 的 UTC 毫秒半开窗筛选，严格校验/规范化边界并绑定游标；不命中重开、升格或仅历史完成，不改时间、认领、默认页或详情投影。仍是只读、29 个 MCP 工具、schema v3。当前实现已发布为 [v0.64.0](https://github.com/ayukyo/task-tree/actions/runs/51825741041)，发布证据见 [v0.64.0 发布验证记录](evidence/v0.64.0-release-verification.md)。
 >
 > **`v0.13.0`（历史版本）** 为知识搜索增加可选类型分面；`v0.12.0` 新增只读修订目录 `revisions`；`v0.11.0` 新增只读文档正文 `doc`；`v0.10.0` 新增只读节点上下文 `show`。
 

@@ -109,6 +109,7 @@ EXPECTED_PARAMETERS = {
         "updated_before",
         "closed_since",
         "closed_before",
+        "lease_expires_before",
         "limit",
         "cursor",
         "include_archived",
@@ -1294,6 +1295,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "updated_before": None,
             "closed_since": None,
             "closed_before": None,
+            "lease_expires_before": None,
             "include_archived": False,
         }
         item = active["leaves"][0]
@@ -1323,6 +1325,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "updated_before": None,
             "closed_since": None,
             "closed_before": None,
+            "lease_expires_before": None,
             "include_archived": False,
         }
         serialized = json.dumps(active)
@@ -4187,6 +4190,195 @@ def test_leaf_list_closed_window_through_mcp(tmp_path: Path) -> None:
             for table in ("nodes", "claims", "outputs", "sediments", "events")
         }
     assert after == counts
+
+
+def test_leaf_list_lease_expiry_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(
+                seconds=100
+            )
+
+        def now(self) -> datetime:
+            return self.current
+
+        def advance(self, **delta: float) -> None:
+            self.current += timedelta(**delta)
+
+    clock = SeedClock()
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Lease expiry MCP")
+        early = tree.leaf_add(branch["id"], title="Charlie early")
+        boundary = tree.leaf_add(branch["id"], title="Alpha boundary")
+        late = tree.leaf_add(branch["id"], title="Bravo late")
+        expired = tree.leaf_add(branch["id"], title="Already expired")
+        released = tree.leaf_add(branch["id"], title="Already released")
+        unclaimed = tree.leaf_add(branch["id"], title="Never claimed")
+        tree.leaf_claim(early["id"], lease_seconds=3600)
+        tree.leaf_claim(boundary["id"], lease_seconds=7200)
+        tree.leaf_claim(late["id"], lease_seconds=10800)
+        tree.leaf_claim(expired["id"], lease_seconds=60)
+        released_claim = tree.leaf_claim(released["id"], lease_seconds=14400)
+        tree.leaf_release(
+            released["id"],
+            claim_id=released_claim["claim_id"],
+            fence=released_claim["fence"],
+        )
+        clock.advance(seconds=61)
+
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-lease-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        baseline = _success(await call("leaf_list"))["data"]
+        assert baseline["filters"]["lease_expires_before"] is None
+        by_id = {item["id"]: item for item in baseline["leaves"]}
+        assert by_id[expired["id"]]["active_claim"] is None
+        assert by_id[released["id"]]["active_claim"] is None
+        assert by_id[unclaimed["id"]]["active_claim"] is None
+        assert {
+            by_id[expired["id"]]["effective_status"],
+            by_id[released["id"]]["effective_status"],
+            by_id[unclaimed["id"]]["effective_status"],
+        } == {"open"}
+        early_expires = by_id[early["id"]]["active_claim"]["expires_at"]
+        boundary_expires = by_id[boundary["id"]]["active_claim"]["expires_at"]
+        late_expires = by_id[late["id"]]["active_claim"]["expires_at"]
+        assert early_expires < boundary_expires < late_expires
+
+        def plus_eight(timestamp: str) -> str:
+            parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            return parsed.astimezone(timezone(timedelta(hours=8))).isoformat(
+                timespec="milliseconds"
+            )
+
+        due = _success(await call("leaf_list", lease_expires_before=plus_eight(boundary_expires)))[
+            "data"
+        ]
+        assert [item["id"] for item in due["leaves"]] == [early["id"]]
+        assert due["filters"]["lease_expires_before"] == boundary_expires
+        assert due["filters"]["closed_before"] is None
+        assert due["total_matches"] == 1
+        assert due["status_counts"] == {
+            "open": 0,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        encoded = json.dumps(due)
+        assert "claim_id" not in encoded
+        assert '"fence"' not in encoded
+        for hidden in (boundary["id"], late["id"], expired["id"], released["id"], unclaimed["id"]):
+            assert hidden not in encoded
+
+        late_after = late_expires[:-4] + "001Z"
+        all_cutoff = plus_eight(late_after)
+        all_due = _success(await call("leaf_list", lease_expires_before=all_cutoff))["data"]
+        assert [item["id"] for item in all_due["leaves"]] == [
+            early["id"],
+            boundary["id"],
+            late["id"],
+        ]
+        assert all_due["filters"]["lease_expires_before"] == late_after
+        assert all_due["total_matches"] == 3
+        assert all_due["status_counts"] == {**due["status_counts"], "in_progress": 3}
+
+        # The cutoff AND-combines with existing filters before sorting/counts.
+        def bounded(**filters: Any) -> Any:
+            return call("leaf_list", lease_expires_before=all_cutoff, **filters)
+
+        assert _success(await bounded(status="open"))["data"]["leaves"] == []
+        assert _success(await bounded(status="in_progress"))["data"]["total_matches"] == 3
+        assert _success(await bounded(claimed_by="seed"))["data"]["total_matches"] == 3
+        assert _success(await bounded(claimed_by="someone-else"))["data"]["leaves"] == []
+        assert _success(await bounded(unclaimed=True))["data"]["leaves"] == []
+        assert _success(await bounded(claimable=True))["data"]["leaves"] == []
+        assert [
+            item["id"]
+            for item in _success(await bounded(title_contains="BOUNDARY"))["data"]["leaves"]
+        ] == [boundary["id"]]
+        assert (
+            _success(await bounded(branch_id=branch["id"], sort="title"))["data"]["total_matches"]
+            == 3
+        )
+
+        first_page = _success(await bounded(sort="title", limit=1))["data"]
+        assert [item["id"] for item in first_page["leaves"]] == [boundary["id"]]
+        assert first_page["truncated"] is True
+        assert first_page["total_matches"] == 3
+        assert first_page["status_counts"] == all_due["status_counts"]
+        resumed = _success(
+            await call(
+                "leaf_list",
+                lease_expires_before=late_after,
+                sort="title",
+                limit=2,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert [item["id"] for item in resumed["leaves"]] == [late["id"], early["id"]]
+        assert resumed["next_cursor"] is None
+        assert resumed["total_matches"] == 3
+        assert resumed["filters"]["lease_expires_before"] == late_after
+        for changed in (
+            {"lease_expires_before": boundary_expires},
+            {"lease_expires_before": None},
+        ):
+            mismatch = _error(
+                await call(
+                    "leaf_list",
+                    sort="title",
+                    limit=1,
+                    cursor=first_page["next_cursor"],
+                    **changed,
+                ),
+                "INVALID_ARGUMENT",
+            )
+            assert mismatch["error"]["details"] == {"field": "cursor"}
+        for invalid in (
+            "2026-01-01T00:00:00",
+            "2026-01-01",
+            "20260101T000000Z",
+            "9999-12-31T23:59:59-08:00",
+            "",
+            "2026-01-01T00:00:00Z\nextra",
+        ):
+            robust = _error(
+                await call("leaf_list", lease_expires_before=invalid), "INVALID_ARGUMENT"
+            )
+            assert robust["error"]["details"] == {"field": "lease_expires_before"}
+        # Reads do not release expired records or renew the active leases.
+        await call("leaf_list", lease_expires_before=all_cutoff)
+
+    _run(scenario())
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == counts
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
 
 
 def test_closed_at_terminal_readback_through_real_stdio(tmp_path: Path) -> None:

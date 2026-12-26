@@ -342,6 +342,18 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     leaves.add_argument(
+        "--lease-expires-before",
+        default=None,
+        metavar="TIMESTAMP",
+        help=(
+            "Keep leaves whose current active claim expires strictly before this "
+            "ISO 8601 timestamp with an explicit UTC offset; input is truncated to "
+            "milliseconds before comparison. Already expired or released claims are "
+            "not active and never match, and leaves without an active claim are "
+            "excluded. This is a read-only upper-bound filter, not a lease renewal."
+        ),
+    )
+    leaves.add_argument(
         "--sort",
         choices=("created", "updated", "updated_asc", "title", "closed", "closed_asc"),
         default="created",
@@ -369,7 +381,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Opaque next_cursor from a previous leaves response. Repeat equivalent "
             "filters (title text is compared after the same final Unicode "
-            "NFKC→casefold→NFKC fold; update bounds are compared normalized to UTC), "
+            "NFKC→casefold→NFKC fold; time bounds are compared normalized to UTC), "
             "unclaimed, claimable, branch, include-archived option "
             "and sort; changing them requires starting again."
         ),
@@ -1044,6 +1056,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"closed_since={filters['closed_since']}")
     if filters["closed_before"] is not None:
         selected.append(f"closed_before={filters['closed_before']}")
+    if filters["lease_expires_before"] is not None:
+        selected.append(f"lease_expires_before={filters['lease_expires_before']}")
     if filters["include_archived"]:
         selected.append("include_archived=true")
     if payload["sort"] != "created":
@@ -1720,6 +1734,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     updated_before=args.updated_before,
                     closed_since=args.closed_since,
                     closed_before=args.closed_before,
+                    lease_expires_before=args.lease_expires_before,
                     limit=args.limit,
                     cursor=args.cursor,
                     include_archived=args.include_archived,

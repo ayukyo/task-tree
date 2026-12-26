@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.66.0 按当前有效认领租约到期上界筛选（2026-12-27）
+
+`v0.66.0` 为只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 增加可选 `lease_expires_before`（CLI `--lease-expires-before`）。值为带显式 UTC 偏移或 `Z` 的 ISO 8601 时间，先截断到毫秒再规范化为 UTC；仅当前有效认领 `expires_at < boundary` 的叶命中，等于边界、从未认领、凭证已释放或租约已到期不命中；省略或 `null` 不限制。响应 `filters.lease_expires_before` 为规范化 UTC 毫秒字符串或 `null`，边界绑定续页游标。它只读已有租约，不认领、不续租、不释放、不修改租约；当前有效性沿用只读快照的当前时钟判断，不调时、不写时钟或租约。不改既有字段、排序或其他写路径，不新增表、迁移、事件、工具，仍为 29 个工具、schema v3。本版没有新增宿主版本声明；本地与分发验证、宿主文件同步、真实树回填和证据边界见 [v0.66.0 发布验证记录](evidence/v0.66.0-release-verification.md)。
+
 ### v0.65.0 叶子工作队列最早完成优先排序（2026-12-26）
 
 `v0.65.0` 为只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 的 `sort` 新增 `closed_asc`。全部既有筛选按 AND 应用后，当前有效状态为 `done`/`dropped` 且叶自身派生 `closed_at` 非空的记录按完成时间升序置前，其余记录按原创建顺序列后；同值与尾组保留稳定创建顺序，是独立的升序排序而非反转 `closed`。不改 `created`/`updated`/`updated_asc`/`title` 行为，不新增参数、字段、表、迁移、事件、工具或写入，仍为 29 个工具、schema v3。本版没有新增宿主版本声明；本地与分发验证、宿主文件同步、真实树回填和证据边界见 [v0.65.0 发布验证记录](evidence/v0.65.0-release-verification.md)。

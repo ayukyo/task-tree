@@ -88,6 +88,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "updated_before": None,
         "closed_since": None,
         "closed_before": None,
+        "lease_expires_before": None,
         "include_archived": False,
     }
     by_id = {item["id"]: item for item in all_leaves["leaves"]}
@@ -221,6 +222,176 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
 
     with sqlite3.connect(db_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+
+
+def test_leaf_list_lease_expiry_cutoff_tracks_active_claims_filters_and_binds_cursor(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Lease expiry review")
+    early = tree.leaf_add(branch["id"], title="Charlie early")
+    boundary = tree.leaf_add(branch["id"], title="Alpha boundary")
+    late = tree.leaf_add(branch["id"], title="Bravo late")
+    expired = tree.leaf_add(branch["id"], title="Already expired")
+    released = tree.leaf_add(branch["id"], title="Already released")
+    unclaimed = tree.leaf_add(branch["id"], title="Never claimed")
+    tree.leaf_claim(early["id"], lease_seconds=120)
+    tree.leaf_claim(boundary["id"], lease_seconds=180)
+    tree.leaf_claim(late["id"], lease_seconds=240)
+    tree.leaf_claim(expired["id"], lease_seconds=60)
+    released_claim = tree.leaf_claim(released["id"], lease_seconds=90)
+    tree.leaf_release(
+        released["id"],
+        claim_id=released_claim["claim_id"],
+        fence=released_claim["fence"],
+    )
+    clock.advance(seconds=60)
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, fence FROM claims ORDER BY id"
+        ).fetchall()
+        nodes_before = conn.execute(
+            "SELECT id, status, updated_at, revision FROM nodes ORDER BY id"
+        ).fetchall()
+
+    baseline = tree.leaf_list()
+    assert baseline["filters"]["lease_expires_before"] is None
+    by_id = {item["id"]: item for item in baseline["leaves"]}
+    assert by_id[early["id"]]["active_claim"]["expires_at"] == "2026-01-01T00:02:00.000Z"
+    assert by_id[expired["id"]]["active_claim"] is None
+    assert by_id[released["id"]]["active_claim"] is None
+    assert by_id[unclaimed["id"]]["active_claim"] is None
+    assert {
+        by_id[expired["id"]]["effective_status"],
+        by_id[released["id"]]["effective_status"],
+    } == {"open"}
+
+    # The bound is exclusive and normalized; expired or released claims are not active.
+    cutoff = "2026-01-01T08:03:00+08:00"
+    due = tree.leaf_list(lease_expires_before=cutoff)
+    assert _ids(due) == [early["id"]]
+    assert due["filters"]["lease_expires_before"] == "2026-01-01T00:03:00.000Z"
+    assert due["total_matches"] == 1
+    assert due["status_counts"] == {
+        "open": 0,
+        "in_progress": 1,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert _ids(tree.leaf_list(lease_expires_before="2026-01-01T00:02:00.0009Z")) == []
+    assert _ids(tree.leaf_list(lease_expires_before="2026-01-01T00:02:00.001Z")) == [early["id"]]
+
+    all_due = tree.leaf_list(lease_expires_before="2026-01-01T08:04:00.001+08:00")
+    assert _ids(all_due) == [early["id"], boundary["id"], late["id"]]
+    assert all_due["filters"]["lease_expires_before"] == "2026-01-01T00:04:00.001Z"
+    assert all_due["total_matches"] == 3
+    assert all_due["status_counts"] == {**due["status_counts"], "in_progress": 3}
+    assert _ids(tree.leaf_list(lease_expires_before="2026-01-01T00:00:00Z")) == []
+
+    # The lease bound AND-combines with existing filters before sorting and counts.
+    def bounded(**filters):
+        return tree.leaf_list(
+            lease_expires_before="2026-01-01T08:04:00.001+08:00",
+            **filters,
+        )
+
+    assert _ids(bounded(status="open")) == []
+    assert _ids(bounded(status="in_progress")) == [early["id"], boundary["id"], late["id"]]
+    assert _ids(bounded(claimed_by="owner")) == [early["id"], boundary["id"], late["id"]]
+    assert _ids(bounded(claimed_by="someone-else")) == []
+    assert _ids(bounded(unclaimed=True)) == []
+    assert _ids(bounded(claimable=True)) == []
+    assert _ids(bounded(title_contains="BOUNDARY")) == [boundary["id"]]
+    assert _ids(bounded(branch_id=branch["id"], sort="title")) == [
+        boundary["id"],
+        late["id"],
+        early["id"],
+    ]
+    titled = bounded(sort="title")
+    assert titled["sort"] == "title"
+    assert titled["total_matches"] == 3
+    assert titled["status_counts"] == {**due["status_counts"], "in_progress": 3}
+
+    first_page = bounded(sort="title", limit=1)
+    assert _ids(first_page) == [boundary["id"]]
+    assert first_page["truncated"] is True
+    assert first_page["total_matches"] == 3
+    second_page = tree.leaf_list(
+        lease_expires_before="2026-01-01T08:04:00.001+08:00",
+        sort="title",
+        limit=2,
+        cursor=first_page["next_cursor"],
+    )
+    assert _ids(second_page) == [late["id"], early["id"]]
+    assert second_page["truncated"] is False
+    assert second_page["next_cursor"] is None
+    assert second_page["total_matches"] == 3
+    assert second_page["status_counts"] == titled["status_counts"]
+    for changed in (
+        {"lease_expires_before": "2026-01-01T00:03:00.001Z"},
+        {"lease_expires_before": None},
+    ):
+        mismatch = _expect_error(
+            lambda changed_filters=changed: tree.leaf_list(
+                sort="title",
+                limit=1,
+                cursor=first_page["next_cursor"],
+                **changed_filters,
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+
+    for invalid in (
+        "2026-01-01T00:04:00",
+        "2026-01-01",
+        "20260101T000400Z",
+        "9999-12-31T23:59:59-08:00",
+        "",
+        "2026-01-01T00:04:00Z\nextra",
+        True,
+        123,
+    ):
+        bad = _expect_error(
+            lambda value=invalid: tree.leaf_list(lease_expires_before=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "lease_expires_before"}
+
+    # Listing is read-only for claims and nodes, and expiry alone revokes eligibility.
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == counts
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, fence FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
+        assert (
+            conn.execute(
+                "SELECT id, status, updated_at, revision FROM nodes ORDER BY id"
+            ).fetchall()
+            == nodes_before
+        )
+    clock.advance(seconds=181)
+    after_expiry = tree.leaf_list(lease_expires_before="2026-01-01T00:10:00Z")
+    assert after_expiry["leaves"] == []
+    assert after_expiry["total_matches"] == 0
+    assert set(after_expiry["status_counts"].values()) == {0}
+    with sqlite3.connect(db_path) as conn:
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, fence FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
 
 
 def test_leaf_list_status_counts_cover_filtered_matches_across_views(

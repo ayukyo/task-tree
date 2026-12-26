@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -94,6 +95,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "updated_before": None,
         "closed_since": None,
         "closed_before": None,
+        "lease_expires_before": None,
         "include_archived": False,
     }
 
@@ -128,6 +130,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "updated_before": None,
         "closed_since": None,
         "closed_before": None,
+        "lease_expires_before": None,
         "include_archived": False,
     }
     assert (
@@ -771,6 +774,7 @@ def test_leaves_unclaimed_json_human_cursor_and_read_only(workspace, db_path, ca
         "updated_before": None,
         "closed_since": None,
         "closed_before": None,
+        "lease_expires_before": None,
         "include_archived": False,
     }
     assert [leaf["id"] for leaf in payload["leaves"]] == [
@@ -902,6 +906,7 @@ def test_leaves_claimable_json_human_cursor_and_read_only(workspace, db_path, ca
         "updated_before": None,
         "closed_since": None,
         "closed_before": None,
+        "lease_expires_before": None,
         "include_archived": False,
     }
     assert [leaf["id"] for leaf in payload["leaves"]] == [first["id"], second["id"]]
@@ -1514,6 +1519,191 @@ def test_leaves_closed_window_json_human_errors_and_cursor(workspace, db_path, c
         assert invalid["error"]["code"] == "INVALID_ARGUMENT"
         assert invalid["error"]["details"] == {"field": option.removeprefix("--").replace("-", "_")}
     assert _database_counts(db_path) == before_counts
+
+
+def test_leaves_lease_expiry_json_human_errors_cursor_and_read_only(
+    workspace, db_path, clock, capsys
+):
+    # Seed in the recent past so CLI's real clock observes the short lease as
+    # expired while the longer leases remain active.
+    clock.set(datetime.now(timezone.utc).replace(microsecond=0) - timedelta(seconds=100))
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Lease expiry CLI", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Lease expiry CLI review")
+        early = tree.leaf_add(branch["id"], title="Charlie early")
+        boundary = tree.leaf_add(branch["id"], title="Alpha boundary")
+        late = tree.leaf_add(branch["id"], title="Bravo late")
+        expired = tree.leaf_add(branch["id"], title="Already expired")
+        released = tree.leaf_add(branch["id"], title="Already released")
+        tree.leaf_add(branch["id"], title="Never claimed")
+        tree.leaf_claim(early["id"], lease_seconds=3600)
+        tree.leaf_claim(boundary["id"], lease_seconds=7200)
+        tree.leaf_claim(late["id"], lease_seconds=10800)
+        tree.leaf_claim(expired["id"], lease_seconds=60)
+        released_claim = tree.leaf_claim(released["id"], lease_seconds=14400)
+        tree.leaf_release(
+            released["id"],
+            claim_id=released_claim["claim_id"],
+            fence=released_claim["fence"],
+        )
+        clock.advance(seconds=61)
+    with sqlite3.connect(db_path) as conn:
+        before_counts = _database_counts(db_path)
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+
+    def plus_eight(timestamp: str) -> str:
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        return parsed.astimezone(timezone(timedelta(hours=8))).isoformat(timespec="milliseconds")
+
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    baseline = _json(capsys)
+    assert baseline["filters"]["lease_expires_before"] is None
+    by_id = {item["id"]: item for item in baseline["leaves"]}
+    assert by_id[expired["id"]]["active_claim"] is None
+    assert by_id[released["id"]]["active_claim"] is None
+    early_expires = by_id[early["id"]]["active_claim"]["expires_at"]
+    boundary_expires = by_id[boundary["id"]]["active_claim"]["expires_at"]
+    late_expires = by_id[late["id"]]["active_claim"]["expires_at"]
+    assert early_expires < boundary_expires < late_expires
+    cutoff = plus_eight(boundary_expires)
+
+    lease_args = ["--lease-expires-before", cutoff]
+    assert main(["leaves", str(workspace), *lease_args, "--json"]) == 0
+    due = _json(capsys)
+    assert [item["id"] for item in due["leaves"]] == [early["id"]]
+    assert due["total_matches"] == 1
+    assert due["status_counts"] == {
+        "open": 0,
+        "in_progress": 1,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert due["filters"]["lease_expires_before"] == boundary_expires
+    assert due["filters"]["closed_before"] is None
+    encoded = json.dumps(due)
+    assert "claim_id" not in encoded
+    assert '"fence"' not in encoded
+    for title in ("Alpha boundary", "Bravo late", "Already expired", "Already released"):
+        assert title not in encoded
+
+    assert main(["leaves", str(workspace), *lease_args]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert f"Filters: lease_expires_before={boundary_expires}" in human
+    assert "Charlie early" in human
+    assert "Alpha boundary" not in human
+    assert "Already expired" not in human
+    assert "Already released" not in human
+
+    late_after = late_expires[:-4] + "001Z"
+    all_cutoff = plus_eight(late_after)
+    assert main(["leaves", str(workspace), "--lease-expires-before", all_cutoff, "--json"]) == 0
+    all_due = _json(capsys)
+    assert [item["id"] for item in all_due["leaves"]] == [
+        early["id"],
+        boundary["id"],
+        late["id"],
+    ]
+    assert all_due["filters"]["lease_expires_before"] == late_after
+    assert all_due["total_matches"] == 3
+    assert all_due["status_counts"] == {**due["status_counts"], "in_progress": 3}
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--lease-expires-before",
+                all_cutoff,
+                "--sort",
+                "title",
+                "--limit",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first_page = _json(capsys)
+    assert [item["id"] for item in first_page["leaves"]] == [boundary["id"]]
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--lease-expires-before",
+                late_after,
+                "--sort",
+                "title",
+                "--limit",
+                "2",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second_page = _json(capsys)
+    assert [item["id"] for item in second_page["leaves"]] == [late["id"], early["id"]]
+    assert second_page["next_cursor"] is None
+    assert second_page["total_matches"] == 3
+    assert second_page["filters"]["lease_expires_before"] == late_after
+
+    for changed in (["--lease-expires-before", boundary_expires], []):
+        assert (
+            main(
+                [
+                    "leaves",
+                    str(workspace),
+                    *changed,
+                    "--sort",
+                    "title",
+                    "--limit",
+                    "1",
+                    "--cursor",
+                    cursor,
+                    "--json",
+                ]
+            )
+            == 1
+        )
+        mismatch = _json(capsys)
+        assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+
+    for value in (
+        "2026-01-01T00:00:00",
+        "2026-01-01",
+        "20260101T000000Z",
+        "9999-12-31T23:59:59-08:00",
+        "",
+        "2026-01-01T00:00:00Z\nextra",
+    ):
+        assert main(["leaves", str(workspace), "--lease-expires-before", value, "--json"]) == 1
+        invalid = _json(capsys)
+        assert invalid["error"]["code"] == "INVALID_ARGUMENT"
+        assert invalid["error"]["details"] == {"field": "lease_expires_before"}
+
+    assert _database_counts(db_path) == before_counts
+    with sqlite3.connect(db_path) as conn:
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
 
 
 def test_leaves_include_details_json_human_cursor_and_read_only(workspace, db_path, capsys):

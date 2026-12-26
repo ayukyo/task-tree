@@ -441,6 +441,10 @@ class TaskTreeMCPServer(MCPServer):
                 "half-open UTC window and keep only currently done or dropped leaves "
                 "with the corresponding latest finish. All bounds AND-combine with "
                 "other filters before sorting, pagination and status_counts. "
+                "lease_expires_before is an exclusive UTC upper bound on the current "
+                "active claim's expiry; already expired or released claims are not "
+                "active and leaves without an active claim never match. It does not "
+                "renew or release a claim and AND-combines with other filters. "
                 "Each item also carries closed_at: the "
                 "latest leaf.finished event time for currently done or dropped leaves, otherwise "
                 "null. Archived leaves and subtrees are hidden "
@@ -570,6 +574,20 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = None,
+            lease_expires_before: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only leaves whose current active claim expires strictly before "
+                        "this ISO 8601 timestamp with an explicit UTC offset. Input is "
+                        "truncated to milliseconds before comparison and echoed normalized "
+                        "to UTC. Already expired or released claims are not active and "
+                        "never match, even if their recorded expiry is earlier; leaves "
+                        "without an active claim are excluded. This is read-only and does "
+                        "not renew, release or alter a claim."
+                    )
+                ),
+            ] = None,
             limit: Annotated[
                 int, Field(description="Maximum leaves in this page (1-200; default 50).")
             ] = 50,
@@ -581,7 +599,8 @@ class TaskTreeMCPServer(MCPServer):
                         "normalized filters (title_contains allows query spellings with "
                         "the same final NFKC→casefold→NFKC fold; update bounds allow "
                         "offsets resolving to the same UTC instant; closed bounds likewise "
-                        "allow equivalent offsets and both must stay the same), unclaimed, "
+                        "allow equivalent offsets; lease_expires_before has the same "
+                        "normalization and must also stay the same), unclaimed, "
                         "claimable, include_archived and sort; changed context is rejected."
                     )
                 ),
@@ -633,6 +652,7 @@ class TaskTreeMCPServer(MCPServer):
                     updated_before=updated_before,
                     closed_since=closed_since,
                     closed_before=closed_before,
+                    lease_expires_before=lease_expires_before,
                     limit=limit,
                     cursor=cursor,
                     include_archived=include_archived,

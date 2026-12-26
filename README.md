@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.65.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.66.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.65.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.65.0" task-tree`.
+The version command should print `task-tree 0.66.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.66.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.65.0 (current stable).** The read-only `leaf_list`, CLI `leaves`, and same-named MCP tool add `closed_asc` to `sort`. It applies every existing filter first, then puts leaves whose current effective status is `done` or `dropped` and whose own derived `closed_at` is present first in ascending completion-time order, earliest finish first. Leaves without a derived `closed_at` follow in their original creation order. Tied leaves and the trailing group keep their stable creation order; this is a separate ascending sort mode, not a reversal of `closed`, and it does not alter `created`, `updated`, `updated_asc`, or `title` ordering, the matched set, counts, pagination, detail projection, or writes. The request and response use `sort=closed_asc`; the sort remains bound to the existing continuation cursor. This remains read-only with **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
+**v0.66.0 (current stable).** The read-only `leaf_list`, CLI `leaves`, and same-named MCP tool accept optional `lease_expires_before`. It keeps only leaves whose current effective claim has an `expires_at` strictly earlier than the supplied UTC millisecond boundary. Leaves with no effective claim—including never claimed, released, or expired leases—are excluded, as are claims expiring exactly at the boundary. Omit the option or pass `null` to disable it. The boundary must be ISO 8601 with an explicit UTC offset or `Z`, is truncated to milliseconds then normalized to UTC, combines with all other filters by AND before ordering, counts, and pagination, and is bound to the continuation cursor. This filter is read-only: it never claims, renews, releases, edits a lease, or changes the clock. It uses the existing read snapshot's current time to determine which leases are still effective; it does not change or refresh that clock. Existing fields, ordering, and writes are unchanged; there are still **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

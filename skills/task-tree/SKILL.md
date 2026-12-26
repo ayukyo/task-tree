@@ -7,20 +7,20 @@ description: 在 task-tree 任务树上协作推进长期项目：先读主干�
 
 ## 何时使用
 
-- 用户提到 task-tree、任务树，或当前工作区已有 `.task-tree/tree.db` 时使用。
-- 只是普通一次性问答，或用户没有要求、工作区也没有任务树时，不强行使用。
-- 这是独立的通用协作流程，不依赖 ICODE、工单、Git 或 PR。代码仓只是执行任务的地方，任务树不授权你访问其他系统。
+- 提到 task-tree、任务树，或工作区已有 `.task-tree/tree.db` 时使用。
+- 普通问答，或用户未要求且工作区无任务树时，不强行使用。
+- 独立的通用协作流程，不依赖 ICODE、工单、Git 或 PR。代码仓只是执行任务的地方，任务树不授权你访问其他系统。
 
 ## 树的含义
 
 - **主干 trunk**：项目共性底座——背景、术语、规范、架构与共享资料，持续修订。
-- **分支 branch**：持续存在的主题或职责域，可以继续分叉；分支没有“完成”状态，也不代表 Git 分支。
+- **分支 branch**：持续存在的主题或职责域，可以继续分叉；分支没有“完成”状态，不代表 Git 分支。
 - **叶子 leaf**：一个有边界、可认领、可完成或放弃的小任务。
 - **沉淀 sediment**：把叶子产出或文档修订中的可复用结论，连同来源记录到分支或主干；它不是代码合并，也不等于修改文档。
 
 ## 1. 先读树，再行动
 
-1. 先读 tree_overview；recent、scope/subtree_leaf_status_counts、leaf_statuses。leaf_list：按状态（可多选）、unclaimed=true（无有效认领）、claimable=true（未归档open）、sort=updated|updated_asc|title|closed|closed_asc、parent_title、title_contains、updated_since/before、closed_since/before（当前终态完成窗）、status_counts、include_details（默认省）。CLI：`task-tree overview`、`task-tree leaves`、`task-tree show --show-updated`、`task-tree doc`、`task-tree revisions`、`task-tree revision`、`task-tree history`。
+1. 先读 tree_overview；recent、scope/subtree_leaf_status_counts、leaf_statuses。leaf_list：按状态（可多选）、unclaimed=true（无有效认领）、claimable=true（未归档open）、sort=updated|updated_asc|title|closed|closed_asc、parent_title、title_contains、updated_since/before、closed_since/before（终态窗）、lease_expires_before（有效认领到期上界）、status_counts、include_details（默认省）。CLI：`task-tree overview`、`task-tree leaves`、`task-tree show --show-updated`、`task-tree doc`、`task-tree revisions`、`task-tree revision`、`task-tree history`。
 2. 检索用 `search`（CLI `task-tree search`）查节点、文档、摘要；`types`/`branch_id`/subtree先过滤。完整产出或沉淀按 ID 用 `output_get`/`sediment_get`（CLI `output`/`sediment`），不加载来源；归档隐藏。续页保留筛选、分支、分节与归档选项；可改 `limit`，换范围须重读。
 3. `node_get` 看 `ancestors`、`summary_document`。`doc_get` 读资料，`doc_excerpt` 按行读，`doc_find`（CLI `task-tree find`）定位；`context_lines`（0–5，默认0）加邻接预览。`doc_outline`（CLI `task-tree outline`）列 ATX/单行 Setext；级别先筛后分页；`section_end_line` 按全篇算，`parent_line_no` 为最近更低级父行；保守预览。`next_start_line` 续读同修订号，不替代正文；差异用 `doc_diff`。沉淀的 `source_doc_revision_id` 用 `doc_get(revision_id=...)`/`task-tree revision`。总览 `archived`/`dormant` 仅提示，后者可认领；`source_update.stale=true` 先重读。
 4. 优先复用已有分支与仍未完成的叶子。确实没有承载位置时再创建：

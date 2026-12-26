@@ -1333,6 +1333,7 @@ class TaskTree:
         updated_before: str | None = None,
         closed_since: str | None = None,
         closed_before: str | None = None,
+        lease_expires_before: str | None = None,
         limit: int = DEFAULT_LEAF_LIST_LIMIT,
         cursor: str | None = None,
         include_archived: bool = False,
@@ -1383,6 +1384,15 @@ class TaskTree:
         Cursors are bound to this list view and its normalized filters; reuse them
         only with the same effective filters, final title substring fold,
         unclaimed, claimable, include-archived option and sort.
+        Optional lease_expires_before keeps only leaves whose current active claim
+        has an expiry strictly before this ISO 8601 timestamp with an explicit UTC
+        offset. The bound is truncated to milliseconds and echoed normalized to UTC.
+        Claims that are already released or expired at the read instant are not
+        active and never match, even when their recorded expiry is earlier than the
+        bound. Leaves without an active claim are excluded; the bound alone is not a
+        lower bound. It does not renew, release or otherwise alter any claim and
+        AND-combines with all other filters before sorting, pagination and
+        status_counts.
         Optional updated_since (inclusive) and updated_before (exclusive) restrict
         each leaf's own updated_at to a half-open UTC window. Both bounds must be
         ISO 8601 timestamps with explicit UTC offsets. Inputs are truncated to
@@ -1463,6 +1473,9 @@ class TaskTree:
             )
         closed_since_value = _normalize_time_bound(closed_since, "closed_since")
         closed_before_value = _normalize_time_bound(closed_before, "closed_before")
+        lease_expires_before_value = _normalize_time_bound(
+            lease_expires_before, "lease_expires_before"
+        )
         if (
             closed_since_value is not None
             and closed_before_value is not None
@@ -1496,6 +1509,7 @@ class TaskTree:
             "updated_before": updated_before_value,
             "closed_since": closed_since_value,
             "closed_before": closed_before_value,
+            "lease_expires_before": lease_expires_before_value,
             "include_archived": include_archived,
             "sort": sort_value,
         }
@@ -1631,6 +1645,10 @@ class TaskTree:
                         continue
                     if closed_before_value is not None and closed_at >= closed_before_value:
                         continue
+                if lease_expires_before_value is not None and (
+                    claim is None or claim["expires_at"] >= lease_expires_before_value
+                ):
+                    continue
                 item = {
                     "id": row["id"],
                     "parent_id": row["parent_id"],
@@ -1690,6 +1708,7 @@ class TaskTree:
                     "updated_before": updated_before_value,
                     "closed_since": closed_since_value,
                     "closed_before": closed_before_value,
+                    "lease_expires_before": lease_expires_before_value,
                     "include_archived": include_archived,
                 },
                 "sort": sort_value,

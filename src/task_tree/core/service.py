@@ -1366,7 +1366,14 @@ class TaskTree:
         so the earliest current finish comes first and leaves without closed_at
         still follow. For either direction ties and the trailing order preserve
         creation order; the ascending direction is not a reversal of those tie
-        groups. Sorting happens before pagination. Each sort is a
+        groups. sort="lease_expires_asc" puts leaves with an active claim at the
+        read instant first, ascending by that claim's expiry, so the soonest
+        current expiry comes first. Leaves without an active claim, including
+        unclaimed, released or expired claims, follow in creation order. Ties
+        preserve creation order; the trailing group is not reversed. Only the
+        current active claim is considered, and this view does not renew, extend,
+        release or otherwise alter any claim or guarantee action before expiry.
+        Sorting happens before pagination. Each sort is a
         read-only view and writes no events. Every item includes parent_title, the
         current title of its direct parent branch, so an opaque parent_id does not
         require a separate node_get lookup when choosing work.
@@ -1490,7 +1497,15 @@ class TaskTree:
         sort_value = require_choice(
             sort,
             "sort",
-            ("created", "updated", "updated_asc", "title", "closed", "closed_asc"),
+            (
+                "created",
+                "updated",
+                "updated_asc",
+                "title",
+                "closed",
+                "closed_asc",
+                "lease_expires_asc",
+            ),
         )
         page_limit = require_int(
             limit,
@@ -1678,6 +1693,13 @@ class TaskTree:
             elif sort_value == "closed_asc":
                 matches.sort(
                     key=lambda item: (item["closed_at"] is None, item["closed_at"] or ""),
+                )
+            elif sort_value == "lease_expires_asc":
+                matches.sort(
+                    key=lambda item: (
+                        item["active_claim"] is None,
+                        item["active_claim"]["expires_at"] if item["active_claim"] else "",
+                    ),
                 )
             page = matches[offset : offset + page_limit]
             if include_details_value:

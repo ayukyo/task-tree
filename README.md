@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.66.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.67.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.66.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.66.0" task-tree`.
+The version command should print `task-tree 0.67.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.67.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.66.0 (current stable).** The read-only `leaf_list`, CLI `leaves`, and same-named MCP tool accept optional `lease_expires_before`. It keeps only leaves whose current effective claim has an `expires_at` strictly earlier than the supplied UTC millisecond boundary. Leaves with no effective claim—including never claimed, released, or expired leases—are excluded, as are claims expiring exactly at the boundary. Omit the option or pass `null` to disable it. The boundary must be ISO 8601 with an explicit UTC offset or `Z`, is truncated to milliseconds then normalized to UTC, combines with all other filters by AND before ordering, counts, and pagination, and is bound to the continuation cursor. This filter is read-only: it never claims, renews, releases, edits a lease, or changes the clock. It uses the existing read snapshot's current time to determine which leases are still effective; it does not change or refresh that clock. Existing fields, ordering, and writes are unchanged; there are still **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
+**v0.67.0 (current stable).** The read-only `leaf_list`, CLI `leaves --sort`, and same-named MCP tool add `lease_expires_asc`. After all existing filters, leaves with a current effective claim are placed first in ascending order of that claim's `expires_at`, so the soonest expiry comes first. Unclaimed leaves and leaves whose claims were released or have expired have no effective claim; they follow as one trailing group in creation order. Ties in expiry and the trailing group preserve creation order, and the trailing group is not reversed. Current validity follows the read-only snapshot's clock; the sort never claims, renews, extends, releases, or otherwise alters a claim, writes back the clock, or guarantees completion before expiry. Existing filters, fields, counts, pagination budget, `include_details`, and writes are unchanged; there are still **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

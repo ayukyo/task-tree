@@ -394,6 +394,289 @@ def test_leaf_list_lease_expiry_cutoff_tracks_active_claims_filters_and_binds_cu
         )
 
 
+def test_leaf_list_lease_expiry_sort_prioritizes_active_claims_and_keeps_ties_and_tail_stable(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Lease priority")
+    first_free = tree.leaf_add(branch["id"], title="First free", brief="Visible first")
+    late = tree.leaf_add(branch["id"], title="Late active", brief="Visible late")
+    tie_first = tree.leaf_add(branch["id"], title="Tie first", brief="Visible tie first")
+    released = tree.leaf_add(branch["id"], title="Released tail", brief="Visible released")
+    expired = tree.leaf_add(branch["id"], title="Expired tail", brief="Visible expired")
+    tie_second = tree.leaf_add(branch["id"], title="Tie second", brief="Visible tie second")
+    last_free = tree.leaf_add(branch["id"], title="Last free", brief="Visible last")
+    tree.leaf_claim(late["id"], lease_seconds=240)
+    tree.leaf_claim(tie_first["id"], lease_seconds=120)
+    released_claim = tree.leaf_claim(released["id"], lease_seconds=90)
+    tree.leaf_release(
+        released["id"],
+        claim_id=released_claim["claim_id"],
+        fence=released_claim["fence"],
+    )
+    tree.leaf_claim(expired["id"], lease_seconds=60)
+    tree.leaf_claim(tie_second["id"], lease_seconds=120)
+    clock.advance(seconds=60)
+    created_order = [
+        first_free["id"],
+        late["id"],
+        tie_first["id"],
+        released["id"],
+        expired["id"],
+        tie_second["id"],
+        last_free["id"],
+    ]
+
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+        nodes_before = conn.execute(
+            "SELECT id, status, updated_at, revision FROM nodes ORDER BY id"
+        ).fetchall()
+
+    # The public default stays creation order; the new view is opt-in.
+    baseline = tree.leaf_list()
+    assert baseline["sort"] == "created"
+    assert _ids(baseline) == created_order
+    by_id = {item["id"]: item for item in baseline["leaves"]}
+    assert by_id[expired["id"]]["active_claim"] is None
+    assert by_id[released["id"]]["active_claim"] is None
+    assert by_id[first_free["id"]]["active_claim"] is None
+    assert by_id[last_free["id"]]["active_claim"] is None
+    assert by_id[tie_first["id"]]["active_claim"]["expires_at"] == "2026-01-01T00:02:00.000Z"
+    assert by_id[tie_second["id"]]["active_claim"]["expires_at"] == "2026-01-01T00:02:00.000Z"
+    assert by_id[late["id"]]["active_claim"]["expires_at"] == "2026-01-01T00:04:00.000Z"
+
+    priority = tree.leaf_list(sort="lease_expires_asc")
+    assert priority["sort"] == "lease_expires_asc"
+    assert _ids(priority) == [
+        tie_first["id"],
+        tie_second["id"],
+        late["id"],
+        first_free["id"],
+        released["id"],
+        expired["id"],
+        last_free["id"],
+    ]
+    assert priority["total_matches"] == 7
+    assert priority["truncated"] is False
+    assert priority["next_cursor"] is None
+    assert priority["status_counts"] == {
+        "open": 4,
+        "in_progress": 3,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    encoded = json.dumps(priority)
+    assert "claim_id" not in encoded
+    assert '"fence"' not in encoded
+
+    # Existing filters still apply before stable sorting and the same counts.
+    assert _ids(tree.leaf_list(status="in_progress", sort="lease_expires_asc")) == [
+        tie_first["id"],
+        tie_second["id"],
+        late["id"],
+    ]
+    assert _ids(tree.leaf_list(claimed_by="owner", sort="lease_expires_asc")) == [
+        tie_first["id"],
+        tie_second["id"],
+        late["id"],
+    ]
+    # Expired and released claims are not active and therefore never rank first.
+    free_order = [first_free["id"], released["id"], expired["id"], last_free["id"]]
+    assert _ids(tree.leaf_list(unclaimed=True, sort="lease_expires_asc")) == free_order
+    assert _ids(tree.leaf_list(claimable=True, sort="lease_expires_asc")) == free_order
+    bounded = tree.leaf_list(lease_expires_before="2026-01-01T00:03:00Z", sort="lease_expires_asc")
+    assert _ids(bounded) == [tie_first["id"], tie_second["id"]]
+    assert bounded["status_counts"] == {**priority["status_counts"], "open": 0, "in_progress": 2}
+    assert _ids(tree.leaf_list(title_contains="TAIL", sort="lease_expires_asc")) == [
+        released["id"],
+        expired["id"],
+    ]
+
+    # Sorting happens before pagination; details project only the page and do not bind.
+    first_page = tree.leaf_list(sort="lease_expires_asc", limit=2)
+    assert _ids(first_page) == [tie_first["id"], tie_second["id"]]
+    assert first_page["total_matches"] == 7
+    assert first_page["status_counts"] == priority["status_counts"]
+    assert first_page["truncated"] is True
+    assert all("brief" not in item and "done_criteria" not in item for item in first_page["leaves"])
+    assert first_page["next_cursor"]
+    rest = tree.leaf_list(sort="lease_expires_asc", limit=5, cursor=first_page["next_cursor"])
+    assert _ids(rest) == [
+        late["id"],
+        first_free["id"],
+        released["id"],
+        expired["id"],
+        last_free["id"],
+    ]
+    assert rest["total_matches"] == 7
+    assert rest["truncated"] is False
+    assert rest["next_cursor"] is None
+    with_details = tree.leaf_list(
+        sort="lease_expires_asc",
+        limit=5,
+        cursor=first_page["next_cursor"],
+        include_details=True,
+    )
+    assert _ids(with_details) == _ids(rest)
+    assert with_details["leaves"][0]["brief"] == "Visible late"
+    assert with_details["leaves"][0]["done_criteria"] is None
+    assert [item["brief"].removeprefix("Visible ") for item in with_details["leaves"]] == [
+        "late",
+        "first",
+        "released",
+        "expired",
+        "last",
+    ]
+    assert all("brief" not in item for item in rest["leaves"])
+    for different_sort in ("created", "title", "closed_asc"):
+        mismatch = _expect_error(
+            lambda other=different_sort: tree.leaf_list(
+                sort=other, limit=2, cursor=first_page["next_cursor"]
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+    omitted = _expect_error(
+        lambda: tree.leaf_list(limit=2, cursor=first_page["next_cursor"]),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert omitted.details == {"field": "cursor"}
+    for invalid in ("lease_expires_desc", "expires_at", "", True, 1):
+        bad = _expect_error(
+            lambda value=invalid: tree.leaf_list(sort=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details["field"] == "sort"
+
+    # Listing, including later reads after time advances, changes no stored state.
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == counts
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
+        assert (
+            conn.execute(
+                "SELECT id, status, updated_at, revision FROM nodes ORDER BY id"
+            ).fetchall()
+            == nodes_before
+        )
+
+    # When equal-expiry claims expire together they both fall into the tail.
+    clock.advance(seconds=61)
+    after_ties_expired = tree.leaf_list(sort="lease_expires_asc")
+    assert _ids(after_ties_expired) == [
+        late["id"],
+        first_free["id"],
+        tie_first["id"],
+        released["id"],
+        expired["id"],
+        tie_second["id"],
+        last_free["id"],
+    ]
+    assert _ids(tree.leaf_list()) == created_order
+    with sqlite3.connect(db_path) as conn:
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == counts
+
+
+def test_leaf_list_lease_expiry_sort_places_publicly_finished_leaves_in_tail(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Finished lease priority")
+    done_leaf = tree.leaf_add(branch["id"], title="Done leaf")
+    dropped_leaf = tree.leaf_add(branch["id"], title="Dropped leaf")
+    free_leaf = tree.leaf_add(branch["id"], title="Free leaf")
+    active_leaf = tree.leaf_add(branch["id"], title="Active leaf")
+    done_claim = tree.leaf_claim(done_leaf["id"], lease_seconds=300)
+    tree.leaf_finish(
+        done_leaf["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    dropped_claim = tree.leaf_claim(dropped_leaf["id"], lease_seconds=240)
+    tree.leaf_finish(
+        dropped_leaf["id"],
+        claim_id=dropped_claim["claim_id"],
+        fence=dropped_claim["fence"],
+        outcome="dropped",
+    )
+    tree.leaf_claim(active_leaf["id"], lease_seconds=600)
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+
+    priority = tree.leaf_list(sort="lease_expires_asc")
+    assert _ids(priority) == [
+        active_leaf["id"],
+        done_leaf["id"],
+        dropped_leaf["id"],
+        free_leaf["id"],
+    ]
+    assert priority["total_matches"] == 4
+    assert priority["status_counts"] == {
+        "open": 1,
+        "in_progress": 1,
+        "blocked": 0,
+        "done": 1,
+        "dropped": 1,
+    }
+    by_id = {item["id"]: item for item in priority["leaves"]}
+    assert by_id[done_leaf["id"]]["active_claim"] is None
+    assert by_id[dropped_leaf["id"]]["active_claim"] is None
+    assert by_id[free_leaf["id"]]["active_claim"] is None
+    assert by_id[active_leaf["id"]]["active_claim"] is not None
+    assert _ids(tree.leaf_list(status="done", sort="lease_expires_asc")) == [done_leaf["id"]]
+    assert _ids(tree.leaf_list(status="dropped", sort="lease_expires_asc")) == [dropped_leaf["id"]]
+    assert _ids(tree.leaf_list(unclaimed=True, sort="lease_expires_asc")) == [
+        done_leaf["id"],
+        dropped_leaf["id"],
+        free_leaf["id"],
+    ]
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == counts
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
+
+
 def test_leaf_list_status_counts_cover_filtered_matches_across_views(
     tree: TaskTree, root_id: str, clock, db_path
 ) -> None:

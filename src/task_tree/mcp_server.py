@@ -436,6 +436,12 @@ class TaskTreeMCPServer(MCPServer):
                 "with dated leaves ascending, so the earliest finish comes first; leaves "
                 "without closed_at still follow, and ties and the trailing group preserve "
                 "creation order rather than reversing it. "
+                "sort='lease_expires_asc' puts leaves with a current active claim first, "
+                "ascending by that claim's expiry, so the soonest current expiry comes first; "
+                "leaves without an active claim, including unclaimed, released or expired "
+                "claims, follow in creation order. Ties and the trailing group preserve "
+                "creation order rather than reversing it. It only reads the claim active "
+                "at the read instant and never renews, extends or releases a claim. "
                 "updated_since/updated_before bound the leaf's own updated_at; "
                 "closed_since/closed_before bound its current derived closed_at as a "
                 "half-open UTC window and keep only currently done or dropped leaves "
@@ -609,7 +615,15 @@ class TaskTreeMCPServer(MCPServer):
                 bool, Field(description="Include archived leaves and leaves in archived subtrees.")
             ] = False,
             sort: Annotated[
-                Literal["created", "updated", "updated_asc", "title", "closed", "closed_asc"],
+                Literal[
+                    "created",
+                    "updated",
+                    "updated_asc",
+                    "title",
+                    "closed",
+                    "closed_asc",
+                    "lease_expires_asc",
+                ],
                 Field(
                     description=(
                         "Leaf order: created keeps stable creation order (default); updated sorts "
@@ -623,7 +637,10 @@ class TaskTreeMCPServer(MCPServer):
                         "for equal folded keys; closed puts terminal leaves first by latest terminal finish, descending, "
                         "closed_asc puts dated leaves first by that current finish ascending so the earliest comes first; "
                         "both then put leaves without closed_at last, and ties and the trailing group preserve "
-                        "creation order."
+                        "creation order; lease_expires_asc puts leaves with a current active claim first by "
+                        "expiry ascending, so the soonest expiry comes first, and leaves without an active claim "
+                        "follow in creation order; ties and the trailing group preserve creation order, and "
+                        "this read-only sort never renews, extends or releases a claim."
                     )
                 ),
             ] = "created",

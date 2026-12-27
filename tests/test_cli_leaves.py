@@ -1706,6 +1706,253 @@ def test_leaves_lease_expiry_json_human_errors_cursor_and_read_only(
         )
 
 
+def test_leaves_lease_expiry_sort_json_human_cursor_and_read_only(
+    workspace, db_path, clock, capsys
+):
+    # CLI reads use the real clock, so seed shortly in the past to distinguish
+    # current from already expired claims without sleeping.
+    clock.set(datetime.now(timezone.utc).replace(microsecond=0) - timedelta(seconds=100))
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Lease priority CLI", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Lease priority CLI review")
+        free_first = tree.leaf_add(branch["id"], title="First free")
+        late = tree.leaf_add(branch["id"], title="Late active")
+        released = tree.leaf_add(branch["id"], title="Released tail")
+        expired = tree.leaf_add(branch["id"], title="Expired tail")
+        fast = tree.leaf_add(branch["id"], title="Fast active")
+        free_last = tree.leaf_add(branch["id"], title="Last free")
+        tree.leaf_claim(late["id"], lease_seconds=1800)
+        released_claim = tree.leaf_claim(released["id"], lease_seconds=900)
+        tree.leaf_release(
+            released["id"],
+            claim_id=released_claim["claim_id"],
+            fence=released_claim["fence"],
+        )
+        tree.leaf_claim(expired["id"], lease_seconds=60)
+        tree.leaf_claim(fast["id"], lease_seconds=600)
+    created_order = [
+        free_first["id"],
+        late["id"],
+        released["id"],
+        expired["id"],
+        fast["id"],
+        free_last["id"],
+    ]
+    priority_order = [
+        fast["id"],
+        late["id"],
+        free_first["id"],
+        released["id"],
+        expired["id"],
+        free_last["id"],
+    ]
+    with sqlite3.connect(db_path) as conn:
+        before_counts = _database_counts(db_path)
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    baseline = _json(capsys)
+    assert baseline["sort"] == "created"
+    assert [leaf["id"] for leaf in baseline["leaves"]] == created_order
+    by_id = {leaf["id"]: leaf for leaf in baseline["leaves"]}
+    assert (
+        by_id[fast["id"]]["active_claim"]["expires_at"]
+        < by_id[late["id"]]["active_claim"]["expires_at"]
+    )
+    assert by_id[expired["id"]]["active_claim"] is None
+    assert by_id[released["id"]]["active_claim"] is None
+
+    assert main(["leaves", str(workspace), "--sort", "lease_expires_asc", "--json"]) == 0
+    priority = _json(capsys)
+    assert priority["sort"] == "lease_expires_asc"
+    assert [leaf["id"] for leaf in priority["leaves"]] == priority_order
+    assert priority["total_matches"] == 6
+    assert priority["status_counts"] == {
+        "open": 4,
+        "in_progress": 2,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    encoded = json.dumps(priority)
+    assert "claim_id" not in encoded
+    assert '"fence"' not in encoded
+
+    assert (
+        main(["leaves", str(workspace), "--sort", "lease_expires_asc", "--unclaimed", "--json"])
+        == 0
+    )
+    assert [leaf["id"] for leaf in _json(capsys)["leaves"]] == [
+        free_first["id"],
+        released["id"],
+        expired["id"],
+        free_last["id"],
+    ]
+
+    assert main(["leaves", str(workspace), "--sort", "lease_expires_asc"]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert "Filters: sort=lease_expires_asc" in human
+    positions = [
+        human.index(title)
+        for title in (
+            "Fast active",
+            "Late active",
+            "First free",
+            "Released tail",
+            "Expired tail",
+            "Last free",
+        )
+    ]
+    assert positions == sorted(positions)
+    assert "claimed by owner until " in human
+    assert "claim_id" not in human
+    assert "fence" not in human
+
+    assert (
+        main(["leaves", str(workspace), "--sort", "lease_expires_asc", "--limit", "1", "--json"])
+        == 0
+    )
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == [fast["id"]]
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "lease_expires_asc",
+                "--limit",
+                "4",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    resumed = _json(capsys)
+    assert [leaf["id"] for leaf in resumed["leaves"]] == [
+        late["id"],
+        free_first["id"],
+        released["id"],
+        expired["id"],
+    ]
+    assert resumed["total_matches"] == 6
+    assert resumed["status_counts"] == priority["status_counts"]
+    assert resumed["truncated"] is True
+    assert resumed["next_cursor"]
+    for different_sort in ("created", "title", "closed_asc"):
+        assert (
+            main(
+                [
+                    "leaves",
+                    str(workspace),
+                    "--sort",
+                    different_sort,
+                    "--limit",
+                    "4",
+                    "--cursor",
+                    cursor,
+                    "--json",
+                ]
+            )
+            == 1
+        )
+        mismatch = _json(capsys)
+        assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+    assert main(["leaves", str(workspace), "--limit", "4", "--cursor", cursor, "--json"]) == 1
+    assert _json(capsys)["error"]["details"] == {"field": "cursor"}
+    assert _database_counts(db_path) == before_counts
+    with sqlite3.connect(db_path) as conn:
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
+
+
+def test_leaves_lease_expiry_sort_places_finished_claims_in_tail(workspace, db_path, clock, capsys):
+    clock.set(datetime.now(timezone.utc).replace(microsecond=0) - timedelta(seconds=100))
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Finished lease priority CLI", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Completed lease CLI")
+        done_leaf = tree.leaf_add(branch["id"], title="Done tail")
+        dropped_leaf = tree.leaf_add(branch["id"], title="Dropped tail")
+        free_leaf = tree.leaf_add(branch["id"], title="Free tail")
+        active_leaf = tree.leaf_add(branch["id"], title="Active first")
+        done_claim = tree.leaf_claim(done_leaf["id"], lease_seconds=300)
+        tree.leaf_finish(
+            done_leaf["id"],
+            claim_id=done_claim["claim_id"],
+            fence=done_claim["fence"],
+            outcome="done",
+        )
+        dropped_claim = tree.leaf_claim(dropped_leaf["id"], lease_seconds=240)
+        tree.leaf_finish(
+            dropped_leaf["id"],
+            claim_id=dropped_claim["claim_id"],
+            fence=dropped_claim["fence"],
+            outcome="dropped",
+        )
+        tree.leaf_claim(active_leaf["id"], lease_seconds=600)
+    with sqlite3.connect(db_path) as conn:
+        before_counts = _database_counts(db_path)
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+
+    assert main(["leaves", str(workspace), "--sort", "lease_expires_asc", "--json"]) == 0
+    priority = _json(capsys)
+    assert priority["sort"] == "lease_expires_asc"
+    assert [leaf["id"] for leaf in priority["leaves"]] == [
+        active_leaf["id"],
+        done_leaf["id"],
+        dropped_leaf["id"],
+        free_leaf["id"],
+    ]
+    assert priority["total_matches"] == 4
+    assert priority["status_counts"] == {
+        "open": 1,
+        "in_progress": 1,
+        "blocked": 0,
+        "done": 1,
+        "dropped": 1,
+    }
+    by_id = {leaf["id"]: leaf for leaf in priority["leaves"]}
+    assert by_id[done_leaf["id"]]["effective_status"] == "done"
+    assert by_id[dropped_leaf["id"]]["effective_status"] == "dropped"
+    assert by_id[done_leaf["id"]]["active_claim"] is None
+    assert by_id[dropped_leaf["id"]]["active_claim"] is None
+    assert by_id[free_leaf["id"]]["active_claim"] is None
+    assert by_id[active_leaf["id"]]["active_claim"] is not None
+    assert _database_counts(db_path) == before_counts
+    with sqlite3.connect(db_path) as conn:
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
+
+
 def test_leaves_include_details_json_human_cursor_and_read_only(workspace, db_path, capsys):
     initialized = TaskTree.initialize(workspace, actor="owner", project_name="CLI Details")
     root_id = initialized["project"]["root_node_id"]

@@ -368,6 +368,7 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
         "title",
         "closed",
         "closed_asc",
+        "lease_expires_asc",
     ]
     assert leaf_sort_schema["default"] == "created"
     assert "latest leaf update" in leaf_sort_schema["description"]
@@ -378,6 +379,10 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert "closed_asc puts dated leaves first" in leaf_sort_schema["description"]
     assert "earliest comes first" in leaf_sort_schema["description"]
     assert "both then put leaves without closed_at last" in leaf_sort_schema["description"]
+    assert (
+        "lease_expires_asc puts leaves with a current active claim first"
+        in (leaf_sort_schema["description"])
+    )
     title_contains_schema = leaf_schema["properties"]["title_contains"]
     assert title_contains_schema["default"] is None
     assert "NFKC" in title_contains_schema["description"]
@@ -4365,6 +4370,257 @@ def test_leaf_list_lease_expiry_through_mcp(tmp_path: Path) -> None:
             assert robust["error"]["details"] == {"field": "lease_expires_before"}
         # Reads do not release expired records or renew the active leases.
         await call("leaf_list", lease_expires_before=all_cutoff)
+
+    _run(scenario())
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == counts
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
+
+
+def test_leaf_list_lease_expiry_sort_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(
+                seconds=100
+            )
+
+        def now(self) -> datetime:
+            return self.current
+
+    clock = SeedClock()
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Lease priority MCP")
+        free_first = tree.leaf_add(branch["id"], title="First free")
+        late = tree.leaf_add(branch["id"], title="Late active")
+        released = tree.leaf_add(branch["id"], title="Released tail")
+        expired = tree.leaf_add(branch["id"], title="Expired tail")
+        fast = tree.leaf_add(branch["id"], title="Fast active")
+        free_last = tree.leaf_add(branch["id"], title="Last free")
+        tree.leaf_claim(late["id"], lease_seconds=1800)
+        released_claim = tree.leaf_claim(released["id"], lease_seconds=900)
+        tree.leaf_release(
+            released["id"],
+            claim_id=released_claim["claim_id"],
+            fence=released_claim["fence"],
+        )
+        tree.leaf_claim(expired["id"], lease_seconds=60)
+        tree.leaf_claim(fast["id"], lease_seconds=600)
+
+    created_order = [
+        free_first["id"],
+        late["id"],
+        released["id"],
+        expired["id"],
+        fast["id"],
+        free_last["id"],
+    ]
+    priority_order = [
+        fast["id"],
+        late["id"],
+        free_first["id"],
+        released["id"],
+        expired["id"],
+        free_last["id"],
+    ]
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-lease-priority-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        baseline = _success(await call("leaf_list"))["data"]
+        assert baseline["sort"] == "created"
+        assert [item["id"] for item in baseline["leaves"]] == created_order
+        by_id = {item["id"]: item for item in baseline["leaves"]}
+        assert (
+            by_id[fast["id"]]["active_claim"]["expires_at"]
+            < by_id[late["id"]]["active_claim"]["expires_at"]
+        )
+        assert by_id[expired["id"]]["active_claim"] is None
+        assert by_id[released["id"]]["active_claim"] is None
+
+        priority = _success(await call("leaf_list", sort="lease_expires_asc"))["data"]
+        assert priority["sort"] == "lease_expires_asc"
+        assert [item["id"] for item in priority["leaves"]] == priority_order
+        assert priority["total_matches"] == 6
+        assert priority["status_counts"] == {
+            "open": 4,
+            "in_progress": 2,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        encoded = json.dumps(priority)
+        assert "claim_id" not in encoded
+        assert '"fence"' not in encoded
+
+        active_only = _success(
+            await call("leaf_list", sort="lease_expires_asc", status="in_progress")
+        )["data"]
+        assert [item["id"] for item in active_only["leaves"]] == [fast["id"], late["id"]]
+        unclaimed = _success(await call("leaf_list", sort="lease_expires_asc", unclaimed=True))[
+            "data"
+        ]
+        assert [item["id"] for item in unclaimed["leaves"]] == [
+            free_first["id"],
+            released["id"],
+            expired["id"],
+            free_last["id"],
+        ]
+
+        first_page = _success(await call("leaf_list", sort="lease_expires_asc", limit=1))["data"]
+        assert [item["id"] for item in first_page["leaves"]] == [fast["id"]]
+        assert first_page["truncated"] is True
+        assert first_page["next_cursor"]
+        resumed = _success(
+            await call(
+                "leaf_list",
+                sort="lease_expires_asc",
+                limit=4,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert [item["id"] for item in resumed["leaves"]] == [
+            late["id"],
+            free_first["id"],
+            released["id"],
+            expired["id"],
+        ]
+        assert resumed["total_matches"] == 6
+        assert resumed["status_counts"] == priority["status_counts"]
+        assert resumed["truncated"] is True
+        assert resumed["next_cursor"]
+        for different_sort in ("created", "title", "closed_asc"):
+            mismatch = _error(
+                await call(
+                    "leaf_list",
+                    sort=different_sort,
+                    limit=4,
+                    cursor=first_page["next_cursor"],
+                ),
+                "INVALID_ARGUMENT",
+            )
+            assert mismatch["error"]["details"] == {"field": "cursor"}
+        omitted = _error(
+            await call("leaf_list", limit=4, cursor=first_page["next_cursor"]),
+            "INVALID_ARGUMENT",
+        )
+        assert omitted["error"]["details"] == {"field": "cursor"}
+
+    _run(scenario())
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == counts
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
+
+
+def test_leaf_list_lease_expiry_sort_places_finished_claims_in_tail_through_mcp(
+    tmp_path: Path,
+) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(
+                seconds=100
+            )
+
+        def now(self) -> datetime:
+            return self.current
+
+    clock = SeedClock()
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Finished lease priority MCP")
+        done_leaf = tree.leaf_add(branch["id"], title="Done tail")
+        dropped_leaf = tree.leaf_add(branch["id"], title="Dropped tail")
+        free_leaf = tree.leaf_add(branch["id"], title="Free tail")
+        active_leaf = tree.leaf_add(branch["id"], title="Active first")
+        done_claim = tree.leaf_claim(done_leaf["id"], lease_seconds=300)
+        tree.leaf_finish(
+            done_leaf["id"],
+            claim_id=done_claim["claim_id"],
+            fence=done_claim["fence"],
+            outcome="done",
+        )
+        dropped_claim = tree.leaf_claim(dropped_leaf["id"], lease_seconds=240)
+        tree.leaf_finish(
+            dropped_leaf["id"],
+            claim_id=dropped_claim["claim_id"],
+            fence=dropped_claim["fence"],
+            outcome="dropped",
+        )
+        tree.leaf_claim(active_leaf["id"], lease_seconds=600)
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-finished-lease-reader")
+        priority = _success(await server.call_tool("leaf_list", {"sort": "lease_expires_asc"}))[
+            "data"
+        ]
+        assert priority["sort"] == "lease_expires_asc"
+        assert [item["id"] for item in priority["leaves"]] == [
+            active_leaf["id"],
+            done_leaf["id"],
+            dropped_leaf["id"],
+            free_leaf["id"],
+        ]
+        assert priority["total_matches"] == 4
+        assert priority["status_counts"] == {
+            "open": 1,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 1,
+            "dropped": 1,
+        }
+        by_id = {item["id"]: item for item in priority["leaves"]}
+        assert by_id[done_leaf["id"]]["effective_status"] == "done"
+        assert by_id[dropped_leaf["id"]]["effective_status"] == "dropped"
+        assert by_id[done_leaf["id"]]["active_claim"] is None
+        assert by_id[dropped_leaf["id"]]["active_claim"] is None
+        assert by_id[free_leaf["id"]]["active_claim"] is None
+        assert by_id[active_leaf["id"]]["active_claim"] is not None
+        encoded = json.dumps(priority)
+        assert "claim_id" not in encoded
+        assert '"fence"' not in encoded
 
     _run(scenario())
     with sqlite3.connect(db_path) as conn:

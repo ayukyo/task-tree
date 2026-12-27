@@ -355,7 +355,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     leaves.add_argument(
         "--sort",
-        choices=("created", "updated", "updated_asc", "title", "closed", "closed_asc"),
+        choices=(
+            "created",
+            "updated",
+            "updated_asc",
+            "title",
+            "closed",
+            "closed_asc",
+            "lease_expires_asc",
+        ),
         default="created",
         help=(
             "Leaf order: created keeps stable creation order (default); updated shows "
@@ -366,7 +374,11 @@ def build_parser() -> argparse.ArgumentParser:
             "locale, pinyin or numeric-natural ordering; closed shows the latest "
             "terminal finishes first and closed_asc shows the earliest current "
             "finishes first; both put leaves without closed_at last, and ties and "
-            "the trailing group keep creation order."
+            "the trailing group keep creation order. lease_expires_asc puts leaves "
+            "with a current active claim first by expiry ascending, so the soonest "
+            "expiry comes first; leaves without an active claim follow in creation "
+            "order. Ties preserve creation order, and this sort never renews, "
+            "extends or releases a claim."
         ),
     )
     leaves.add_argument(

@@ -401,7 +401,7 @@ class TaskTreeMCPServer(MCPServer):
             description=(
                 "List visible leaves as a compact work queue without loading full node "
                 "details. Filters by one or several effective statuses, current active claimant, "
-                "no active claim (unclaimed=true), a branch and all its descendant branches, "
+                "current active claims (claimed=true), no active claim (unclaimed=true), a branch and all its descendant branches, "
                 "currently claimable work (claimable=true), or title_contains; filters are "
                 "AND-combined. title_contains is one contiguous substring of the leaf's own "
                 "title after Unicode NFKC, casefold and a final NFKC normalization, with "
@@ -411,6 +411,12 @@ class TaskTreeMCPServer(MCPServer):
                 "claimable=true keeps only non-archived leaves whose current effective_status "
                 "is open, matching the state required by leaf_claim without reserving or "
                 "claiming them; it excludes archived leaves even with include_archived=true. "
+                "claimed=true keeps only leaves with an unexpired, unreleased active claim at "
+                "the read instant; released and expired claims do not count. It excludes "
+                "leaves without an active claim, including blocked or terminal leaves, and "
+                "cannot be combined with unclaimed=true. claimed=false disables this filter "
+                "without requiring or forbidding a claim. Neither option reserves, renews or "
+                "releases work. "
                 "unclaimed=true still only means no active claim and can include blocked or "
                 "terminal leaves. Set include_details=true to add each returned "
                 "leaf's stored brief and done_criteria verbatim to the current page, "
@@ -490,6 +496,18 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = None,
+            claimed: Annotated[
+                bool,
+                Field(
+                    description=(
+                        "When true, only leaves with an unexpired, unreleased active claim at "
+                        "the read instant; released and expired claims do not count. Does not "
+                        "reserve, renew, release or alter work. Cannot be combined with "
+                        "unclaimed=true. False disables this filter and neither requires nor "
+                        "forbids a claim; other filters remain AND-combined."
+                    )
+                ),
+            ] = False,
             unclaimed: Annotated[
                 bool,
                 Field(
@@ -606,7 +624,7 @@ class TaskTreeMCPServer(MCPServer):
                         "the same final NFKC→casefold→NFKC fold; update bounds allow "
                         "offsets resolving to the same UTC instant; closed bounds likewise "
                         "allow equivalent offsets; lease_expires_before has the same "
-                        "normalization and must also stay the same), unclaimed, "
+                        "normalization and must also stay the same), unclaimed, claimed, "
                         "claimable, include_archived and sort; changed context is rejected."
                     )
                 ),
@@ -661,6 +679,7 @@ class TaskTreeMCPServer(MCPServer):
                     status=status,
                     statuses=statuses,
                     claimed_by=claimed_by,
+                    claimed=claimed,
                     unclaimed=unclaimed,
                     claimable=claimable,
                     branch_id=branch_id,

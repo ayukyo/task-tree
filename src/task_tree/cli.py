@@ -260,6 +260,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     leaves.add_argument(
+        "--claimed",
+        action="store_true",
+        help=(
+            "Keep only leaves with an unexpired, unreleased active claim. "
+            "Released or expired claims do not count; this does not reserve, renew "
+            "or release work. Cannot be combined with --unclaimed."
+        ),
+    )
+    leaves.add_argument(
         "--claimable",
         action="store_true",
         help=(
@@ -394,7 +403,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Opaque next_cursor from a previous leaves response. Repeat equivalent "
             "filters (title text is compared after the same final Unicode "
             "NFKC→casefold→NFKC fold; time bounds are compared normalized to UTC), "
-            "unclaimed, claimable, branch, include-archived option "
+            "unclaimed, claimed, claimable, branch, include-archived option "
             "and sort; changing them requires starting again."
         ),
     )
@@ -1052,6 +1061,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"statuses={','.join(filter_statuses)}")
     if filters["claimed_by"] is not None:
         selected.append(f"claimed_by={filters['claimed_by']}")
+    if filters["claimed"]:
+        selected.append("claimed=true")
     if filters["unclaimed"]:
         selected.append("unclaimed=true")
     if filters["claimable"]:
@@ -1738,6 +1749,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     status=status,
                     statuses=statuses,
                     claimed_by=args.claimed_by,
+                    claimed=args.claimed,
                     unclaimed=args.unclaimed,
                     claimable=args.claimable,
                     branch_id=args.branch_id,

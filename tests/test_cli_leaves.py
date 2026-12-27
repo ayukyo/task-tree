@@ -88,6 +88,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "statuses": ["open"],
         "claimed_by": None,
         "unclaimed": False,
+        "claimed": False,
         "claimable": False,
         "branch_id": None,
         "title_contains": None,
@@ -123,6 +124,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "statuses": ["open", "blocked"],
         "claimed_by": None,
         "unclaimed": False,
+        "claimed": False,
         "claimable": False,
         "branch_id": None,
         "title_contains": None,
@@ -767,6 +769,7 @@ def test_leaves_unclaimed_json_human_cursor_and_read_only(workspace, db_path, ca
         "statuses": [],
         "claimed_by": None,
         "unclaimed": True,
+        "claimed": False,
         "claimable": False,
         "branch_id": None,
         "title_contains": None,
@@ -899,6 +902,7 @@ def test_leaves_claimable_json_human_cursor_and_read_only(workspace, db_path, ca
         "statuses": [],
         "claimed_by": None,
         "unclaimed": False,
+        "claimed": False,
         "claimable": True,
         "branch_id": None,
         "title_contains": None,
@@ -2238,4 +2242,80 @@ def test_leaves_status_counts_json_human_filters_and_read_only(workspace, db_pat
     assert (
         "Matched leaf status: open=0, in_progress=0, blocked=1, done=0, dropped=0" in filtered_human
     )
+    assert _database_counts(db_path) == before_counts
+
+
+def test_leaves_claimed_flag_json_human_errors_cursor_and_preserves_state(
+    workspace, db_path, capsys
+):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="Claimed queue")
+    root_id = initialized["project"]["root_node_id"]
+    tree = TaskTree.open(db_path, actor="owner")
+    try:
+        branch = tree.branch_add(root_id, title="Current claims")
+        first = tree.leaf_add(branch["id"], title="First actively claimed")
+        second = tree.leaf_add(branch["id"], title="Second actively claimed")
+        released = tree.leaf_add(branch["id"], title="Released claim")
+        idle = tree.leaf_add(branch["id"], title="Never claimed")
+        tree.leaf_claim(first["id"], lease_seconds=600)
+        tree.leaf_claim(second["id"], lease_seconds=900)
+        released_claim = tree.leaf_claim(released["id"], lease_seconds=600)
+        tree.leaf_release(
+            released["id"],
+            claim_id=released_claim["claim_id"],
+            fence=released_claim["fence"],
+        )
+        before_counts = _database_counts(db_path)
+    finally:
+        tree.close()
+
+    assert main(["leaves", str(workspace), "--claimed", "--json"]) == 0
+    selected = _json(capsys)
+    assert selected["filters"]["claimed"] is True
+    assert selected["filters"]["unclaimed"] is False
+    assert [item["id"] for item in selected["leaves"]] == [first["id"], second["id"]]
+    assert selected["total_matches"] == 2
+    assert selected["status_counts"] == {
+        "open": 0,
+        "in_progress": 2,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert all(item["active_claim"] is not None for item in selected["leaves"])
+    assert "claim_id" not in json.dumps(selected)
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    baseline = _json(capsys)
+    assert baseline["filters"]["claimed"] is False
+    assert len(baseline["leaves"]) == 4
+    assert main(["leaves", str(workspace), "--claimed"]) == 0
+    human = capsys.readouterr().out
+    assert "Filters: claimed=true" in human
+    assert first["title"] in human and second["title"] in human
+    assert idle["title"] not in human and released["title"] not in human
+    assert "Matched leaf status: open=0, in_progress=2, blocked=0, done=0, dropped=0" in human
+
+    assert main(["leaves", str(workspace), "--claimed", "--unclaimed", "--json"]) == 1
+    conflict = _json(capsys)
+    assert conflict["error"]["code"] == "INVALID_ARGUMENT"
+    assert conflict["error"]["details"] == {"field": "claimed"}
+    assert main(["leaves", str(workspace), "--claimed", "--limit", "1", "--json"]) == 0
+    first_page = _json(capsys)
+    assert [item["id"] for item in first_page["leaves"]] == [first["id"]]
+    assert first_page["total_matches"] == 2
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor is not None
+    assert (
+        main(["leaves", str(workspace), "--claimed", "--limit", "1", "--cursor", cursor, "--json"])
+        == 0
+    )
+    second_page = _json(capsys)
+    assert [item["id"] for item in second_page["leaves"]] == [second["id"]]
+    assert second_page["total_matches"] == 2
+    assert second_page["next_cursor"] is None
+    assert main(["leaves", str(workspace), "--limit", "1", "--cursor", cursor, "--json"]) == 1
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
     assert _database_counts(db_path) == before_counts

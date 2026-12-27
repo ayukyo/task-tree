@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.68.0] - 2026-12-28
+
+### Added
+
+- **叶子工作队列筛选当前有有效认领的叶。** 只读 `leaf_list`、CLI `leaves`（`--claimed`）与 MCP `leaf_list` 增加可选布尔值 `claimed`，默认 `false`。为 `true` 时仅保留本次只读快照中当前有有效认领的叶：认领未释放且 `expires_at` 晚于快照当前时刻；从未认领、已释放、已到期以及已完成或丢弃后释放认领的叶不命中。`false` 或省略关闭该筛选，不要求叶没有有效认领，也不等价于 `unclaimed=true`。`claimed=true` 与 `unclaimed=true` 互斥，返回 `INVALID_ARGUMENT` 且 `details.field=claimed`；与其他筛选项按 AND 组合、在排序计数分页前生效，布尔值绑定续页游标。响应始终回显 `filters.claimed`，CLI 仅启用时显示 `claimed=true`。它不认领、续租、释放、修改租约或写回时钟，不返回认领凭据，不改字段、计数、分页预算、详情投影或写入，仍为只读、29 个 MCP 工具、schema v3。
+- 验证见 [v0.68.0 发布验证记录](evidence/v0.68.0-release-verification.md)。
+
 ## [0.67.0] - 2026-12-28
 
 ### Added

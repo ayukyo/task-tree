@@ -101,6 +101,7 @@ EXPECTED_PARAMETERS = {
         "status",
         "statuses",
         "claimed_by",
+        "claimed",
         "unclaimed",
         "claimable",
         "branch_id",
@@ -1293,6 +1294,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "statuses": ["in_progress"],
             "claimed_by": None,
             "unclaimed": False,
+            "claimed": False,
             "claimable": False,
             "branch_id": None,
             "title_contains": None,
@@ -1323,6 +1325,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "statuses": ["in_progress", "blocked"],
             "claimed_by": None,
             "unclaimed": False,
+            "claimed": False,
             "claimable": False,
             "branch_id": None,
             "title_contains": None,
@@ -4853,3 +4856,95 @@ def test_leaf_list_include_details_through_real_stdio(tmp_path: Path) -> None:
             assert second_detailed["next_cursor"] is None
 
     _run(scenario(), timeout=60.0)
+
+
+def test_leaf_list_claimed_filter_and_cursor_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    owner = TaskTree.open(db_path, actor="owner")
+    try:
+        branch = owner.branch_add(root_id, title="MCP current claims")
+        first = owner.leaf_add(branch["id"], title="First MCP claim")
+        second = owner.leaf_add(branch["id"], title="Second MCP claim")
+        released = owner.leaf_add(branch["id"], title="Released MCP claim")
+        idle = owner.leaf_add(branch["id"], title="Idle MCP leaf")
+        owner.leaf_claim(first["id"], lease_seconds=600)
+        owner.leaf_claim(second["id"], lease_seconds=900)
+        released_claim = owner.leaf_claim(released["id"], lease_seconds=600)
+        owner.leaf_release(
+            released["id"],
+            claim_id=released_claim["claim_id"],
+            fence=released_claim["fence"],
+        )
+    finally:
+        owner.close()
+    server = build_server(workspace=workspace, actor="owner")
+
+    with sqlite3.connect(db_path) as conn:
+        counts_before = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    async def scenario() -> None:
+        selected = _success(await server.call_tool("leaf_list", {"claimed": True}))["data"]
+        assert [item["id"] for item in selected["leaves"]] == [first["id"], second["id"]]
+        assert selected["filters"]["claimed"] is True
+        assert selected["filters"]["unclaimed"] is False
+        assert selected["total_matches"] == 2
+        assert selected["status_counts"] == {
+            "open": 0,
+            "in_progress": 2,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert all(item["active_claim"] is not None for item in selected["leaves"])
+        serialized = json.dumps(selected)
+        assert "claim_id" not in serialized
+        assert '"fence"' not in serialized
+        baseline = _success(await server.call_tool("leaf_list", {}))["data"]
+        explicit_false = _success(await server.call_tool("leaf_list", {"claimed": False}))["data"]
+        assert baseline == explicit_false
+        assert baseline["filters"]["claimed"] is False
+        assert [item["id"] for item in baseline["leaves"]] == [
+            first["id"],
+            second["id"],
+            released["id"],
+            idle["id"],
+        ]
+        by_actor = _success(
+            await server.call_tool("leaf_list", {"claimed": True, "claimed_by": "owner"})
+        )["data"]
+        assert [item["id"] for item in by_actor["leaves"]] == [first["id"], second["id"]]
+        conflict = _error(
+            await server.call_tool("leaf_list", {"claimed": True, "unclaimed": True}),
+            "INVALID_ARGUMENT",
+        )
+        assert conflict["error"]["details"] == {"field": "claimed"}
+        first_page = _success(await server.call_tool("leaf_list", {"claimed": True, "limit": 1}))[
+            "data"
+        ]
+        assert [item["id"] for item in first_page["leaves"]] == [first["id"]]
+        assert first_page["total_matches"] == 2
+        assert first_page["truncated"] is True
+        cursor = first_page["next_cursor"]
+        assert cursor is not None
+        second_page = _success(
+            await server.call_tool("leaf_list", {"claimed": True, "limit": 1, "cursor": cursor})
+        )["data"]
+        assert [item["id"] for item in second_page["leaves"]] == [second["id"]]
+        assert second_page["total_matches"] == 2
+        assert second_page["next_cursor"] is None
+        mismatch = _error(
+            await server.call_tool("leaf_list", {"limit": 1, "cursor": cursor}),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+
+    _run(scenario(), timeout=30.0)
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in counts_before
+        } == counts_before

@@ -1325,6 +1325,7 @@ class TaskTree:
         status: str | None = None,
         statuses: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
         claimed_by: str | None = None,
+        claimed: bool = False,
         unclaimed: bool = False,
         claimable: bool = False,
         branch_id: str | None = None,
@@ -1343,7 +1344,10 @@ class TaskTree:
         """List leaves matching effective work-queue filters as compact summaries by default.
 
         Effective status and active claims are derived from the current lease at
-        read time. Filters are AND-combined. unclaimed=True keeps only leaves
+        read time. Filters are AND-combined. claimed=True keeps only leaves with
+        an unexpired, unreleased claim at the read instant; false disables the
+        filter and does not forbid a claim. claimed=True and unclaimed=True
+        cannot be combined. Neither option changes any claim. unclaimed=True keeps only leaves
         without an unexpired, unreleased claim; false disables that filter and
         does not require a claim. claimable=True keeps only non-archived leaves
         whose current effective_status is open, matching the state required by
@@ -1391,6 +1395,8 @@ class TaskTree:
         Cursors are bound to this list view and its normalized filters; reuse them
         only with the same effective filters, final title substring fold,
         unclaimed, claimable, include-archived option and sort.
+        claimed is bound to cursors as a boolean; true and false are distinct
+        views even though false is the default and disables the filter.
         Optional lease_expires_before keeps only leaves whose current active claim
         has an expiry strictly before this ISO 8601 timestamp with an explicit UTC
         offset. The bound is truncated to milliseconds and echoed normalized to UTC.
@@ -1462,6 +1468,13 @@ class TaskTree:
             )
         )
         unclaimed_value = require_bool(unclaimed, "unclaimed")
+        claimed_only_value = require_bool(claimed, "claimed")
+        if claimed_only_value and unclaimed_value:
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "claimed and unclaimed cannot both be true.",
+                details={"field": "claimed"},
+            )
         claimable_value = require_bool(claimable, "claimable")
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         title_value = _require_title_filter(title_contains)
@@ -1516,6 +1529,7 @@ class TaskTree:
         cursor_context = {
             "statuses": list(selected_statuses),
             "claimed_by": claimed_value,
+            "claimed": claimed_only_value,
             "unclaimed": unclaimed_value,
             "claimable": claimable_value,
             "branch_id": branch_key,
@@ -1638,6 +1652,8 @@ class TaskTree:
                 claim = active_claims.get(row["id"])
                 if claimed_value is not None and (claim is None or claim["actor"] != claimed_value):
                     continue
+                if claimed_only_value and claim is None:
+                    continue
                 if unclaimed_value and claim is not None:
                     continue
                 if claimable_value and (archived or row["effective_status"] != "open"):
@@ -1722,6 +1738,7 @@ class TaskTree:
                     "status": status_value,
                     "statuses": list(selected_statuses),
                     "claimed_by": claimed_value,
+                    "claimed": claimed_only_value,
                     "unclaimed": unclaimed_value,
                     "claimable": claimable_value,
                     "branch_id": branch_key,

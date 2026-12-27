@@ -80,6 +80,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "status": None,
         "statuses": [],
         "claimed_by": None,
+        "claimed": False,
         "unclaimed": False,
         "claimable": False,
         "branch_id": None,
@@ -222,6 +223,170 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
 
     with sqlite3.connect(db_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+
+
+def test_leaf_list_claimed_filters_current_active_claims_and_binds_cursor(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Current claims")
+    early = tree.leaf_add(
+        branch["id"],
+        title="Early active claim",
+        brief="  Early brief\nsecond line  ",
+        done_criteria="Check the exact stored criteria",
+    )
+    late = tree.leaf_add(branch["id"], title="Late active claim")
+    expired = tree.leaf_add(branch["id"], title="Expired claim")
+    released = tree.leaf_add(branch["id"], title="Released claim")
+    tree.leaf_add(branch["id"], title="Never claimed")
+    finished = tree.leaf_add(branch["id"], title="Finished claim")
+    dropped = tree.leaf_add(branch["id"], title="Dropped claim")
+    early_claim = tree.leaf_claim(early["id"], lease_seconds=120)
+    alice = TaskTree.open(db_path, actor="alice", clock=clock)
+    try:
+        late_claim = alice.leaf_claim(late["id"], lease_seconds=240)
+    finally:
+        alice.close()
+    tree.leaf_claim(expired["id"], lease_seconds=60)
+    released_claim = tree.leaf_claim(released["id"], lease_seconds=300)
+    tree.leaf_release(
+        released["id"],
+        claim_id=released_claim["claim_id"],
+        fence=released_claim["fence"],
+    )
+    finished_claim = tree.leaf_claim(finished["id"], lease_seconds=300)
+    tree.leaf_finish(
+        finished["id"],
+        claim_id=finished_claim["claim_id"],
+        fence=finished_claim["fence"],
+        outcome="done",
+    )
+    dropped_claim = tree.leaf_claim(dropped["id"], lease_seconds=300)
+    tree.leaf_finish(
+        dropped["id"],
+        claim_id=dropped_claim["claim_id"],
+        fence=dropped_claim["fence"],
+        outcome="dropped",
+    )
+    clock.advance(seconds=60)
+
+    with sqlite3.connect(db_path) as conn:
+        snapshots = {
+            table: sorted(conn.execute(f"SELECT * FROM {table}").fetchall())
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    baseline = tree.leaf_list()
+    assert baseline["filters"]["claimed"] is False
+    assert tree.leaf_list(claimed=False) == baseline
+    active = tree.leaf_list(claimed=True)
+    assert _ids(active) == [early["id"], late["id"]]
+    assert active["total_matches"] == 2
+    assert active["filters"]["claimed"] is True
+    assert "brief" not in active["leaves"][0]
+    assert "done_criteria" not in active["leaves"][0]
+    detailed = tree.leaf_list(claimed=True, include_details=True)
+    assert _ids(detailed) == [early["id"], late["id"]]
+    assert detailed["total_matches"] == active["total_matches"] == 2
+    assert detailed["status_counts"] == active["status_counts"]
+    assert detailed["filters"] == active["filters"]
+    assert detailed["leaves"][0]["brief"] == early["brief"] == "Early brief\nsecond line"
+    assert detailed["leaves"][0]["done_criteria"] == early["done_criteria"]
+    assert detailed["leaves"][1]["brief"] == ""
+    assert detailed["leaves"][1]["done_criteria"] is None
+    assert active["status_counts"] == {
+        "open": 0,
+        "in_progress": 2,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    by_id = {item["id"]: item for item in active["leaves"]}
+    assert by_id[early["id"]]["active_claim"] == {
+        "actor": "owner",
+        "expires_at": early_claim["expires_at"],
+    }
+    assert by_id[late["id"]]["active_claim"] == {
+        "actor": "alice",
+        "expires_at": late_claim["expires_at"],
+    }
+    serialized = json.dumps(active)
+    assert "claim_id" not in serialized
+    assert '"fence"' not in serialized
+    assert "released_at" not in serialized
+
+    assert _ids(tree.leaf_list(claimed=True, claimed_by="alice")) == [late["id"]]
+    assert _ids(tree.leaf_list(claimed=True, claimed_by="owner")) == [early["id"]]
+    assert _ids(tree.leaf_list(claimed=True, statuses=["in_progress"])) == [
+        early["id"],
+        late["id"],
+    ]
+    assert _ids(tree.leaf_list(claimed=True, status="open")) == []
+    assert _ids(tree.leaf_list(claimed=True, claimable=True)) == []
+    assert _ids(tree.leaf_list(claimed=True, sort="lease_expires_asc")) == [
+        early["id"],
+        late["id"],
+    ]
+    assert _ids(tree.leaf_list(claimed=True, sort="title")) == [early["id"], late["id"]]
+    assert _ids(tree.leaf_list(claimed=True, limit=1)) == [early["id"]]
+
+    first = tree.leaf_list(claimed=True, limit=1)
+    assert first["total_matches"] == 2
+    assert first["next_cursor"] is not None
+    second = tree.leaf_list(claimed=True, limit=1, cursor=first["next_cursor"])
+    assert _ids(second) == [late["id"]]
+    assert second["total_matches"] == 2
+    assert second["next_cursor"] is None
+    second_detailed = tree.leaf_list(
+        claimed=True, limit=1, cursor=first["next_cursor"], include_details=True
+    )
+    assert _ids(second_detailed) == [late["id"]]
+    assert second_detailed["leaves"][0]["brief"] == ""
+    assert second_detailed["leaves"][0]["done_criteria"] is None
+    assert _ids(tree.leaf_list(claimed=True, limit=2, cursor=first["next_cursor"])) == [late["id"]]
+    for changed in (
+        lambda cursor: tree.leaf_list(claimed=False, cursor=cursor),
+        lambda cursor: tree.leaf_list(cursor=cursor),
+        lambda cursor: tree.leaf_list(claimed=True, claimed_by="owner", cursor=cursor),
+    ):
+        mismatch = _expect_error(
+            lambda change=changed: change(first["next_cursor"]), ErrorCode.INVALID_ARGUMENT
+        )
+        assert mismatch.details == {"field": "cursor"}
+
+    for invalid in ("yes", 1, None, []):
+        bad = _expect_error(
+            lambda value=invalid: tree.leaf_list(claimed=value), ErrorCode.INVALID_ARGUMENT
+        )
+        assert bad.details == {"field": "claimed"}
+    conflict = _expect_error(
+        lambda: tree.leaf_list(claimed=True, unclaimed=True), ErrorCode.INVALID_ARGUMENT
+    )
+    assert conflict.details == {"field": "claimed"}
+
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: sorted(conn.execute(f"SELECT * FROM {table}").fetchall()) for table in snapshots
+        } == snapshots
+
+    clock.advance(seconds=60)
+    assert _ids(tree.leaf_list(claimed=True)) == [late["id"]]
+    alice = TaskTree.open(db_path, actor="alice", clock=clock)
+    try:
+        alice.leaf_finish(
+            late["id"],
+            claim_id=late_claim["claim_id"],
+            fence=late_claim["fence"],
+            outcome="done",
+        )
+    finally:
+        alice.close()
+    assert tree.leaf_list(claimed=True)["leaves"] == []
+    assert tree.leaf_list(claimed=True, status="done")["leaves"] == []
+    assert tree.leaf_list(claimed=True, status="dropped")["leaves"] == []
+    dropped_history = tree.leaf_list(claimed=False, status="dropped")
+    assert _ids(dropped_history) == [dropped["id"]]
+    assert dropped_history["leaves"][0]["active_claim"] is None
 
 
 def test_leaf_list_lease_expiry_cutoff_tracks_active_claims_filters_and_binds_cursor(

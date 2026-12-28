@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.70.0] - 2026-12-29
+
+### Added
+
+- 只读叶子工作队列新增直接父分支当前标题片段筛选：领域 `TaskTree.leaf_list`、CLI `leaves --parent-title-contains TEXT` 与 MCP `leaf_list` 的 `parent_title_contains`；复用 NFKC→casefold→NFKC 折叠后的连续子串匹配，只匹配直接父分支当前标题，与叶自身标题、祖父或更高祖先、`brief` 与子树活动无关。参数与其他筛选 AND，先过滤再排序、计数、分页，响应回显去首尾空白后的原输入并绑定游标；不裁剪或改写标题，不改变其他排序、字段、分页预算、当前页详情投影或写入，仍只读、29 个 MCP 工具、schema v3。
+
 ## [0.69.0] - 2026-12-29
 
 ### Added

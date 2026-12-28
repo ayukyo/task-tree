@@ -85,6 +85,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "claimable": False,
         "branch_id": None,
         "title_contains": None,
+        "parent_title_contains": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -223,6 +224,178 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
 
     with sqlite3.connect(db_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+
+
+def test_leaf_list_parent_title_contains_filters_current_direct_parents_and_binds_cursor(
+    tree: TaskTree, root_id: str, db_path
+) -> None:
+    alpha = tree.branch_add(root_id, title="Firmware Program ＡＬＰＨＡ")
+    alpha_leaf = tree.leaf_add(
+        alpha["id"],
+        title="Ready alpha leaf",
+        brief="stored alpha brief",
+        done_criteria="Keep criteria verbatim",
+    )
+    nested = tree.branch_add(alpha["id"], title="Nested Lab")
+    nested_leaf = tree.leaf_add(nested["id"], title="Nested firmware leaf")
+    beta = tree.branch_add(root_id, title="Firmware Beta")
+    beta_leaf = tree.leaf_add(beta["id"], title="Blocked beta leaf")
+    tree.leaf_block(beta_leaf["id"], reason="Waiting for upstream data")
+    garden = tree.branch_add(root_id, title="Garden")
+    garden_leaf = tree.leaf_add(garden["id"], title="Firmware in leaf title only")
+    legacy = tree.branch_add(root_id, title="Legacy Firmware")
+    archived_leaf = tree.leaf_add(legacy["id"], title="Archived parent match")
+    tree.branch_archive(legacy["id"])
+    sharp_s = tree.branch_add(root_id, title="Straße Team")
+    sharp_leaf = tree.leaf_add(sharp_s["id"], title="Canonical leaf")
+    chinese = tree.branch_add(root_id, title="固件任务组")
+    chinese_leaf = tree.leaf_add(chinese["id"], title="中文叶")
+
+    with sqlite3.connect(db_path) as conn:
+        tables_before = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        nodes_before = conn.execute(
+            "SELECT id, parent_id, title, brief, updated_at FROM nodes ORDER BY id"
+        ).fetchall()
+
+    filtered = tree.leaf_list(parent_title_contains="  firmware  ")
+    assert filtered["filters"]["parent_title_contains"] == "firmware"
+    assert _ids(filtered) == [alpha_leaf["id"], beta_leaf["id"]]
+    assert filtered["total_matches"] == 2
+    assert filtered["status_counts"] == {
+        "open": 1,
+        "in_progress": 0,
+        "blocked": 1,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert filtered["sort"] == "created"
+    assert all("brief" not in leaf and "done_criteria" not in leaf for leaf in filtered["leaves"])
+
+    assert _ids(tree.leaf_list(parent_title_contains="ＦＩＲＭＷＡＲＥ")) == [
+        alpha_leaf["id"],
+        beta_leaf["id"],
+    ]
+    assert _ids(tree.leaf_list(parent_title_contains="STRASSE")) == [sharp_leaf["id"]]
+    assert _ids(tree.leaf_list(parent_title_contains="straße")) == [sharp_leaf["id"]]
+    assert _ids(tree.leaf_list(parent_title_contains="  FIRMWARE   program  ")) == []
+    assert _ids(tree.leaf_list(parent_title_contains="firmware program")) == [alpha_leaf["id"]]
+    assert _ids(tree.leaf_list(parent_title_contains="固件")) == [chinese_leaf["id"]]
+    assert _ids(tree.leaf_list(parent_title_contains="alpha")) == [alpha_leaf["id"]]
+    assert _ids(tree.leaf_list(parent_title_contains="firm ware")) == []
+    assert tree.leaf_list(parent_title_contains="lab")["total_matches"] == 1
+    assert _ids(tree.leaf_list(parent_title_contains="Nested Lab")) == [nested_leaf["id"]]
+
+    assert _ids(tree.leaf_list(parent_title_contains="firmware", include_archived=True)) == [
+        alpha_leaf["id"],
+        beta_leaf["id"],
+        archived_leaf["id"],
+    ]
+    assert _ids(
+        tree.leaf_list(
+            parent_title_contains="firmware",
+            title_contains="BLOCKED",
+        )
+    ) == [beta_leaf["id"]]
+    assert _ids(
+        tree.leaf_list(
+            parent_title_contains="firmware",
+            title_contains="ready",
+        )
+    ) == [alpha_leaf["id"]]
+    assert _ids(tree.leaf_list(parent_title_contains="firmware", status="open")) == [
+        alpha_leaf["id"]
+    ]
+    assert _ids(tree.leaf_list(parent_title_contains="firmware", status="blocked")) == [
+        beta_leaf["id"]
+    ]
+    assert _ids(tree.leaf_list(parent_title_contains="firmware", branch_id=alpha["id"])) == [
+        alpha_leaf["id"]
+    ]
+    assert tree.leaf_list(parent_title_contains="firmware", branch_id=nested["id"])["leaves"] == []
+    assert (
+        tree.leaf_list(parent_title_contains="firmware", sort="parent_title")["sort"]
+        == "parent_title"
+    )
+    assert _ids(tree.leaf_list(parent_title_contains="firmware", sort="parent_title")) == [
+        beta_leaf["id"],
+        alpha_leaf["id"],
+    ]
+    assert _ids(tree.leaf_list(parent_title_contains="garden")) == [garden_leaf["id"]]
+    assert _ids(tree.leaf_list(title_contains="firmware", parent_title_contains=None)) == [
+        nested_leaf["id"],
+        garden_leaf["id"],
+    ]
+
+    first_page = tree.leaf_list(parent_title_contains="firmware", limit=1)
+    assert _ids(first_page) == [alpha_leaf["id"]]
+    assert first_page["truncated"] is True
+    assert first_page["total_matches"] == 2
+    assert first_page["status_counts"] == filtered["status_counts"]
+    resumed = tree.leaf_list(
+        parent_title_contains="  ＦＩＲＭＷＡＲＥ  ",
+        limit=1,
+        cursor=first_page["next_cursor"],
+        include_details=True,
+    )
+    assert resumed["filters"]["parent_title_contains"] == "ＦＩＲＭＷＡＲＥ"
+    assert _ids(resumed) == [beta_leaf["id"]]
+    assert resumed["total_matches"] == 2
+    assert resumed["status_counts"] == filtered["status_counts"]
+    assert resumed["leaves"][0]["brief"] == ""
+    assert resumed["truncated"] is False
+    assert resumed["next_cursor"] is None
+
+    for mismatched_call in (
+        lambda: tree.leaf_list(parent_title_contains="beta", cursor=first_page["next_cursor"]),
+        lambda: tree.leaf_list(cursor=first_page["next_cursor"]),
+        lambda: tree.leaf_list(
+            parent_title_contains="firmware",
+            include_archived=True,
+            cursor=first_page["next_cursor"],
+        ),
+        lambda: tree.leaf_list(
+            parent_title_contains="firmware",
+            sort="parent_title",
+            cursor=first_page["next_cursor"],
+        ),
+    ):
+        mismatch = _expect_error(mismatched_call, ErrorCode.INVALID_ARGUMENT)
+        assert mismatch.details == {"field": "cursor"}
+    unfiltered_page = tree.leaf_list(limit=1)
+    mismatch = _expect_error(
+        lambda: tree.leaf_list(
+            parent_title_contains="firmware", cursor=unfiltered_page["next_cursor"]
+        ),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert mismatch.details == {"field": "cursor"}
+
+    for invalid_value in ("", "   ", "firmware\nbeta", "a\tb", "a\x00b", "a\u2028b", True, 123, []):
+        bad = _expect_error(
+            lambda value=invalid_value: tree.leaf_list(parent_title_contains=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "parent_title_contains"}
+    too_long = _expect_error(
+        lambda: tree.leaf_list(parent_title_contains="x" * 501),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert too_long.details == {"field": "parent_title_contains"}
+
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == tables_before
+        assert (
+            conn.execute(
+                "SELECT id, parent_id, title, brief, updated_at FROM nodes ORDER BY id"
+            ).fetchall()
+            == nodes_before
+        )
 
 
 def test_leaf_list_parent_title_sort_groups_current_direct_parents_stably(

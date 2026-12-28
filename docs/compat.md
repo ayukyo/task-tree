@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.70.0 按直接父分支当前标题连续片段筛选叶子（2026-12-29）
+
+`v0.70.0` 为只读 `TaskTree.leaf_list`、MCP 同名工具与 CLI `leaves --parent-title-contains TEXT` 增加可选 `parent_title_contains`。去除首尾空白后可打印的单行非空字符串至多 500 字符；省略或 `null` 不限制。它仅匹配本次只读快照中每个叶直接父分支的当前标题：片段与标题分别经 NFKC→casefold→NFKC 折叠后作连续子串判断，不读叶自身标题、祖父或更高祖先、`brief` 或子树活动，不裁剪/改写标题，不做拼音、分词、正则或 locale 排序。条件与既有筛选 AND，先过滤再排序、计数和分页；`branch_id` 的子树范围原义不变。响应 `filters.parent_title_contains` 回显去空白后的原输入，规范化折叠值绑定游标；切换当前页详情投影或改等价 `limit` 可续页，其余旧排序、字段、计数定义、预算和写路径不变。仍 29 个工具、schema v3、无新表/迁移/事件或写入。本版不新增宿主支持声明；本地、独立复核、分发、宿主机文件同步及真实树回填以 [v0.70.0 发布验证记录](evidence/v0.70.0-release-verification.md)为准。
+
 ### v0.69.0 按直接父分支当前标题分组排序叶子（2026-12-29）
 
 `v0.69.0` 为只读 `leaf_list`、MCP 同名工具与 CLI `leaves` 的 `sort` / `--sort` 增加 `parent_title`。先应用全部既有 AND 筛选，再按叶的直接父分支当前标题经 NFKC→casefold→NFKC 折叠后的 Unicode 码点升序稳定分组；不按叶标题排序，不用祖父或更高祖先、`brief` 或子树活动，不裁剪标题，不使用 locale、拼音或数字自然排序。同父分支折叠值组内保留创建顺序，不同父分支折叠值并列也稳定保序；无单独尾组、不反转。`parent_title` 仍返回原文，不写回父分支。其他排序、筛选、字段、状态计数、分页预算、投影及写入不变；游标绑定排序，仍 29 个工具、schema v3、无新表/迁移/事件。本版没有新增宿主版本声明；本地与分发验证、宿主文件同步、真实树回填和证据边界见 [v0.69.0 发布验证记录](evidence/v0.69.0-release-verification.md)。

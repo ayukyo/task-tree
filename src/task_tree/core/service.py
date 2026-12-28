@@ -196,21 +196,21 @@ def _fold_title_filter(text: str) -> str:
     return unicodedata.normalize("NFKC", folded)
 
 
-def _require_title_filter(value: Any) -> str | None:
-    """Validate the optional leaf-title substring filter."""
+def _require_title_filter(value: Any, field: str = "title_contains") -> str | None:
+    """Validate an optional single-line title substring filter."""
     if value is None:
         return None
     result = require_text(
         value,
-        "title_contains",
+        field,
         max_length=MAX_TITLE_LENGTH,
         single_line=True,
     )
     if any(unicodedata.category(char) in {"Cc", "Zl", "Zp"} for char in result):
         raise TaskTreeError(
             ErrorCode.INVALID_ARGUMENT,
-            "title_contains must be a single line without control characters.",
-            details={"field": "title_contains"},
+            f"{field} must be a single line without control characters.",
+            details={"field": field},
         )
     return result
 
@@ -1330,6 +1330,7 @@ class TaskTree:
         claimable: bool = False,
         branch_id: str | None = None,
         title_contains: str | None = None,
+        parent_title_contains: str | None = None,
         updated_since: str | None = None,
         updated_before: str | None = None,
         closed_since: str | None = None,
@@ -1399,8 +1400,16 @@ class TaskTree:
         their final folds are equal, not for every case or compatibility variant.
         Case equivalence is defined by that default Unicode fold, not
         language-specific rules such as dotless i.
+        Optional parent_title_contains applies the same trimming, strict single-line
+        validation, Unicode fold and contiguous-substring matching to the current
+        title of the leaf's direct parent branch. It does not search ancestors,
+        leaf titles, briefs or other fields. The echoed filters value is trimmed,
+        while the cursor binds its final fold. AND-combines with every other
+        filter, including title_contains and branch_id, before sorting,
+        pagination and status_counts. Renaming the direct parent changes which
+        leaves a subsequent read matches; the cursor binds only this query.
         Cursors are bound to this list view and its normalized filters; reuse them
-        only with the same effective filters, final title substring fold,
+        only with the same effective filters, final title substring folds,
         unclaimed, claimable, include-archived option and sort.
         claimed is bound to cursors as a boolean; true and false are distinct
         views even though false is the default and disables the filter.
@@ -1486,6 +1495,10 @@ class TaskTree:
         branch_key = _require_id(branch_id, "branch_id") if branch_id is not None else None
         title_value = _require_title_filter(title_contains)
         title_fold = _fold_title_filter(title_value) if title_value is not None else None
+        parent_title_value = _require_title_filter(parent_title_contains, "parent_title_contains")
+        parent_title_fold = (
+            _fold_title_filter(parent_title_value) if parent_title_value is not None else None
+        )
         updated_since_value = _normalize_time_bound(updated_since, "updated_since")
         updated_before_value = _normalize_time_bound(updated_before, "updated_before")
         if (
@@ -1542,6 +1555,7 @@ class TaskTree:
             "claimable": claimable_value,
             "branch_id": branch_key,
             "title_contains": title_fold,
+            "parent_title_contains": parent_title_fold,
             "updated_since": updated_since_value,
             "updated_before": updated_before_value,
             "closed_since": closed_since_value,
@@ -1668,6 +1682,10 @@ class TaskTree:
                     continue
                 if title_fold is not None and title_fold not in _fold_title_filter(row["title"]):
                     continue
+                if parent_title_fold is not None and parent_title_fold not in _fold_title_filter(
+                    by_id[row["parent_id"]]["title"]
+                ):
+                    continue
                 if updated_since_value is not None and row["updated_at"] < updated_since_value:
                     continue
                 if updated_before_value is not None and row["updated_at"] >= updated_before_value:
@@ -1753,6 +1771,7 @@ class TaskTree:
                     "claimable": claimable_value,
                     "branch_id": branch_key,
                     "title_contains": title_value,
+                    "parent_title_contains": parent_title_value,
                     "updated_since": updated_since_value,
                     "updated_before": updated_before_value,
                     "closed_since": closed_since_value,

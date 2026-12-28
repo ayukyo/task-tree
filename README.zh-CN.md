@@ -50,16 +50,16 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 
 **环境要求：** [uv](https://docs.astral.sh/uv/) 和项目支持的操作系统（Linux、macOS 或 Windows）。`uv` 会自动准备合适的 Python 版本。
 
-> **分发状态：** task-tree 目前尚未发布到 PyPI。请按下面的方式从 Git 标签安装；现在还不能直接运行 `uvx --from task-tree`。
+> **分发状态：** task-tree 目前尚未发布到 PyPI。请按下面的方式从 Git 标签安装；下列 `v0.70.0` 命令要求对应发布标签已存在；现在还不能直接运行 `uvx --from task-tree`。
 
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.69.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.70.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.69.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.69.0" task-tree`。
+版本命令应输出 `task-tree 0.70.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.70.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -162,7 +162,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.69.0（当前稳定版）。** 只读 `leaf_list`、CLI `leaves --sort parent_title` 与 MCP `leaf_list` 新增 `sort=parent_title`：先应用全部既有 AND 筛选，再把匹配叶按其直接父分支当前标题经 NFKC→casefold→NFKC 折叠后的 Unicode 码点升序稳定分组；不按叶标题排序，不使用祖父或更高祖先标题、`brief` 或子树活动，不裁剪标题，不使用 locale、拼音或数字自然排序。同一父分支折叠值的叶同组并保留创建顺序，不同父分支折叠值相同的叶也同组稳定保序，无单独尾组、不反转。返回值中的 `parent_title` 仍是原文，不写回或重命名父分支。它只改变只读队列的排序、`sort` 回显与游标绑定；其他排序、筛选、字段、状态计数、分页预算、`include_details` 投影或写入不变，仍只读、**29 个 MCP 工具**、schema v3。修订历史保留在 [CHANGELOG](CHANGELOG.md)。
+**v0.70.0（当前稳定版）。** 只读 `leaf_list`、CLI `leaves --parent-title-contains TEXT` 与 MCP `leaf_list` 新增可选 `parent_title_contains`：在既有 AND 筛选后，仅保留直接父分支当前标题经 NFKC→casefold→NFKC 折叠后连续包含给定折叠片段的叶。省略或 `null` 不限制，叶自身标题、祖父或更高祖先、`brief` 或子树活动不参与，不裁剪或改写标题。去首尾空白后的原输入回显于筛选，规范化值绑定续页游标；其他排序、字段、状态计数、预算、当前页 `include_details` 投影和写入不变。仍只读、**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入。修订历史保留在 [CHANGELOG](CHANGELOG.md)。
 
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。

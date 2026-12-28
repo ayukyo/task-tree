@@ -402,12 +402,14 @@ class TaskTreeMCPServer(MCPServer):
                 "List visible leaves as a compact work queue without loading full node "
                 "details. Filters by one or several effective statuses, current active claimant, "
                 "current active claims (claimed=true), no active claim (unclaimed=true), a branch and all its descendant branches, "
-                "currently claimable work (claimable=true), or title_contains; filters are "
+                "currently claimable work (claimable=true), title_contains or parent_title_contains; filters are "
                 "AND-combined. title_contains is one contiguous substring of the leaf's own "
                 "title after Unicode NFKC, casefold and a final NFKC normalization, with "
                 "surrounding whitespace ignored; after trimming it must be one line without "
                 "control or line-separator characters. It does not search parent titles or "
-                "other fields or split on whitespace. "
+                "other fields or split on whitespace. parent_title_contains applies the same "
+                "rules to the current title of the leaf's direct parent branch only, not its "
+                "ancestors, leaf titles or other fields; both filters can be combined. "
                 "claimable=true keeps only non-archived leaves whose current effective_status "
                 "is open, matching the state required by leaf_claim without reserving or "
                 "claiming them; it excludes archived leaves even with include_archived=true. "
@@ -554,6 +556,21 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = None,
+            parent_title_contains: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only leaves whose direct parent branch's current title contains "
+                        "this text as one contiguous substring after Unicode NFKC, "
+                        "casefold and a final NFKC normalization. Leading and trailing "
+                        "whitespace is stripped before matching; after trimming it must "
+                        "be one line without control or line-separator characters. "
+                        "Ancestors, leaf titles, briefs and other fields are not searched, "
+                        "and internal whitespace is not split. Read-only; combines with "
+                        "title_contains, branch_id and all other filters."
+                    )
+                ),
+            ] = None,
             updated_since: Annotated[
                 str | None,
                 Field(
@@ -625,8 +642,8 @@ class TaskTreeMCPServer(MCPServer):
                 Field(
                     description=(
                         "Opaque next_cursor from this leaf_list view. Repeat the same "
-                        "normalized filters (title_contains allows query spellings with "
-                        "the same final NFKC→casefold→NFKC fold; update bounds allow "
+                        "normalized filters (title_contains and parent_title_contains allow "
+                        "query spellings with the same final NFKC→casefold→NFKC fold; update bounds allow "
                         "offsets resolving to the same UTC instant; closed bounds likewise "
                         "allow equivalent offsets; lease_expires_before has the same "
                         "normalization and must also stay the same), unclaimed, claimed, "
@@ -692,6 +709,7 @@ class TaskTreeMCPServer(MCPServer):
                     claimable=claimable,
                     branch_id=branch_id,
                     title_contains=title_contains,
+                    parent_title_contains=parent_title_contains,
                     updated_since=updated_since,
                     updated_before=updated_before,
                     closed_since=closed_since,

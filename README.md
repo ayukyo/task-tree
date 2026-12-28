@@ -50,16 +50,16 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 
 **Requirements:** [uv](https://docs.astral.sh/uv/) and an operating system supported by the project (Linux, macOS, or Windows). `uv` can provision a suitable Python automatically.
 
-> **Preview distribution:** task-tree is not yet published to PyPI. Install it from a Git tag as shown below; `uvx --from task-tree` will not work yet.
+> **Preview distribution:** task-tree is not yet published to PyPI. Install it from a Git tag as shown below; the `v0.70.0` commands require that release tag to exist. `uvx --from task-tree` will not work yet.
 
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.69.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.70.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.69.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.69.0" task-tree`.
+The version command should print `task-tree 0.70.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.70.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.69.0 (current stable).** The read-only `leaf_list`, CLI `leaves --sort parent_title`, and MCP `leaf_list` add `sort=parent_title`. After all existing AND filters, matching leaves are stably grouped in ascending Unicode code-point order of their direct parent branch's current title folded with NFKC→casefold→NFKC. This does not sort by leaf title or use grandparent or higher ancestor titles, `brief`, or subtree activity; it does not trim titles and is not locale-aware, pinyin-based, or numeric-natural. Leaves whose direct parent has the same folded title share a group and retain creation order; leaves with different direct parents whose folded titles are equal also share the group and retain their stable order, with no separate trailing group and no reversal. Returned `parent_title` remains the original text; parent branches are not rewritten or renamed. Only the read-only queue order, `sort` echo, and sort binding in the continuation cursor change. Other sorts, filters, fields, status counts, pagination budget, `include_details` projection, and writes are unchanged; there are still **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
+**v0.70.0 (current stable).** The read-only `leaf_list`, CLI `leaves --parent-title-contains TEXT`, and MCP `leaf_list` add optional `parent_title_contains`. After existing AND filters, only leaves whose direct parent branch's current title contains the given fragment after NFKC→casefold→NFKC folding are kept. Omitted or `null` disables the condition. Leaf titles, grandparents or higher ancestors, `brief`, and subtree activity do not match; titles are not trimmed or rewritten. The trimmed original input is echoed and its normalized form binds the continuation cursor; other sorts, fields, status counts, budget, current-page `include_details`, and writes are unchanged. It remains read-only, with still **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
 
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.

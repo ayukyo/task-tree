@@ -106,6 +106,7 @@ EXPECTED_PARAMETERS = {
         "claimable",
         "branch_id",
         "title_contains",
+        "parent_title_contains",
         "updated_since",
         "updated_before",
         "closed_since",
@@ -395,6 +396,12 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert title_contains_schema["default"] is None
     assert "NFKC" in title_contains_schema["description"]
     assert "contiguous substring" in title_contains_schema["description"]
+    parent_title_contains_schema = leaf_schema["properties"]["parent_title_contains"]
+    assert parent_title_contains_schema["default"] is None
+    assert "direct parent branch's current title" in parent_title_contains_schema["description"]
+    assert "NFKC" in parent_title_contains_schema["description"]
+    assert "Ancestors" in parent_title_contains_schema["description"]
+    assert "combines with" in parent_title_contains_schema["description"]
     since_schema = leaf_schema["properties"]["updated_since"]
     before_schema = leaf_schema["properties"]["updated_before"]
     assert since_schema["default"] is None
@@ -425,6 +432,8 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     assert "include_archived=true" in claimable_schema["description"]
     assert "Unlike unclaimed" in claimable_schema["description"]
     assert "title_contains" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
+    assert "parent_title_contains" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
+    assert "direct parent branch only" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
     assert "sort='title'" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
     assert "unclaimed=true" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
     assert "claimable=true" in tools[EXPECTED_TOOL_NAMES.index("leaf_list")].description
@@ -1305,6 +1314,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "claimable": False,
             "branch_id": None,
             "title_contains": None,
+            "parent_title_contains": None,
             "updated_since": None,
             "updated_before": None,
             "closed_since": None,
@@ -1336,6 +1346,7 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "claimable": False,
             "branch_id": None,
             "title_contains": None,
+            "parent_title_contains": None,
             "updated_since": None,
             "updated_before": None,
             "closed_since": None,
@@ -3571,6 +3582,144 @@ def test_leaf_list_title_contains_through_mcp(tmp_path: Path) -> None:
             assert error["error"]["details"]["field"] == "title_contains"
 
     _run(scenario())
+
+
+def test_leaf_list_parent_title_contains_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed") as tree:
+        alpha = tree.branch_add(root_id, title="Firmware Core")
+        first = tree.leaf_add(alpha["id"], title="Ready alpha leaf")
+        nested = tree.branch_add(alpha["id"], title="Nested Lab")
+        nested_leaf = tree.leaf_add(nested["id"], title="Firmware nested leaf")
+        beta = tree.branch_add(root_id, title="Firmware Beta")
+        second = tree.leaf_add(beta["id"], title="Blocked beta leaf")
+        tree.leaf_block(second["id"], reason="Waiting")
+        garden = tree.branch_add(root_id, title="Garden")
+        garden_leaf = tree.leaf_add(garden["id"], title="Firmware in leaf title only")
+        legacy = tree.branch_add(root_id, title="Legacy Firmware")
+        archived = tree.leaf_add(legacy["id"], title="Archived parent match")
+        tree.branch_archive(legacy["id"])
+    with sqlite3.connect(db_path) as conn:
+        before_counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-parent-title-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        filtered = _success(await call("leaf_list", parent_title_contains="  firmware  "))["data"]
+        assert filtered["filters"]["parent_title_contains"] == "firmware"
+        assert filtered["filters"]["title_contains"] is None
+        assert filtered["total_matches"] == 2
+        assert filtered["status_counts"] == {
+            "open": 1,
+            "in_progress": 0,
+            "blocked": 1,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert [item["id"] for item in filtered["leaves"]] == [first["id"], second["id"]]
+        for item in filtered["leaves"]:
+            assert item["id"] not in {
+                nested_leaf["id"],
+                garden_leaf["id"],
+                archived["id"],
+            }
+            assert "brief" not in item
+            assert "done_criteria" not in item
+
+        folded = _success(await call("leaf_list", parent_title_contains="ＦＩＲＭＷＡＲＥ"))["data"]
+        assert [item["id"] for item in folded["leaves"]] == [first["id"], second["id"]]
+        included = _success(
+            await call(
+                "leaf_list",
+                parent_title_contains="firmware",
+                include_archived=True,
+            )
+        )["data"]
+        assert [item["id"] for item in included["leaves"]] == [
+            first["id"],
+            second["id"],
+            archived["id"],
+        ]
+        combined = _success(
+            await call(
+                "leaf_list",
+                parent_title_contains="firmware",
+                title_contains="BLOCKED",
+            )
+        )["data"]
+        assert combined["filters"]["parent_title_contains"] == "firmware"
+        assert combined["filters"]["title_contains"] == "BLOCKED"
+        assert [item["id"] for item in combined["leaves"]] == [second["id"]]
+        nested_only = _success(
+            await call(
+                "leaf_list",
+                parent_title_contains="firmware",
+                branch_id=nested["id"],
+            )
+        )["data"]
+        assert nested_only["leaves"] == []
+        assert nested_only["total_matches"] == 0
+        direct_nested = _success(await call("leaf_list", parent_title_contains="NESTED LAB"))[
+            "data"
+        ]
+        assert [item["id"] for item in direct_nested["leaves"]] == [nested_leaf["id"]]
+
+        first_page = _success(await call("leaf_list", parent_title_contains="firmware", limit=1))[
+            "data"
+        ]
+        assert [item["id"] for item in first_page["leaves"]] == [first["id"]]
+        assert first_page["total_matches"] == 2
+        assert first_page["truncated"] is True
+        mismatch = _error(
+            await call("leaf_list", cursor=first_page["next_cursor"]),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"]["field"] == "cursor"
+        mismatch = _error(
+            await call(
+                "leaf_list",
+                parent_title_contains="beta",
+                cursor=first_page["next_cursor"],
+            ),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"]["field"] == "cursor"
+        resumed = _success(
+            await call(
+                "leaf_list",
+                parent_title_contains="  ＦＩＲＭＷＡＲＥ  ",
+                limit=2,
+                cursor=first_page["next_cursor"],
+                include_details=True,
+            )
+        )["data"]
+        assert resumed["filters"]["parent_title_contains"] == "ＦＩＲＭＷＡＲＥ"
+        assert [item["id"] for item in resumed["leaves"]] == [second["id"]]
+        assert resumed["total_matches"] == 2
+        assert resumed["status_counts"] == first_page["status_counts"]
+        assert resumed["truncated"] is False
+        assert resumed["next_cursor"] is None
+
+        for invalid in ("", "   ", "firmware\nbeta", "firmware\x00beta"):
+            error = _error(
+                await call("leaf_list", parent_title_contains=invalid),
+                "INVALID_ARGUMENT",
+            )
+            assert error["error"]["details"]["field"] == "parent_title_contains"
+
+    _run(scenario())
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == before_counts
 
 
 def test_leaf_list_title_sort_through_mcp(tmp_path: Path) -> None:

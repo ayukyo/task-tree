@@ -307,6 +307,17 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     leaves.add_argument(
+        "--parent-title-contains",
+        default=None,
+        metavar="TEXT",
+        help=(
+            "Keep leaves whose direct parent branch's current title contains TEXT "
+            "using the same single-line Unicode fold and contiguous-substring rules "
+            "as --title-contains. Ancestors, leaf titles and other fields are not "
+            "searched; visible archived handling is unchanged."
+        ),
+    )
+    leaves.add_argument(
         "--updated-since",
         default=None,
         metavar="TIMESTAMP",
@@ -1074,6 +1085,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"branch_id={filters['branch_id']}")
     if filters["title_contains"] is not None:
         selected.append(f"title_contains={filters['title_contains']}")
+    if filters["parent_title_contains"] is not None:
+        selected.append(f"parent_title_contains={filters['parent_title_contains']}")
     if filters["updated_since"] is not None:
         selected.append(f"updated_since={filters['updated_since']}")
     if filters["updated_before"] is not None:
@@ -1757,6 +1770,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     claimable=args.claimable,
                     branch_id=args.branch_id,
                     title_contains=args.title_contains,
+                    parent_title_contains=args.parent_title_contains,
                     updated_since=args.updated_since,
                     updated_before=args.updated_before,
                     closed_since=args.closed_since,

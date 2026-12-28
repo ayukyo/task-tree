@@ -92,6 +92,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "claimable": False,
         "branch_id": None,
         "title_contains": None,
+        "parent_title_contains": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -128,6 +129,7 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "claimable": False,
         "branch_id": None,
         "title_contains": None,
+        "parent_title_contains": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -773,6 +775,7 @@ def test_leaves_unclaimed_json_human_cursor_and_read_only(workspace, db_path, ca
         "claimable": False,
         "branch_id": None,
         "title_contains": None,
+        "parent_title_contains": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -906,6 +909,7 @@ def test_leaves_claimable_json_human_cursor_and_read_only(workspace, db_path, ca
         "claimable": True,
         "branch_id": None,
         "title_contains": None,
+        "parent_title_contains": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -2495,3 +2499,172 @@ def test_leaves_parent_title_sort_json_human_errors_cursor_and_read_only(
         with pytest.raises(SystemExit) as caught:
             main(["leaves", str(workspace), "--sort", invalid_sort])
         assert caught.value.code == 2
+
+
+def test_leaves_parent_title_contains_json_human_errors_and_cursor(workspace, db_path, capsys):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="Parent filter CLI")
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner") as tree:
+        alpha = tree.branch_add(root_id, title="Firmware Program")
+        first = tree.leaf_add(alpha["id"], title="Ready alpha leaf")
+        nested = tree.branch_add(alpha["id"], title="Nested Lab")
+        nested_leaf = tree.leaf_add(nested["id"], title="Firmware nested leaf")
+        beta = tree.branch_add(root_id, title="Firmware Beta")
+        second = tree.leaf_add(beta["id"], title="Blocked beta leaf")
+        tree.leaf_block(second["id"], reason="Waiting")
+        garden = tree.branch_add(root_id, title="Garden")
+        garden_leaf = tree.leaf_add(garden["id"], title="Firmware in leaf title only")
+        legacy = tree.branch_add(root_id, title="Legacy Firmware")
+        archived = tree.leaf_add(legacy["id"], title="Archived parent match")
+        tree.branch_archive(legacy["id"])
+    before_counts = _database_counts(db_path)
+
+    assert (
+        main(["leaves", str(workspace), "--parent-title-contains", "  firmware  ", "--json"]) == 0
+    )
+    payload = _json(capsys)
+    assert payload["command"] == "leaves"
+    assert payload["filters"]["parent_title_contains"] == "firmware"
+    assert payload["filters"]["title_contains"] is None
+    assert [leaf["id"] for leaf in payload["leaves"]] == [first["id"], second["id"]]
+    assert payload["total_matches"] == 2
+    assert payload["status_counts"] == {
+        "open": 1,
+        "in_progress": 0,
+        "blocked": 1,
+        "done": 0,
+        "dropped": 0,
+    }
+    assert payload["next_cursor"] is None
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--parent-title-contains",
+                "firmware",
+                "--include-archived",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    included = _json(capsys)
+    assert [leaf["id"] for leaf in included["leaves"]] == [
+        first["id"],
+        second["id"],
+        archived["id"],
+    ]
+    assert included["filters"]["include_archived"] is True
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--parent-title-contains",
+                "firmware",
+                "--title-contains",
+                "blocked",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    both = _json(capsys)
+    assert [leaf["id"] for leaf in both["leaves"]] == [second["id"]]
+    assert both["filters"]["parent_title_contains"] == "firmware"
+    assert both["filters"]["title_contains"] == "blocked"
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--parent-title-contains",
+                "firmware",
+                "--branch",
+                nested["id"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    assert _json(capsys)["leaves"] == []
+
+    assert main(["leaves", str(workspace), "--parent-title-contains", "  FIRMWARE program  "]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert "Filters: parent_title_contains=FIRMWARE program" in human
+    assert first["title"] in human
+    assert second["title"] not in human
+    assert nested_leaf["title"] not in human
+    assert garden_leaf["title"] not in human
+    assert archived["title"] not in human
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--parent-title-contains",
+                "firmware",
+                "--limit",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == [first["id"]]
+    assert first_page["truncated"] is True
+    assert first_page["total_matches"] == 2
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--parent-title-contains",
+                "  ＦＩＲＭＷＡＲＥ  ",
+                "--limit",
+                "1",
+                "--cursor",
+                first_page["next_cursor"],
+                "--json",
+            ]
+        )
+        == 0
+    )
+    resumed = _json(capsys)
+    assert resumed["filters"]["parent_title_contains"] == "ＦＩＲＭＷＡＲＥ"
+    assert [leaf["id"] for leaf in resumed["leaves"]] == [second["id"]]
+    assert resumed["total_matches"] == 2
+    assert resumed["status_counts"] == first_page["status_counts"]
+    assert resumed["truncated"] is False
+    assert resumed["next_cursor"] is None
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--parent-title-contains",
+                "beta",
+                "--cursor",
+                first_page["next_cursor"],
+                "--json",
+            ]
+        )
+        == 1
+    )
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+
+    for invalid in ("", "   ", "a\nb"):
+        assert main(["leaves", str(workspace), "--parent-title-contains", invalid, "--json"]) == 1
+        error = _json(capsys)
+        assert error["error"]["code"] == "INVALID_ARGUMENT"
+        assert error["error"]["details"] == {"field": "parent_title_contains"}
+    assert _database_counts(db_path) == before_counts

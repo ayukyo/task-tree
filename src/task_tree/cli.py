@@ -369,6 +369,7 @@ def build_parser() -> argparse.ArgumentParser:
             "updated",
             "updated_asc",
             "title",
+            "parent_title",
             "closed",
             "closed_asc",
             "lease_expires_asc",
@@ -380,7 +381,9 @@ def build_parser() -> argparse.ArgumentParser:
             "updated leaves first using the same own-update timestamp, without implying "
             "open, unclaimed or actionable status; title orders ascending by the "
             "Unicode code-point order of NFKC→casefold→NFKC folded leaf titles without "
-            "locale, pinyin or numeric-natural ordering; closed shows the latest "
+            "locale, pinyin or numeric-natural ordering; parent_title groups leaves "
+            "ascending by that same fold of their direct parent branch's current title, "
+            "preserving creation order within each group; closed shows the latest "
             "terminal finishes first and closed_asc shows the earliest current "
             "finishes first; both put leaves without closed_at last, and ties and "
             "the trailing group keep creation order. lease_expires_asc puts leaves "

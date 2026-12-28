@@ -367,6 +367,7 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
         "updated",
         "updated_asc",
         "title",
+        "parent_title",
         "closed",
         "closed_asc",
         "lease_expires_asc",
@@ -384,6 +385,12 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
         "lease_expires_asc puts leaves with a current active claim first"
         in (leaf_sort_schema["description"])
     )
+    assert (
+        "parent_title groups filtered leaves ascending by that same fold "
+        "of their direct parent branch's current title" in leaf_sort_schema["description"]
+    )
+    assert "preserving creation order within each group" in leaf_sort_schema["description"]
+    assert "without rewriting titles" in leaf_sort_schema["description"]
     title_contains_schema = leaf_schema["properties"]["title_contains"]
     assert title_contains_schema["default"] is None
     assert "NFKC" in title_contains_schema["description"]
@@ -4948,3 +4955,241 @@ def test_leaf_list_claimed_filter_and_cursor_through_mcp(tmp_path: Path) -> None
             table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             for table in counts_before
         } == counts_before
+
+
+def test_leaf_list_parent_title_sort_filters_pages_and_stays_read_only_through_mcp(
+    tmp_path: Path,
+) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    owner = TaskTree.open(db_path, actor="owner")
+    try:
+        zeta = owner.branch_add(root_id, title="Zeta parent")
+        zeta_first = owner.leaf_add(zeta["id"], title="zeta first", brief="stored zeta brief")
+        wide = owner.branch_add(root_id, title="ＡＬＰＨＡ")
+        wide_leaf = owner.leaf_add(wide["id"], title="wide alpha leaf")
+        alpha = owner.branch_add(root_id, title="alpha")
+        alpha_leaf = owner.leaf_add(alpha["id"], title="plain alpha leaf")
+        punctuation = owner.branch_add(root_id, title="! Group")
+        punctuated = owner.leaf_add(punctuation["id"], title="punctuation leaf")
+        zeta_second = owner.leaf_add(zeta["id"], title="zeta second")
+        chinese = owner.branch_add(root_id, title="任务组")
+        chinese_leaf = owner.leaf_add(chinese["id"], title="中文叶")
+        nested = owner.branch_add(zeta["id"], title="nested alpha child")
+        nested_leaf = owner.leaf_add(nested["id"], title="nested leaf")
+        owner.leaf_claim(zeta_first["id"])
+        rejected_claim = owner.leaf_claim(punctuated["id"])
+        owner.leaf_finish(
+            punctuated["id"],
+            claim_id=rejected_claim["claim_id"],
+            fence=rejected_claim["fence"],
+            outcome="done",
+        )
+        dropped_claim = owner.leaf_claim(chinese_leaf["id"])
+        owner.leaf_finish(
+            chinese_leaf["id"],
+            claim_id=dropped_claim["claim_id"],
+            fence=dropped_claim["fence"],
+            outcome="dropped",
+        )
+    finally:
+        owner.close()
+    server = build_server(workspace=workspace, actor="owner")
+
+    created_order = [
+        zeta_first["id"],
+        wide_leaf["id"],
+        alpha_leaf["id"],
+        punctuated["id"],
+        zeta_second["id"],
+        chinese_leaf["id"],
+        nested_leaf["id"],
+    ]
+    grouped = [
+        punctuated["id"],
+        wide_leaf["id"],
+        alpha_leaf["id"],
+        nested_leaf["id"],
+        zeta_first["id"],
+        zeta_second["id"],
+        chinese_leaf["id"],
+    ]
+    with sqlite3.connect(db_path) as conn:
+        counts_before = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        nodes_before = conn.execute(
+            "SELECT id, parent_id, title, brief, updated_at FROM nodes ORDER BY id"
+        ).fetchall()
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+
+    async def scenario() -> None:
+        baseline = _success(await server.call_tool("leaf_list", {}))["data"]
+        assert baseline["sort"] == "created"
+        assert [item["id"] for item in baseline["leaves"]] == created_order
+        created_first_page = _success(await server.call_tool("leaf_list", {"limit": 1}))["data"]
+        assert created_first_page["sort"] == "created"
+        assert created_first_page["next_cursor"] is not None
+        selected = _success(await server.call_tool("leaf_list", {"sort": "parent_title"}))["data"]
+        assert selected["sort"] == "parent_title"
+        assert selected["total_matches"] == 7
+        assert [item["id"] for item in selected["leaves"]] == grouped
+        assert selected["status_counts"] == {
+            "open": 4,
+            "in_progress": 1,
+            "blocked": 0,
+            "done": 1,
+            "dropped": 1,
+        }
+        by_id = {item["id"]: item for item in selected["leaves"]}
+        assert by_id[wide_leaf["id"]]["parent_title"] == "ＡＬＰＨＡ"
+        assert by_id[nested_leaf["id"]]["parent_title"] == "nested alpha child"
+        assert by_id[zeta_first["id"]]["active_claim"] is not None
+        serialized = json.dumps(selected)
+        assert "claim_id" not in serialized
+        assert '"fence"' not in serialized
+
+        open_only = _success(
+            await server.call_tool("leaf_list", {"sort": "parent_title", "status": "open"})
+        )["data"]
+        assert [item["id"] for item in open_only["leaves"]] == [
+            wide_leaf["id"],
+            alpha_leaf["id"],
+            nested_leaf["id"],
+            zeta_second["id"],
+        ]
+        open_first = _success(
+            await server.call_tool(
+                "leaf_list",
+                {"sort": "parent_title", "status": "open", "limit": 2},
+            )
+        )["data"]
+        assert [item["id"] for item in open_first["leaves"]] == [
+            wide_leaf["id"],
+            alpha_leaf["id"],
+        ]
+        assert open_first["total_matches"] == 4
+        assert open_first["status_counts"] == {
+            "open": 4,
+            "in_progress": 0,
+            "blocked": 0,
+            "done": 0,
+            "dropped": 0,
+        }
+        assert open_first["next_cursor"] is not None
+        open_second = _success(
+            await server.call_tool(
+                "leaf_list",
+                {
+                    "sort": "parent_title",
+                    "status": "open",
+                    "limit": 2,
+                    "cursor": open_first["next_cursor"],
+                },
+            )
+        )["data"]
+        assert [item["id"] for item in open_second["leaves"]] == [
+            nested_leaf["id"],
+            zeta_second["id"],
+        ]
+        assert open_second["total_matches"] == 4
+        assert open_second["status_counts"] == open_first["status_counts"]
+        assert open_second["next_cursor"] is None
+        claimed = _success(
+            await server.call_tool(
+                "leaf_list", {"sort": "parent_title", "claimed": True, "limit": 1}
+            )
+        )["data"]
+        assert [item["id"] for item in claimed["leaves"]] == [zeta_first["id"]]
+        in_branch = _success(
+            await server.call_tool("leaf_list", {"sort": "parent_title", "branch_id": zeta["id"]})
+        )["data"]
+        assert [item["id"] for item in in_branch["leaves"]] == [
+            nested_leaf["id"],
+            zeta_first["id"],
+            zeta_second["id"],
+        ]
+
+        first_page = _success(
+            await server.call_tool("leaf_list", {"sort": "parent_title", "limit": 3})
+        )["data"]
+        assert [item["id"] for item in first_page["leaves"]] == grouped[:3]
+        assert all(
+            "brief" not in item and "done_criteria" not in item for item in first_page["leaves"]
+        )
+        cursor = first_page["next_cursor"]
+        assert cursor is not None
+        second_page = _success(
+            await server.call_tool(
+                "leaf_list",
+                {
+                    "sort": "parent_title",
+                    "limit": 3,
+                    "cursor": cursor,
+                    "include_details": True,
+                },
+            )
+        )["data"]
+        assert [item["id"] for item in second_page["leaves"]] == grouped[3:6]
+        assert second_page["total_matches"] == 7
+        assert second_page["status_counts"] == selected["status_counts"]
+        assert second_page["leaves"][1]["brief"] == "stored zeta brief"
+        assert second_page["leaves"][1]["done_criteria"] is None
+        third_page = _success(
+            await server.call_tool(
+                "leaf_list",
+                {"sort": "parent_title", "limit": 3, "cursor": second_page["next_cursor"]},
+            )
+        )["data"]
+        assert [item["id"] for item in third_page["leaves"]] == grouped[6:]
+        assert third_page["truncated"] is False
+        assert third_page["next_cursor"] is None
+
+        mismatch = _error(
+            await server.call_tool("leaf_list", {"sort": "created", "limit": 3, "cursor": cursor}),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+        reverse_mismatch = _error(
+            await server.call_tool(
+                "leaf_list",
+                {
+                    "sort": "parent_title",
+                    "limit": 1,
+                    "cursor": created_first_page["next_cursor"],
+                },
+            ),
+            "INVALID_ARGUMENT",
+        )
+        assert reverse_mismatch["error"]["details"] == {"field": "cursor"}
+        invalid = _error(
+            await server.call_tool("leaf_list", {"sort": "PARENT_TITLE"}),
+            "INVALID_ARGUMENT",
+        )
+        assert invalid["error"]["details"]["tool"] == "leaf_list"
+        assert invalid["error"]["details"]["errors"][0]["location"] == "sort"
+        assert "parent_title" in invalid["error"]["details"]["errors"][0]["message"]
+
+    _run(scenario(), timeout=30.0)
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in counts_before
+        } == counts_before
+        assert (
+            conn.execute(
+                "SELECT id, parent_id, title, brief, updated_at FROM nodes ORDER BY id"
+            ).fetchall()
+            == nodes_before
+        )
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )

@@ -436,6 +436,11 @@ class TaskTreeMCPServer(MCPServer):
                 "each leaf title folded with NFKC, casefold and a final NFKC; equal folded keys "
                 "preserve creation order, titles are not trimmed, and ordering is not locale-aware, "
                 "pinyin-based or numeric-natural. Original titles are returned. "
+                "sort='parent_title' groups filtered leaves ascending by Unicode "
+                "code-point order of each direct parent branch's current title folded "
+                "with NFKC, casefold and a final NFKC; equal folded parent titles share "
+                "a group, creation order is preserved within each group and for ties, "
+                "and parent titles are not trimmed, rewritten or locale-sorted. "
                 "sort='closed' puts terminal leaves with closed_at first by latest finish, "
                 "descending, then leaves without closed_at; ties, and the trailing group, preserve "
                 "creation order. sort='closed_asc' uses the same current derived closed_at "
@@ -638,6 +643,7 @@ class TaskTreeMCPServer(MCPServer):
                     "updated",
                     "updated_asc",
                     "title",
+                    "parent_title",
                     "closed",
                     "closed_asc",
                     "lease_expires_asc",
@@ -652,7 +658,9 @@ class TaskTreeMCPServer(MCPServer):
                         "title orders filtered leaves ascending by Unicode code-point order of "
                         "their own titles folded with NFKC→casefold→NFKC, without trimming or "
                         "locale, pinyin or numeric-natural ordering, preserving creation order "
-                        "for equal folded keys; closed puts terminal leaves first by latest terminal finish, descending, "
+                        "for equal folded keys; parent_title groups filtered leaves ascending by "
+                        "that same fold of their direct parent branch's current title, preserving "
+                        "creation order within each group and for ties, without rewriting titles; closed puts terminal leaves first by latest terminal finish, descending, "
                         "closed_asc puts dated leaves first by that current finish ascending so the earliest comes first; "
                         "both then put leaves without closed_at last, and ties and the trailing group preserve "
                         "creation order; lease_expires_asc puts leaves with a current active claim first by "

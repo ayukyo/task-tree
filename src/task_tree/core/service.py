@@ -1364,6 +1364,13 @@ class TaskTree:
         title folded with NFKC, casefold and a final NFKC; equal folded keys
         preserve creation order. It does not trim titles or use locale-aware,
         pinyin or numeric-natural ordering, and returns the original titles.
+        sort="parent_title" groups the filtered leaves ascending by the same
+        Unicode code-point order of their direct parent branch's current title
+        folded with NFKC, casefold and a final NFKC. Leaves whose folded parent
+        titles are equal share a group, with creation order preserved inside
+        each group and for ties. Parent titles are not trimmed or rewritten,
+        ordering is not locale-aware, pinyin-based or numeric-natural, and the
+        ancestor above the direct parent does not participate.
         sort="closed" puts currently terminal leaves with closed_at first,
         descending by that finish time, and leaves without closed_at afterwards;
         sort="closed_asc" uses the same ordering with dated leaves ascending,
@@ -1515,6 +1522,7 @@ class TaskTree:
                 "updated",
                 "updated_asc",
                 "title",
+                "parent_title",
                 "closed",
                 "closed_asc",
                 "lease_expires_asc",
@@ -1697,6 +1705,8 @@ class TaskTree:
 
             if sort_value == "title":
                 matches.sort(key=lambda item: _fold_title_filter(item["title"]))
+            elif sort_value == "parent_title":
+                matches.sort(key=lambda item: _fold_title_filter(by_id[item["parent_id"]]["title"]))
             elif sort_value == "updated":
                 matches.sort(key=lambda item: item["updated_at"], reverse=True)
             elif sort_value == "updated_asc":

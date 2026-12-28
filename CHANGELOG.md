@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.69.0] - 2026-12-29
+
+### Added
+
+- **叶子工作队列按直接父分支当前标题分组排序。** 只读 `leaf_list`、CLI `leaves`（`--sort parent_title`）与 MCP `leaf_list` 的 `sort` 新增 `parent_title`。先应用全部既有 AND 筛选，再把每个匹配叶的直接父分支当前标题按与叶标题排序相同的 NFKC→casefold→NFKC 折叠，并按 Unicode 码点升序稳定分组。不按叶自身标题排序，不使用祖父或更高祖先标题、`brief` 或子树活动，不裁剪标题，不使用 locale、拼音或数字自然排序。直接父分支折叠值相同的叶同组并保留创建顺序；不同直接父分支的折叠值并列也同组稳定保序，无单独尾组、不反转。返回的 `parent_title` 仍是原文，不写回或重命名父分支。排序在全部筛选之后、状态计数与分页之前完成，其他排序、筛选、字段、分页预算、`include_details` 投影或写入不变；仍只读、29 个 MCP 工具、schema v3。
+- 验证见 [v0.69.0 发布验证记录](evidence/v0.69.0-release-verification.md)。
+
 ## [0.68.0] - 2026-12-28
 
 ### Added

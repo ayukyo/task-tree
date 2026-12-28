@@ -55,11 +55,11 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.68.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.69.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.68.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.68.0" task-tree`.
+The version command should print `task-tree 0.69.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.69.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,8 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.68.0 (current stable).** The read-only `leaf_list`, CLI `leaves --claimed`, and MCP `leaf_list` add an optional boolean `claimed` filter, default `false`. When `true`, only leaves with a currently effective claim in this read-only snapshot match: the claim is unreleased and `expires_at` is later than the snapshot's current time. Never-claimed, released, expired, and finished (`done`/`dropped`, which releases the claim) leaves do not match. `false` or omission only disables the filter; it does not require the leaf to be unclaimed and is not equivalent to `unclaimed=true`. `claimed=true` conflicts with `unclaimed=true` and returns `INVALID_ARGUMENT` with `details.field=claimed`. The filter combines by AND with existing filters before sorting, status counts, and pagination; its boolean value is bound to the continuation cursor. `filters.claimed` is always returned as a boolean, and human-readable CLI output shows `claimed=true` only when enabled. It reads existing claims only: it never claims, renews, releases, or changes a lease, never adjusts, refreshes, or writes the clock back, and never returns claim credentials. Existing fields, counts, pagination budget, detail projection, and writes are unchanged; there are still **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
+**v0.69.0 (current stable).** The read-only `leaf_list`, CLI `leaves --sort parent_title`, and MCP `leaf_list` add `sort=parent_title`. After all existing AND filters, matching leaves are stably grouped in ascending Unicode code-point order of their direct parent branch's current title folded with NFKC→casefold→NFKC. This does not sort by leaf title or use grandparent or higher ancestor titles, `brief`, or subtree activity; it does not trim titles and is not locale-aware, pinyin-based, or numeric-natural. Leaves whose direct parent has the same folded title share a group and retain creation order; leaves with different direct parents whose folded titles are equal also share the group and retain their stable order, with no separate trailing group and no reversal. Returned `parent_title` remains the original text; parent branches are not rewritten or renamed. Only the read-only queue order, `sort` echo, and sort binding in the continuation cursor change. Other sorts, filters, fields, status counts, pagination budget, `include_details` projection, and writes are unchanged; there are still **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
+
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.
 

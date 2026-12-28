@@ -2319,3 +2319,179 @@ def test_leaves_claimed_flag_json_human_errors_cursor_and_preserves_state(
     assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
     assert mismatch["error"]["details"] == {"field": "cursor"}
     assert _database_counts(db_path) == before_counts
+
+
+def test_leaves_parent_title_sort_json_human_errors_cursor_and_read_only(
+    workspace, db_path, capsys
+):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="Parent group CLI")
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner") as tree:
+        zeta = tree.branch_add(root_id, title="Zeta parent")
+        zeta_first = tree.leaf_add(zeta["id"], title="zeta first")
+        wide = tree.branch_add(root_id, title="ＡＬＰＨＡ")
+        wide_leaf = tree.leaf_add(wide["id"], title="wide alpha leaf")
+        alpha = tree.branch_add(root_id, title="alpha")
+        alpha_leaf = tree.leaf_add(alpha["id"], title="plain alpha leaf")
+        punctuation = tree.branch_add(root_id, title="! Group")
+        punctuated = tree.leaf_add(punctuation["id"], title="punctuation leaf")
+        done_claim = tree.leaf_claim(punctuated["id"])
+        tree.leaf_finish(
+            punctuated["id"],
+            claim_id=done_claim["claim_id"],
+            fence=done_claim["fence"],
+            outcome="done",
+        )
+        zeta_second = tree.leaf_add(zeta["id"], title="zeta second")
+        chinese = tree.branch_add(root_id, title="任务组")
+        chinese_leaf = tree.leaf_add(chinese["id"], title="中文叶")
+
+    before_counts = _database_counts(db_path)
+    created_order = [
+        zeta_first["id"],
+        wide_leaf["id"],
+        alpha_leaf["id"],
+        punctuated["id"],
+        zeta_second["id"],
+        chinese_leaf["id"],
+    ]
+    grouped = [
+        punctuated["id"],
+        wide_leaf["id"],
+        alpha_leaf["id"],
+        zeta_first["id"],
+        zeta_second["id"],
+        chinese_leaf["id"],
+    ]
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    default_payload = _json(capsys)
+    assert default_payload["sort"] == "created"
+    assert [leaf["id"] for leaf in default_payload["leaves"]] == created_order
+
+    assert main(["leaves", str(workspace), "--sort", "parent_title", "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["sort"] == "parent_title"
+    assert payload["total_matches"] == 6
+    assert [leaf["id"] for leaf in payload["leaves"]] == grouped
+    parent_titles = {leaf["id"]: leaf["parent_title"] for leaf in payload["leaves"]}
+    assert parent_titles[wide_leaf["id"]] == "ＡＬＰＨＡ"
+    assert parent_titles[alpha_leaf["id"]] == "alpha"
+    assert parent_titles[punctuated["id"]] == "! Group"
+
+    assert main(["leaves", str(workspace), "--sort", "parent_title"]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert "Filters: sort=parent_title" in human
+    lines = [line.strip() for line in human.splitlines()]
+    positions = [
+        lines.index(title)
+        for title in (
+            "punctuation leaf",
+            "wide alpha leaf",
+            "plain alpha leaf",
+            "zeta first",
+            "zeta second",
+            "中文叶",
+        )
+    ]
+    assert positions == sorted(positions)
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--status",
+                "open",
+                "--sort",
+                "parent_title",
+                "--limit",
+                "2",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    open_first = _json(capsys)
+    assert open_first["filters"]["status"] == "open"
+    assert [leaf["id"] for leaf in open_first["leaves"]] == [
+        wide_leaf["id"],
+        alpha_leaf["id"],
+    ]
+    assert open_first["total_matches"] == 5
+    assert open_first["status_counts"] == {
+        "open": 5,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    open_cursor = open_first["next_cursor"]
+    assert open_cursor
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--status",
+                "open",
+                "--sort",
+                "parent_title",
+                "--limit",
+                "3",
+                "--cursor",
+                open_cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    open_second = _json(capsys)
+    assert [leaf["id"] for leaf in open_second["leaves"]] == [
+        zeta_first["id"],
+        zeta_second["id"],
+        chinese_leaf["id"],
+    ]
+    assert open_second["total_matches"] == 5
+    assert open_second["status_counts"] == open_first["status_counts"]
+    assert open_second["next_cursor"] is None
+
+    assert main(["leaves", str(workspace), "--sort", "parent_title", "--limit", "2", "--json"]) == 0
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == grouped[:2]
+    assert first_page["sort"] == "parent_title"
+    assert first_page["total_matches"] == 6
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert main(["leaves", str(workspace), "--limit", "2", "--cursor", cursor, "--json"]) == 1
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "parent_title",
+                "--limit",
+                "4",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second_page = _json(capsys)
+    assert [leaf["id"] for leaf in second_page["leaves"]] == grouped[2:]
+    assert second_page["sort"] == "parent_title"
+    assert second_page["total_matches"] == 6
+    assert second_page["next_cursor"] is None
+    assert _database_counts(db_path) == before_counts
+
+    for invalid_sort in ("parent", "PARENT_TITLE", "parent_title "):
+        with pytest.raises(SystemExit) as caught:
+            main(["leaves", str(workspace), "--sort", invalid_sort])
+        assert caught.value.code == 2

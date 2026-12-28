@@ -225,6 +225,189 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
 
 
+def test_leaf_list_parent_title_sort_groups_current_direct_parents_stably(
+    tree: TaskTree, root_id: str, db_path
+) -> None:
+    zeta = tree.branch_add(root_id, title="Zeta parent")
+    zeta_first = tree.leaf_add(zeta["id"], title="zeta first", brief="stored zeta brief")
+    wide = tree.branch_add(root_id, title="ＡＬＰＨＡ")
+    wide_leaf = tree.leaf_add(wide["id"], title="wide alpha leaf")
+    alpha = tree.branch_add(root_id, title="alpha")
+    alpha_leaf = tree.leaf_add(alpha["id"], title="plain alpha leaf")
+    punctuation = tree.branch_add(root_id, title="! Group")
+    punctuated = tree.leaf_add(punctuation["id"], title="punctuation leaf")
+    zeta_second = tree.leaf_add(zeta["id"], title="zeta second")
+    chinese = tree.branch_add(root_id, title="任务组")
+    chinese_leaf = tree.leaf_add(chinese["id"], title="中文叶")
+    nested = tree.branch_add(zeta["id"], title="nested alpha child")
+    nested_leaf = tree.leaf_add(nested["id"], title="nested leaf")
+
+    tree.leaf_claim(zeta_first["id"])
+    done_claim = tree.leaf_claim(punctuated["id"])
+    tree.leaf_finish(
+        punctuated["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    dropped_claim = tree.leaf_claim(chinese_leaf["id"])
+    tree.leaf_finish(
+        chinese_leaf["id"],
+        claim_id=dropped_claim["claim_id"],
+        fence=dropped_claim["fence"],
+        outcome="dropped",
+    )
+
+    created_order = [
+        zeta_first["id"],
+        wide_leaf["id"],
+        alpha_leaf["id"],
+        punctuated["id"],
+        zeta_second["id"],
+        chinese_leaf["id"],
+        nested_leaf["id"],
+    ]
+    grouped = [
+        punctuated["id"],
+        wide_leaf["id"],
+        alpha_leaf["id"],
+        nested_leaf["id"],
+        zeta_first["id"],
+        zeta_second["id"],
+        chinese_leaf["id"],
+    ]
+    with sqlite3.connect(db_path) as conn:
+        tables_before = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        nodes_before = conn.execute(
+            "SELECT id, parent_id, title, brief, updated_at FROM nodes ORDER BY id"
+        ).fetchall()
+        claims_before = conn.execute(
+            "SELECT id, actor, expires_at, released_at, release_reason, fence "
+            "FROM claims ORDER BY id"
+        ).fetchall()
+
+    assert _ids(tree.leaf_list()) == created_order
+    listed = tree.leaf_list(sort="parent_title")
+    assert _ids(listed) == grouped
+    assert listed["sort"] == "parent_title"
+    assert listed["total_matches"] == 7
+    assert listed["status_counts"] == {
+        "open": 4,
+        "in_progress": 1,
+        "blocked": 0,
+        "done": 1,
+        "dropped": 1,
+    }
+    by_id = {item["id"]: item for item in listed["leaves"]}
+    assert by_id[wide_leaf["id"]]["parent_title"] == "ＡＬＰＨＡ"
+    assert by_id[alpha_leaf["id"]]["parent_title"] == "alpha"
+    assert by_id[nested_leaf["id"]]["parent_title"] == "nested alpha child"
+    assert by_id[zeta_first["id"]]["parent_title"] == "Zeta parent"
+    assert by_id[zeta_first["id"]]["active_claim"] is not None
+    assert "claim_id" not in json.dumps(listed)
+    assert '"fence"' not in json.dumps(listed)
+
+    assert _ids(tree.leaf_list(sort="parent_title", status="open")) == [
+        wide_leaf["id"],
+        alpha_leaf["id"],
+        nested_leaf["id"],
+        zeta_second["id"],
+    ]
+    open_first = tree.leaf_list(sort="parent_title", status="open", limit=2)
+    assert _ids(open_first) == [wide_leaf["id"], alpha_leaf["id"]]
+    assert open_first["total_matches"] == 4
+    assert open_first["status_counts"] == {
+        "open": 4,
+        "in_progress": 0,
+        "blocked": 0,
+        "done": 0,
+        "dropped": 0,
+    }
+    open_second = tree.leaf_list(
+        sort="parent_title", status="open", limit=2, cursor=open_first["next_cursor"]
+    )
+    assert _ids(open_second) == [nested_leaf["id"], zeta_second["id"]]
+    assert open_second["total_matches"] == 4
+    assert open_second["status_counts"] == open_first["status_counts"]
+    assert open_second["next_cursor"] is None
+    assert _ids(tree.leaf_list(sort="parent_title", claimed=True)) == [zeta_first["id"]]
+    assert _ids(tree.leaf_list(sort="parent_title", unclaimed=True)) == [
+        punctuated["id"],
+        wide_leaf["id"],
+        alpha_leaf["id"],
+        nested_leaf["id"],
+        zeta_second["id"],
+        chinese_leaf["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="parent_title", branch_id=zeta["id"])) == [
+        nested_leaf["id"],
+        zeta_first["id"],
+        zeta_second["id"],
+    ]
+
+    first_page = tree.leaf_list(sort="parent_title", limit=3)
+    assert _ids(first_page) == grouped[:3]
+    assert all("brief" not in item and "done_criteria" not in item for item in first_page["leaves"])
+    second_page = tree.leaf_list(
+        sort="parent_title",
+        limit=3,
+        cursor=first_page["next_cursor"],
+        include_details=True,
+    )
+    assert _ids(second_page) == grouped[3:6]
+    assert second_page["total_matches"] == 7
+    assert second_page["status_counts"] == listed["status_counts"]
+    assert second_page["leaves"][1]["brief"] == "stored zeta brief"
+    assert second_page["leaves"][1]["done_criteria"] is None
+    third_page = tree.leaf_list(sort="parent_title", limit=3, cursor=second_page["next_cursor"])
+    assert _ids(third_page) == grouped[6:]
+    assert third_page["truncated"] is False
+    assert third_page["next_cursor"] is None
+
+    for other_sort in ("created", "updated", "title", "closed_asc", "lease_expires_asc"):
+        mismatch = _expect_error(
+            lambda selected=other_sort: tree.leaf_list(
+                sort=selected, cursor=first_page["next_cursor"]
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+    initial_created = tree.leaf_list(limit=1)
+    reverse_mismatch = _expect_error(
+        lambda: tree.leaf_list(sort="parent_title", cursor=initial_created["next_cursor"]),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert reverse_mismatch.details == {"field": "cursor"}
+    for invalid_sort in ("PARENT_TITLE", "parent_title ", "parent", True, []):
+        bad = _expect_error(
+            lambda value=invalid_sort: tree.leaf_list(sort=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "sort"}
+
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        } == tables_before
+        assert (
+            conn.execute(
+                "SELECT id, parent_id, title, brief, updated_at FROM nodes ORDER BY id"
+            ).fetchall()
+            == nodes_before
+        )
+        assert (
+            conn.execute(
+                "SELECT id, actor, expires_at, released_at, release_reason, fence "
+                "FROM claims ORDER BY id"
+            ).fetchall()
+            == claims_before
+        )
+
+
 def test_leaf_list_claimed_filters_current_active_claims_and_binds_cursor(
     tree: TaskTree, root_id: str, clock, db_path
 ) -> None:

@@ -50,16 +50,16 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 
 **环境要求：** [uv](https://docs.astral.sh/uv/) 和项目支持的操作系统（Linux、macOS 或 Windows）。`uv` 会自动准备合适的 Python 版本。
 
-> **分发状态：** task-tree 目前尚未发布到 PyPI。请按下面的方式从 Git 标签安装；下列 `v0.70.0` 命令要求对应发布标签已存在；现在还不能直接运行 `uvx --from task-tree`。
+> **分发状态：** task-tree 目前尚未发布到 PyPI。请按下面的方式从 Git 标签安装；下列 `v0.71.0` 命令要求对应发布标签已存在；现在还不能直接运行 `uvx --from task-tree`。
 
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.70.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.71.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.70.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.70.0" task-tree`。
+版本命令应输出 `task-tree 0.71.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.71.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -139,7 +139,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 | 命令 | 用途 |
 | --- | --- |
 | `task-tree overview [path]` | 以人读形式查看可见的主干、分支和叶子，可限制深度与数量。`--branch <分支ID>` 聚焦一个分支并只统计该子树。分支行会汇总其整棵可见子树的当前叶子状态，即使更深的节点没有显示。 |
-| `task-tree leaves [path] --status open --status blocked` | 查看工作队列。可重复 `--status` 同时匹配多个状态；终态行还会显示派生完成时间 `closed_at`。 |
+| `task-tree leaves [path] --status open --status blocked` | 查看工作队列。可重复 `--status` 同时匹配多个状态；每行还显示存储创建时间 `created_at`；终态行另显示派生完成时间 `closed_at`。 |
 | `task-tree show <node-id> [path]` | 查看单个节点的祖先路径、有效状态、子节点、文档元数据、产出和沉淀；终态叶子还会显示派生的完成时间。 |
 | `task-tree doc <document-id> [path] [--revision N]` | 读取文档正文，默认读取最新修订。 |
 | `task-tree diff <document-id> [path] --from-revision N --to-revision N` | 比较同一文档的两个修订，返回有界的统一格式文本差异。需要时可加 `--context`、`--max-lines`、`--include-archived`。 |
@@ -162,7 +162,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.70.0（当前稳定版）。** 只读 `leaf_list`、CLI `leaves --parent-title-contains TEXT` 与 MCP `leaf_list` 新增可选 `parent_title_contains`：在既有 AND 筛选后，仅保留直接父分支当前标题经 NFKC→casefold→NFKC 折叠后连续包含给定折叠片段的叶。省略或 `null` 不限制，叶自身标题、祖父或更高祖先、`brief` 或子树活动不参与，不裁剪或改写标题。去首尾空白后的原输入回显于筛选，规范化值绑定续页游标；其他排序、字段、状态计数、预算、当前页 `include_details` 投影和写入不变。仍只读、**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入。修订历史保留在 [CHANGELOG](CHANGELOG.md)。
+**v0.71.0（当前稳定版）。** 只读 `leaf_list`、CLI `leaves` 与 MCP `leaf_list` 在默认及 `include_details` 叶条目中返回节点存储的 `created_at`。它是叶节点的 UTC 创建时间，不是可变的 `updated_at` 或终态派生的 `closed_at`，不因编辑、认领、续租、完成、阻塞或重开而改写。CLI 人读在 `branch:` 后显示 `created:`，JSON/MCP 原样透传；其他筛选、排序、字段、计数、分页和写入不变。仍只读、**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入。修订历史保留在 [CHANGELOG](CHANGELOG.md)。
 
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。

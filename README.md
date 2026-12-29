@@ -50,16 +50,16 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 
 **Requirements:** [uv](https://docs.astral.sh/uv/) and an operating system supported by the project (Linux, macOS, or Windows). `uv` can provision a suitable Python automatically.
 
-> **Preview distribution:** task-tree is not yet published to PyPI. Install it from a Git tag as shown below; the `v0.70.0` commands require that release tag to exist. `uvx --from task-tree` will not work yet.
+> **Preview distribution:** task-tree is not yet published to PyPI. Install it from a Git tag as shown below; the `v0.71.0` commands require that release tag to exist. `uvx --from task-tree` will not work yet.
 
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.70.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.71.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.70.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.70.0" task-tree`.
+The version command should print `task-tree 0.71.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.71.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -139,7 +139,7 @@ The CLI is useful for checking the tree without opening an agent session. Add `-
 | Command | What it does |
 | --- | --- |
 | `task-tree overview [path]` | Print the visible trunk, branches, and leaves, with depth and count limits. `--branch <branch-id>` focuses on one branch and counts only that subtree. Branch lines summarize current leaf states across each whole visible subtree, even when deeper nodes are not shown. |
-| `task-tree leaves [path] --status open --status blocked` | Show the work queue. Repeat `--status` to match several states; terminal rows also show their derived `closed_at`. |
+| `task-tree leaves [path] --status open --status blocked` | Show the work queue. Repeat `--status` to match several states; each row includes its stored `created_at`; terminal rows also show derived `closed_at`. |
 | `task-tree show <node-id> [path]` | Show one node's root-to-parent ancestor path, status, children, document metadata, outputs, and sediments; terminal leaves also show their derived completion time. |
 | `task-tree doc <document-id> [path] [--revision N]` | Read a document revision, newest by default. |
 | `task-tree diff <document-id> [path] --from-revision N --to-revision N` | Compare two revisions of one document as a bounded unified text diff. Use `--context`, `--max-lines`, and `--include-archived` when needed. |
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.70.0 (current stable).** The read-only `leaf_list`, CLI `leaves --parent-title-contains TEXT`, and MCP `leaf_list` add optional `parent_title_contains`. After existing AND filters, only leaves whose direct parent branch's current title contains the given fragment after NFKC→casefold→NFKC folding are kept. Omitted or `null` disables the condition. Leaf titles, grandparents or higher ancestors, `brief`, and subtree activity do not match; titles are not trimmed or rewritten. The trimmed original input is echoed and its normalized form binds the continuation cursor; other sorts, fields, status counts, budget, current-page `include_details`, and writes are unchanged. It remains read-only, with still **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
+**v0.71.0 (current stable).** The read-only `leaf_list`, CLI `leaves`, and MCP `leaf_list` return each leaf's stored `created_at` in default and `include_details` rows. It is the node's UTC creation timestamp, not the mutable `updated_at` or terminal `closed_at`, and is not overwritten by editing, claims, renewal, completion, blocking, or reopening. CLI rows show `created:` after `branch:`; JSON/MCP pass it through. Filters, sorts, other fields, counts, paging, and writes are unchanged. It remains read-only, with still **29 MCP tools**, schema v3, and no new tables, migrations, events, or write paths. See the [CHANGELOG](CHANGELOG.md) for revision history.
 
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.

@@ -1388,7 +1388,12 @@ class TaskTree:
         Sorting happens before pagination. Each sort is a
         read-only view and writes no events. Every item includes parent_title, the
         current title of its direct parent branch, so an opaque parent_id does not
-        require a separate node_get lookup when choosing work.
+        require a separate node_get lookup when choosing work. Every item also
+        includes created_at verbatim as the leaf's stored creation timestamp. It is
+        immutable, independent of updates, claims, finish receipts or parent title
+        changes, and is not derived from the current read clock. It remains in the
+        compact summary without include_details and does not change sorting,
+        filtering, counts or cursor binding.
         Optional title_contains keeps leaves whose own title contains the text as
         one contiguous substring after Unicode NFKC normalization, casefold and a
         final NFKC normalization for canonical ordering;
@@ -1716,6 +1721,7 @@ class TaskTree:
                     "revision": row["revision"],
                     "archived": archived,
                     "active_claim": claim,
+                    "created_at": row["created_at"],
                     "updated_at": row["updated_at"],
                     "closed_at": closed_at,
                 }

@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.71.0] - 2026-12-30
+
+### Added
+
+- **叶子工作队列返回存储创建时间。** 只读 `TaskTree.leaf_list`、CLI `leaves` 与 MCP `leaf_list` 的每个叶条目新增 `created_at`，返回该叶节点存储的创建时间（UTC 毫秒 `Z` 文本），默认及 `include_details` 均返回；编辑、认领、续租、完成、阻塞和重开不改写它，它与可变的 `updated_at`、终态派生的 `closed_at` 独立。不新增筛选或排序，不改其他字段、状态计数、分页预算或写入；CLI 人读在 `branch:` 后显示 `created:`，JSON/MCP 原样透传。仍只读、29 个 MCP 工具、schema v3，无新表、迁移、事件或写入。
+- 验证见 [v0.71.0 发布验证记录](evidence/v0.71.0-release-verification.md)。
+
 ## [0.70.0] - 2026-12-29
 
 ### Added

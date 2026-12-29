@@ -104,6 +104,7 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "revision",
         "archived",
         "active_claim",
+        "created_at",
         "updated_at",
         "closed_at",
     }
@@ -221,6 +222,54 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         lambda: tree.leaf_list(cursor="not-a-cursor"),
     ):
         _expect_error(invalid_call, ErrorCode.INVALID_ARGUMENT)
+
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+
+
+def test_leaf_list_created_at_projects_stored_creation_time_across_lifecycle(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch_a = tree.branch_add(root_id, title="Original parent")
+    branch_b = tree.branch_add(root_id, title="Second parent")
+    first = tree.leaf_add(branch_a["id"], title="Original title")
+    clock.advance(seconds=90)
+    second = tree.leaf_add(branch_b["id"], title="Blocked leaf")
+    tree.leaf_block(second["id"], reason="Waiting for a dependency")
+    clock.advance(seconds=90)
+    edited = tree.leaf_edit(first["id"], revision=first["revision"], title="Updated title")
+    clock.advance(seconds=90)
+    claim = tree.leaf_claim(first["id"])
+    clock.advance(seconds=90)
+    tree.leaf_finish(
+        first["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        outcome="done",
+    )
+
+    with sqlite3.connect(db_path) as conn:
+        stored = dict(conn.execute("SELECT id, created_at FROM nodes").fetchall())
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    assert first["created_at"] == stored[first["id"]]
+    assert second["created_at"] == stored[second["id"]]
+    assert edited["created_at"] == first["created_at"]
+    for options in ({}, {"include_details": True}, {"status": "done"}):
+        listed = tree.leaf_list(**options)
+        expected_ids = (
+            [first["id"]] if options.get("status") == "done" else [first["id"], second["id"]]
+        )
+        assert _ids(listed) == expected_ids
+        by_id = {item["id"]: item for item in listed["leaves"]}
+        for leaf_id in expected_ids:
+            assert by_id[leaf_id]["created_at"] == stored[leaf_id]
+    default = tree.leaf_list()
+    by_id = {item["id"]: item for item in default["leaves"]}
+    assert by_id[first["id"]]["created_at"] < by_id[second["id"]]["created_at"]
+    assert by_id[first["id"]]["created_at"] < by_id[first["id"]]["updated_at"]
+    assert by_id[first["id"]]["created_at"] == edited["created_at"]
+    assert by_id[second["id"]]["created_at"] == second["created_at"]
 
     with sqlite3.connect(db_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count

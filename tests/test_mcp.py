@@ -4545,6 +4545,56 @@ def test_leaf_list_lease_expiry_through_mcp(tmp_path: Path) -> None:
         )
 
 
+def test_leaf_list_created_at_survives_lifecycle_and_stays_read_only_through_mcp(
+    tmp_path: Path,
+) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+    db_path = workspace / ".task-tree" / "tree.db"
+    owner = TaskTree.open(db_path, actor="owner")
+    try:
+        branch = owner.branch_add(root_id, title="Created time MCP")
+        first = owner.leaf_add(branch["id"], title="First created leaf")
+        second = owner.leaf_add(branch["id"], title="Second created leaf")
+        owner.leaf_edit(first["id"], revision=first["revision"], title="Edited MCP leaf")
+        claim = owner.leaf_claim(first["id"])
+        owner.leaf_finish(
+            first["id"],
+            claim_id=claim["claim_id"],
+            fence=claim["fence"],
+            outcome="done",
+        )
+    finally:
+        owner.close()
+    server = build_server(workspace=workspace, actor="owner")
+    with sqlite3.connect(db_path) as conn:
+        stored = dict(conn.execute("SELECT id, created_at FROM nodes").fetchall())
+        counts_before = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    async def scenario() -> None:
+        default = _success(await server.call_tool("leaf_list", {}))["data"]
+        assert default["sort"] == "created"
+        assert [item["id"] for item in default["leaves"]] == [first["id"], second["id"]]
+        for item in default["leaves"]:
+            assert item["created_at"] == stored[item["id"]]
+        detailed = _success(await server.call_tool("leaf_list", {"include_details": True}))["data"]
+        assert [item["created_at"] for item in detailed["leaves"]] == [
+            item["created_at"] for item in default["leaves"]
+        ]
+        done = _success(await server.call_tool("leaf_list", {"status": "done"}))["data"]
+        assert [item["id"] for item in done["leaves"]] == [first["id"]]
+        assert done["leaves"][0]["created_at"] == stored[first["id"]]
+
+    _run(scenario(), timeout=30.0)
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in counts_before
+        } == counts_before
+
+
 def test_leaf_list_lease_expiry_sort_through_mcp(tmp_path: Path) -> None:
     workspace, root_id = _init_workspace(tmp_path)
 

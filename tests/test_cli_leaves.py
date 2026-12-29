@@ -261,6 +261,57 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         after_tree.close()
 
 
+def test_leaves_created_at_json_human_lifecycle_and_read_only(workspace, db_path, clock, capsys):
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Created time CLI", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Queue parent")
+        first = tree.leaf_add(branch["id"], title="First created leaf")
+        clock.advance(seconds=90)
+        second = tree.leaf_add(branch["id"], title="Second created leaf")
+        clock.advance(seconds=90)
+        tree.leaf_edit(first["id"], revision=first["revision"], title="Edited leaf")
+        clock.advance(seconds=90)
+        claim = tree.leaf_claim(first["id"])
+        clock.advance(seconds=90)
+        tree.leaf_finish(
+            first["id"],
+            claim_id=claim["claim_id"],
+            fence=claim["fence"],
+            outcome="done",
+        )
+
+    with sqlite3.connect(db_path) as conn:
+        stored = dict(conn.execute("SELECT id, created_at FROM nodes").fetchall())
+    before_counts = _database_counts(db_path)
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    payload = _json(capsys)
+    assert payload["sort"] == "created"
+    assert [leaf["id"] for leaf in payload["leaves"]] == [first["id"], second["id"]]
+    by_id = {leaf["id"]: leaf for leaf in payload["leaves"]}
+    for leaf_id in (first["id"], second["id"]):
+        assert by_id[leaf_id]["created_at"] == stored[leaf_id]
+    assert by_id[first["id"]]["created_at"] < by_id[first["id"]]["updated_at"]
+
+    assert main(["leaves", str(workspace)]) == 0
+    human = capsys.readouterr().out
+    assert f"  created: {stored[first['id']]}" in human
+    assert f"  created: {stored[second['id']]}" in human
+    lines = [line for line in human.splitlines()]
+    first_index = next(index for index, line in enumerate(lines) if f"- {first['id']} " in line)
+    assert lines[first_index + 2].strip() == "branch: Queue parent"
+    assert lines[first_index + 3] == f"  created: {stored[first['id']]}"
+    assert lines[first_index + 4].startswith("  updated: ")
+
+    assert main(["leaves", str(workspace), "--status", "done", "--json"]) == 0
+    done = _json(capsys)
+    assert [leaf["id"] for leaf in done["leaves"]] == [first["id"]]
+    assert done["leaves"][0]["created_at"] == stored[first["id"]]
+    assert _database_counts(db_path) == before_counts
+
+
 def test_leaves_human_output_and_workspace_environment(workspace, db_path, monkeypatch, capsys):
     initialized = TaskTree.initialize(workspace, actor="owner", project_name="人类可读队列")
     root_id = initialized["project"]["root_node_id"]
@@ -393,6 +444,7 @@ def test_leaves_updated_sort_json_human_and_cursor(workspace, db_path, clock, ca
         expected = (
             f"  {leaf['title']}\n"
             f"  branch: {leaf['parent_title']}\n"
+            f"  created: {leaf['created_at']}\n"
             f"  updated: {leaf['updated_at']}\n"
         )
         if leaf["effective_status"] == "blocked" and leaf["blocked_reason"]:
@@ -471,6 +523,7 @@ def test_leaves_closed_sort_json_human_and_cursor(workspace, db_path, clock, cap
     active_block = (
         f"  {active['title']}\n"
         f"  branch: {active['parent_title']}\n"
+        f"  created: {active['created_at']}\n"
         f"  updated: {active['updated_at']}\n"
     )
     assert active_block in active_human
@@ -510,6 +563,7 @@ def test_leaves_closed_sort_json_human_and_cursor(workspace, db_path, clock, cap
         expected = (
             f"  {leaf['title']}\n"
             f"  branch: {leaf['parent_title']}\n"
+            f"  created: {leaf['created_at']}\n"
             f"  updated: {leaf['updated_at']}\n"
         )
         if leaf["closed_at"] is not None:

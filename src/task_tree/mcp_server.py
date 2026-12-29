@@ -429,6 +429,8 @@ class TaskTreeMCPServer(MCPServer):
                 "Returns blocked "
                 "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
                 "plus parent_title with the direct parent branch's current title for queue context, "
+                "and created_at verbatim as the leaf's immutable stored creation timestamp, "
+                "independent of updates, claims or finish receipts; "
                 "with stable creation-order pagination by default; sort='updated' orders filtered "
                 "leaves by their latest update, descending, preserving creation order for ties. "
                 "sort='updated_asc' orders the same own-update timestamp ascending so the least "

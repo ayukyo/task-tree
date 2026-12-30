@@ -426,6 +426,13 @@ class TaskTreeMCPServer(MCPServer):
                 "strings and absent criteria are null. include_details is a projection, "
                 "not a filter or cursor option; switching it does not change matched "
                 "leaves or continuation. "
+                "Set include_ancestor_path=true to add ancestor_path to each leaf on the "
+                "current page: an ordered compact list from the trunk root through the "
+                "direct parent branch, each entry containing only id and current title "
+                "from the same read snapshot. It excludes the leaf itself, preserves "
+                "titles verbatim, reflects current names on each read and does not load "
+                "documents. It is also an unbound projection, may be combined with "
+                "include_details, and does not change filters, sort, counts or pagination. "
                 "Returns blocked "
                 "reasons and active-claim summaries (actor and expiry, never claim_id or fence), "
                 "plus parent_title with the direct parent branch's current title for queue context, "
@@ -700,6 +707,17 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = False,
+            include_ancestor_path: Annotated[
+                bool,
+                Field(
+                    description=(
+                        "Include a compact ordered ancestor_path for each leaf on the "
+                        "current page, from the trunk root through the direct parent "
+                        "branch, with id and current title only; defaults to false. "
+                        "Not a filter or cursor option and does not load documents."
+                    )
+                ),
+            ] = False,
         ) -> CallToolResult:
             return server._operation(
                 lambda tree: tree.leaf_list(
@@ -722,6 +740,7 @@ class TaskTreeMCPServer(MCPServer):
                     include_archived=include_archived,
                     sort=sort,
                     include_details=include_details,
+                    include_ancestor_path=include_ancestor_path,
                 )
             )
 

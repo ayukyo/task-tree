@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.72.0] - 2026-12-31
+
+### Added
+
+- **叶子工作队列按需返回当前页祖先分支路径。** 只读 `TaskTree.leaf_list`、CLI `leaves --include-ancestor-path` 与 MCP `leaf_list` 新增可选布尔值 `include_ancestor_path`，默认 `false`。为 `true` 时仅为当前页每项增加 `ancestor_path`：同一只读快照中从根主干到直接父分支的 `{"id", "title"}` 有序数组，按分支当前标题由根向叶排列，不含叶自身，不内联 `brief`、完成标准或文档。它是筛选、排序、计数与分页之后的返回投影，不是筛选或游标选项；不改变匹配、顺序、状态计数、预算、归档可见性或其他字段，同一续读切换该开关仍使用原游标。领域严格校验布尔值，CLI 人读仅在启用时于 `branch:` 后显示 `path:`，JSON 与 MCP 原样透传。仍只读、29 个 MCP 工具、schema v3，无新表、迁移、事件或写入。
+- 验证见 [v0.72.0 发布验证记录](evidence/v0.72.0-release-verification.md)。
+
+### Documentation
+
+- 补齐上一版发布时遗漏的 v0.71.0 需求章节，并在本版新增祖先路径契约。
+
 ## [0.71.0] - 2026-12-30
 
 ### Added

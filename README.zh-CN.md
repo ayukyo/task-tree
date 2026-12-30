@@ -50,16 +50,16 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 
 **环境要求：** [uv](https://docs.astral.sh/uv/) 和项目支持的操作系统（Linux、macOS 或 Windows）。`uv` 会自动准备合适的 Python 版本。
 
-> **分发状态：** task-tree 目前尚未发布到 PyPI。请按下面的方式从 Git 标签安装；下列 `v0.71.0` 命令要求对应发布标签已存在；现在还不能直接运行 `uvx --from task-tree`。
+> **分发状态：** task-tree 目前尚未发布到 PyPI。请按下面的方式从 Git 标签安装；下列 `v0.72.0` 命令要求对应发布标签已存在；现在还不能直接运行 `uvx --from task-tree`。
 
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.71.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.72.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.71.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.71.0" task-tree`。
+版本命令应输出 `task-tree 0.72.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.72.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -162,7 +162,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.71.0（当前稳定版）。** 只读 `leaf_list`、CLI `leaves` 与 MCP `leaf_list` 在默认及 `include_details` 叶条目中返回节点存储的 `created_at`。它是叶节点的 UTC 创建时间，不是可变的 `updated_at` 或终态派生的 `closed_at`，不因编辑、认领、续租、完成、阻塞或重开而改写。CLI 人读在 `branch:` 后显示 `created:`，JSON/MCP 原样透传；其他筛选、排序、字段、计数、分页和写入不变。仍只读、**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入。修订历史保留在 [CHANGELOG](CHANGELOG.md)。
+**v0.72.0（当前稳定版）。** 只读 `leaf_list`、CLI `leaves --include-ancestor-path` 与 MCP `leaf_list` 接受可选布尔值 `include_ancestor_path`（默认 `false`）。启用后仅当前页叶项包含 `ancestor_path`：从根主干到直接父分支的 `[{"id", "title"}]` 有序数组，标题来自同一读取快照，不含叶自身，不返回文档、brief 或完成标准。它是筛选、排序、计数与分页后的返回投影，不是筛选或游标选项，不改变匹配、顺序、计数或写入。CLI 人读仅在启用时在 `branch:` 后显示 `path:`；JSON/MCP 原样透传。仍只读、**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入。修订历史保留在 [CHANGELOG](CHANGELOG.md)。
 
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。

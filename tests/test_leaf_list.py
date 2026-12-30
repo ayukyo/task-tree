@@ -227,6 +227,117 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
 
 
+def test_leaf_list_include_ancestor_path_projects_current_page_only(
+    tree: TaskTree, root_id: str, db_path
+) -> None:
+    root_title = tree.node_get(root_id)["node"]["title"]
+    top = tree.branch_add(root_id, title="Top / 顶层")
+    nested = tree.branch_add(top["id"], title="Nested  🚀")
+    deep = tree.leaf_add(nested["id"], title="Deep leaf", brief="deep brief")
+    shallow = tree.leaf_add(top["id"], title="Shallow leaf")
+    retired = tree.branch_add(top["id"], title="Retired branch")
+    archived_leaf = tree.leaf_add(retired["id"], title="Archived leaf")
+    tree.branch_archive(retired["id"])
+    claim = tree.leaf_claim(deep["id"])
+    root_path = [{"id": root_id, "title": root_title}]
+    top_path = root_path + [{"id": top["id"], "title": top["title"]}]
+    deep_path = top_path + [{"id": nested["id"], "title": nested["title"]}]
+    archived_path = top_path + [{"id": retired["id"], "title": retired["title"]}]
+
+    with sqlite3.connect(db_path) as conn:
+        before = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    compact = tree.leaf_list(sort="title")
+    projected = tree.leaf_list(sort="title", include_ancestor_path=True)
+    for key in (
+        "project",
+        "schema_version",
+        "total_matches",
+        "status_counts",
+        "limit",
+        "filters",
+        "sort",
+        "truncated",
+        "next_cursor",
+    ):
+        assert projected[key] == compact[key]
+    assert all("ancestor_path" not in item for item in compact["leaves"])
+    expected = {
+        deep["id"]: deep_path,
+        shallow["id"]: top_path,
+    }
+    assert _ids(projected) == _ids(compact) == [deep["id"], shallow["id"]]
+    assert {item["id"]: item["ancestor_path"] for item in projected["leaves"]} == expected
+    assert all("brief" not in item for item in projected["leaves"])
+    assert {item["id"]: item["parent_title"] for item in projected["leaves"]} == {
+        deep["id"]: nested["title"],
+        shallow["id"]: top["title"],
+    }
+    assert json.loads(json.dumps(projected))["leaves"][0]["ancestor_path"] == deep_path
+    assert claim["claim_id"] not in json.dumps(projected)
+    assert '"fence"' not in json.dumps(projected)
+
+    first_compact = tree.leaf_list(sort="title", limit=1)
+    first_projected = tree.leaf_list(sort="title", limit=1, include_ancestor_path=True)
+    assert first_projected["next_cursor"] == first_compact["next_cursor"]
+    assert first_projected["truncated"] is True
+    assert _ids(first_projected) == [deep["id"]]
+    assert first_projected["leaves"][0]["ancestor_path"] == deep_path
+    assert first_compact["leaves"][0].get("ancestor_path") is None
+    cursor = first_compact["next_cursor"]
+    second_compact = tree.leaf_list(sort="title", limit=1, cursor=cursor)
+    second_projected = tree.leaf_list(
+        sort="title", limit=1, cursor=cursor, include_ancestor_path=True
+    )
+    assert _ids(second_compact) == _ids(second_projected) == [shallow["id"]]
+    assert second_projected["leaves"][0]["ancestor_path"] == top_path
+    assert "ancestor_path" not in second_compact["leaves"][0]
+    assert second_projected["total_matches"] == second_compact["total_matches"] == 2
+    assert second_projected["status_counts"] == second_compact["status_counts"]
+    assert second_projected["next_cursor"] is None
+    assert second_projected["truncated"] is False
+
+    combined = tree.leaf_list(sort="title", include_details=True, include_ancestor_path=True)
+    combined_by_id = {item["id"]: item for item in combined["leaves"]}
+    assert combined_by_id[deep["id"]]["brief"] == "deep brief"
+    assert combined_by_id[deep["id"]]["done_criteria"] is None
+    assert combined_by_id[deep["id"]]["ancestor_path"] == deep_path
+    assert combined_by_id[shallow["id"]]["brief"] == ""
+    assert combined_by_id[shallow["id"]]["done_criteria"] is None
+    assert combined_by_id[shallow["id"]]["ancestor_path"] == top_path
+    assert _ids(combined) == _ids(compact)
+
+    assert _ids(tree.leaf_list(branch_id=nested["id"], include_ancestor_path=True)) == [deep["id"]]
+    archived = tree.leaf_list(
+        statuses=["open", "in_progress"],
+        sort="title",
+        include_archived=True,
+        include_ancestor_path=True,
+    )
+    archived_by_id = {item["id"]: item for item in archived["leaves"]}
+    assert archived_by_id[archived_leaf["id"]]["archived"] is True
+    assert archived_by_id[archived_leaf["id"]]["ancestor_path"] == archived_path
+    assert archived_by_id[deep["id"]]["ancestor_path"] == deep_path
+    assert archived_by_id[shallow["id"]]["ancestor_path"] == top_path
+    assert _ids(tree.leaf_list()) == [deep["id"], shallow["id"]]
+
+    for invalid_value in ("yes", 1, 0, None, []):
+        bad = _expect_error(
+            lambda value=invalid_value: tree.leaf_list(include_ancestor_path=value),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": "include_ancestor_path"}
+
+    with sqlite3.connect(db_path) as conn:
+        after = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in before
+        }
+    assert after == before
+
+
 def test_leaf_list_created_at_projects_stored_creation_time_across_lifecycle(
     tree: TaskTree, root_id: str, clock, db_path
 ) -> None:

@@ -1341,6 +1341,7 @@ class TaskTree:
         include_archived: bool = False,
         sort: str = "created",
         include_details: bool = False,
+        include_ancestor_path: bool = False,
     ) -> dict[str, Any]:
         """List leaves matching effective work-queue filters as compact summaries by default.
 
@@ -1449,6 +1450,16 @@ class TaskTree:
         This does not load documents or sediments, filter or sort, or change the
         matched leaves. It is not part of cursor binding, so switching it between
         pages does not change the matched leaves, order or continuation cursor.
+        include_ancestor_path=True is an opt-in projection of the current result
+        page: each item also carries ancestor_path, an ordered list of the leaf's
+        ancestors from the trunk root through its direct parent branch. Each entry
+        contains only that ancestor's id and current title from the same read
+        snapshot. Titles are returned verbatim; a later read observes the title stored then.
+        The path omits the leaf itself and includes the root; an archived ancestor
+        remains in the path when its leaf is included. Like include_details, this
+        projection does not filter or sort, change the matched leaves, counts or
+        cursor binding, and does not load documents. Both projections may be used
+        together on the same page.
         The top-level status_counts always reports all five effective leaf statuses,
         including zero values, over every leaf matching all filters before pagination.
         Its values sum to total_matches. Sorting, page size, cursor position and
@@ -1457,6 +1468,7 @@ class TaskTree:
         """
 
         include_details_value = require_bool(include_details, "include_details")
+        include_ancestor_path_value = require_bool(include_ancestor_path, "include_ancestor_path")
         if status is not None and statuses is not None:
             raise TaskTreeError(
                 ErrorCode.INVALID_ARGUMENT,
@@ -1757,6 +1769,15 @@ class TaskTree:
                     detail_row = by_id[item["id"]]
                     item["brief"] = detail_row["brief"]
                     item["done_criteria"] = detail_row["done_criteria"]
+            if include_ancestor_path_value:
+                for item in page:
+                    path: list[dict[str, str]] = []
+                    current_id = item["parent_id"]
+                    while current_id is not None:
+                        ancestor = by_id[current_id]
+                        path.append({"id": ancestor["id"], "title": ancestor["title"]})
+                        current_id = ancestor["parent_id"]
+                    item["ancestor_path"] = list(reversed(path))
             has_more = offset + len(page) < len(matches)
             status_counts = {status: 0 for status in LEAF_STATUSES}
             for item in matches:

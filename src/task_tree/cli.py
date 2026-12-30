@@ -288,6 +288,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     leaves.add_argument(
+        "--include-ancestor-path",
+        action="store_true",
+        help=(
+            "Add each returned leaf's ordered ancestors from trunk through direct parent "
+            "as id and current title pairs. Human output joins titles with ' / '. "
+            "This is a current-page projection, not a filter or cursor option."
+        ),
+    )
+    leaves.add_argument(
         "--branch",
         dest="branch_id",
         default=None,
@@ -1119,6 +1128,8 @@ def _print_leaves(payload: dict[str, object]) -> None:
         print(f"- {leaf['id']} [{'; '.join(qualifiers)}]")
         print(f"  {leaf['title']}")
         print(f"  branch: {leaf['parent_title']}")
+        if "ancestor_path" in leaf:
+            print("  path: " + " / ".join(ancestor["title"] for ancestor in leaf["ancestor_path"]))
         print(f"  created: {leaf['created_at']}")
         print(f"  updated: {leaf['updated_at']}")
         if leaf["effective_status"] == "blocked" and leaf["blocked_reason"]:
@@ -1782,6 +1793,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     include_archived=args.include_archived,
                     sort=args.sort,
                     include_details=args.include_details,
+                    include_ancestor_path=args.include_ancestor_path,
                 )
         except TaskTreeError as exc:
             _report_error(exc, json_mode=args.json)

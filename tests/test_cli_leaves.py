@@ -2722,3 +2722,184 @@ def test_leaves_parent_title_contains_json_human_errors_and_cursor(workspace, db
         assert error["error"]["code"] == "INVALID_ARGUMENT"
         assert error["error"]["details"] == {"field": "parent_title_contains"}
     assert _database_counts(db_path) == before_counts
+
+
+def test_leaves_include_ancestor_path_json_human_cursor_and_read_only(workspace, db_path, capsys):
+    initialized = TaskTree.initialize(workspace, actor="owner", project_name="CLI Ancestor Path")
+    root_id = initialized["project"]["root_node_id"]
+    tree = TaskTree.open(db_path, actor="owner")
+    try:
+        root_title = tree.node_get(root_id)["node"]["title"]
+        top = tree.branch_add(root_id, title="Top / 顶层")
+        nested = tree.branch_add(top["id"], title="Nested  🚀")
+        deep = tree.leaf_add(
+            nested["id"], title="Deep node", brief="deep brief", done_criteria="deep done"
+        )
+        shallow = tree.leaf_add(top["id"], title="Shallow node")
+        retired = tree.branch_add(top["id"], title="Retired branch")
+        archived_leaf = tree.leaf_add(retired["id"], title="Archived leaf")
+        tree.branch_archive(retired["id"])
+        claim = tree.leaf_claim(deep["id"])
+    finally:
+        tree.close()
+    before_counts = _database_counts(db_path)
+    root_path = [{"id": root_id, "title": root_title}]
+    top_path = root_path + [{"id": top["id"], "title": top["title"]}]
+    deep_path = top_path + [{"id": nested["id"], "title": nested["title"]}]
+    retired_path = top_path + [{"id": retired["id"], "title": retired["title"]}]
+
+    assert main(["leaves", str(workspace), "--sort", "title", "--json"]) == 0
+    compact = _json(capsys)
+    assert [leaf["id"] for leaf in compact["leaves"]] == [deep["id"], shallow["id"]]
+    assert all("ancestor_path" not in leaf for leaf in compact["leaves"])
+    assert "include_ancestor_path" not in compact["filters"]
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--include-ancestor-path",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    projected = _json(capsys)
+    for key in (
+        "project",
+        "schema_version",
+        "total_matches",
+        "status_counts",
+        "limit",
+        "filters",
+        "sort",
+        "truncated",
+        "next_cursor",
+    ):
+        assert projected[key] == compact[key]
+    assert [leaf["id"] for leaf in projected["leaves"]] == [deep["id"], shallow["id"]]
+    assert {leaf["id"]: leaf["ancestor_path"] for leaf in projected["leaves"]} == {
+        deep["id"]: deep_path,
+        shallow["id"]: top_path,
+    }
+    assert all("brief" not in leaf and "done_criteria" not in leaf for leaf in projected["leaves"])
+    serialized = json.dumps(projected, ensure_ascii=False)
+    assert claim["claim_id"] not in serialized
+    assert '"fence"' not in serialized
+
+    assert main(["leaves", str(workspace), "--sort", "title"]) == 0
+    assert "  path:" not in capsys.readouterr().out
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--include-ancestor-path",
+            ]
+        )
+        == 0
+    )
+    human = capsys.readouterr().out
+    assert human.count("  path:") == 2
+    assert f"  path: {root_title} / {top['title']} / {nested['title']}\n" in human
+    assert f"  path: {root_title} / {top['title']}\n" in human
+    assert human.index("  branch:") < human.index("  path:") < human.index("  created:")
+
+    assert main(["leaves", str(workspace), "--sort", "title", "--limit", "1", "--json"]) == 0
+    plain_first = _json(capsys)
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--limit",
+                "1",
+                "--include-details",
+                "--include-ancestor-path",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first = _json(capsys)
+    assert [leaf["id"] for leaf in first["leaves"]] == [deep["id"]]
+    assert first["leaves"][0]["brief"] == "deep brief"
+    assert first["leaves"][0]["done_criteria"] == "deep done"
+    assert first["leaves"][0]["ancestor_path"] == deep_path
+    assert first["next_cursor"] == plain_first["next_cursor"]
+    cursor = first["next_cursor"]
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--limit",
+                "1",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    plain_second = _json(capsys)
+    assert [leaf["id"] for leaf in plain_second["leaves"]] == [shallow["id"]]
+    assert "ancestor_path" not in plain_second["leaves"][0]
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "title",
+                "--limit",
+                "1",
+                "--cursor",
+                cursor,
+                "--include-ancestor-path",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    resumed = _json(capsys)
+    assert [leaf["id"] for leaf in resumed["leaves"]] == [shallow["id"]]
+    assert resumed["leaves"][0]["ancestor_path"] == top_path
+    assert resumed["total_matches"] == plain_second["total_matches"] == 2
+    assert resumed["status_counts"] == plain_second["status_counts"]
+    assert resumed["next_cursor"] is None
+    assert resumed["truncated"] is False
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--status",
+                "open",
+                "--sort",
+                "title",
+                "--include-archived",
+                "--include-ancestor-path",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    archived = _json(capsys)
+    archived_by_id = {leaf["id"]: leaf for leaf in archived["leaves"]}
+    assert set(archived_by_id) == {shallow["id"], archived_leaf["id"]}
+    assert archived_by_id[shallow["id"]]["ancestor_path"] == top_path
+    assert archived_by_id[archived_leaf["id"]]["archived"] is True
+    assert archived_by_id[archived_leaf["id"]]["ancestor_path"] == retired_path
+    assert _database_counts(db_path) == before_counts

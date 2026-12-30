@@ -1129,7 +1129,12 @@ def _print_leaves(payload: dict[str, object]) -> None:
         print(f"  {leaf['title']}")
         print(f"  branch: {leaf['parent_title']}")
         if "ancestor_path" in leaf:
-            print("  path: " + " / ".join(ancestor["title"] for ancestor in leaf["ancestor_path"]))
+            print(
+                "  path: "
+                + json.dumps(
+                    [ancestor["title"] for ancestor in leaf["ancestor_path"]], ensure_ascii=False
+                )
+            )
         print(f"  created: {leaf['created_at']}")
         print(f"  updated: {leaf['updated_at']}")
         if leaf["effective_status"] == "blocked" and leaf["blocked_reason"]:

@@ -2731,7 +2731,7 @@ def test_leaves_include_ancestor_path_json_human_cursor_and_read_only(workspace,
     try:
         root_title = tree.node_get(root_id)["node"]["title"]
         top = tree.branch_add(root_id, title="Top / 顶层")
-        nested = tree.branch_add(top["id"], title="Nested  🚀")
+        nested = tree.branch_add(top["id"], title='Nested " / \\ 🚀')
         deep = tree.leaf_add(
             nested["id"], title="Deep node", brief="deep brief", done_criteria="deep done"
         )
@@ -2806,8 +2806,16 @@ def test_leaves_include_ancestor_path_json_human_cursor_and_read_only(workspace,
     )
     human = capsys.readouterr().out
     assert human.count("  path:") == 2
-    assert f"  path: {root_title} / {top['title']} / {nested['title']}\n" in human
-    assert f"  path: {root_title} / {top['title']}\n" in human
+    path_lines = [line for line in human.splitlines() if line.startswith("  path: ")]
+    assert [json.loads(line.removeprefix("  path: ")) for line in path_lines] == [
+        [root_title, top["title"], nested["title"]],
+        [root_title, top["title"]],
+    ]
+    assert (
+        f"  path: {json.dumps([root_title, top['title'], nested['title']], ensure_ascii=False)}\n"
+        in human
+    )
+    assert f"  path: {json.dumps([root_title, top['title']], ensure_ascii=False)}\n" in human
     assert human.index("  branch:") < human.index("  path:") < human.index("  created:")
 
     assert main(["leaves", str(workspace), "--sort", "title", "--limit", "1", "--json"]) == 0

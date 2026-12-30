@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.73.0] - 2026-12-31
+
+### Changed
+
+- **终端祖先分支路径人读改为 JSON 字符串数组。** CLI `leaves --include-ancestor-path` 的人读 `path:` 行改以 UTF-8 JSON 字符串数组展示祖先分支当前标题，如 `path: ["根项目", "Top / 顶层"]`；编码保留原文，转义引号、反斜杠与控制字符，不转义非 ASCII。标题自身含斜杠或引号不再改变可解析的标题段数。该改动只影响启用投影时的人读文本行，不改变领域 `leaf_list` 的 `ancestor_path`、JSON 输出、MCP、参数、筛选、排序、计数、分页、游标、只读性或任何写路径；依赖旧 ` / ` 人读拼接的脚本应改用 `--json` 或解码 `path:` 后的 JSON 数组。仍只读、29 个 MCP 工具、schema v3，无新表、迁移、事件或写入。
+- 验证见 [v0.73.0 发布验证记录](evidence/v0.73.0-release-verification.md)。
+
 ## [0.72.0] - 2026-12-31
 
 ### Added

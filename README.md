@@ -50,16 +50,16 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 
 **Requirements:** [uv](https://docs.astral.sh/uv/) and an operating system supported by the project (Linux, macOS, or Windows). `uv` can provision a suitable Python automatically.
 
-> **Preview distribution:** task-tree is not yet published to PyPI. Install it from a Git tag as shown below; the `v0.72.0` commands require that release tag to exist. `uvx --from task-tree` will not work yet.
+> **Preview distribution:** task-tree is not yet published to PyPI. Install it from a Git tag as shown below; the `v0.73.0` commands require that release tag to exist. `uvx --from task-tree` will not work yet.
 
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.72.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.73.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.72.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.72.0" task-tree`.
+The version command should print `task-tree 0.73.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.73.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.72.0 (current stable).** The read-only `leaf_list`, CLI `leaves --include-ancestor-path`, and MCP `leaf_list` accept optional boolean `include_ancestor_path` (default `false`). When enabled, each row on the current page includes `ancestor_path`: ordered `{"id", "title"}` entries from the root trunk to the direct parent branch, using current titles from the same read snapshot and excluding the leaf itself. It is an unbound response projection applied after filtering, ordering, counts, and pagination; it projects no documents, briefs, or criteria and does not change matches, order, counts, cursor behavior, or writes. CLI human output adds `path:` after `branch:` only when enabled; JSON/MCP pass it through. Still read-only, **29 MCP tools**, schema v3.
+**v0.73.0 (current stable).** The CLI `leaves --include-ancestor-path` human `path:` line now prints the ancestor titles as a UTF-8 JSON string array, for example `path: ["root", "Top / dir"]`. Titles are preserved and quotes, backslashes, and control characters are escaped; non-ASCII text remains readable. Slashes or quotes inside a title no longer change the number of parseable title segments. Only this opt-in human text row changes: domain `ancestor_path`, `--json`, MCP, parameters, filtering, ordering, counts, cursors, pagination, read-only behavior, and writes are unchanged; still read-only, **29 MCP tools**, schema v3. Scripts parsing the old ` / ` human join should use `--json` or decode the JSON array after `path:`.
 
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.

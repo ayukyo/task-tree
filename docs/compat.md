@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.73.0 CLI 祖先分支路径人读边界（2026-12-31）
+
+`v0.73.0` 只将启用 `include_ancestor_path` 时的 CLI 人读 `path:` 行从字面 ` / ` 拼接改为 UTF-8 JSON 字符串数组，保留原文并转义引号、反斜杠和控制字符。含分隔符的标题不再使标题段数歧义；这是人读展示变化，不改变领域、`--json`、MCP、参数、筛选、排序、计数、分页、游标或写入。依赖旧人读格式的脚本应改用 `--json` 或解码 `path:` 后数组。仍只读、29 个 MCP 工具、schema v3。作者与独立验证、发布、同步和真实树事实见 [v0.73.0 发布验证记录](evidence/v0.73.0-release-verification.md)。
+
 ### v0.72.0 叶子工作队列当前页投影祖先分支路径（2026-12-31）
 
 `v0.72.0` 为只读 `TaskTree.leaf_list`、MCP `leaf_list` 与 CLI `leaves --include-ancestor-path` 增加默认 `false` 的可选布尔值 `include_ancestor_path`。启用后仅为当前页叶项增加从根主干到直接父分支的有序 `{"id", "title"}` 数组 `ancestor_path`，取自同一只读快照的当前标题、不含叶自身；它不内联文档或存储详情。是新响应投影而非筛选、排序或游标选项，不改变匹配、顺序、计数、预算、归档可见性或写入。CLI 人读在启用时于 `branch:` 后、`created:` 前显示 `path:`，JSON/MCP 透传；仍只读、29 个 MCP 工具、schema v3。作者验证、独立复核、宿主同步和真实发布结果见 [v0.72.0 发布验证记录](evidence/v0.72.0-release-verification.md)。

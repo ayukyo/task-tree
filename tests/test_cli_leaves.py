@@ -2911,3 +2911,24 @@ def test_leaves_include_ancestor_path_json_human_cursor_and_read_only(workspace,
     assert archived_by_id[archived_leaf["id"]]["archived"] is True
     assert archived_by_id[archived_leaf["id"]]["ancestor_path"] == retired_path
     assert _database_counts(db_path) == before_counts
+
+
+def test_leaves_help_describes_current_ancestor_path_rendering(capsys):
+    with pytest.raises(SystemExit) as exc_info:
+        main(["leaves", "--help"])
+
+    assert exc_info.value.code == 0
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "Human output joins titles with ' / '." not in help_text
+    assert (
+        "Human output prints a 'path:' line containing a JSON array of current ancestor titles."
+        in help_text
+    )
+    assert (
+        "Quotes, backslashes, and control characters are escaped as standard JSON; "
+        "non-ASCII titles remain readable." in help_text
+    )
+    # argparse may wrap after the hyphen in "current-page".
+    normalized = help_text.replace("current- page", "current-page")
+    assert "This is a current-page projection, not a filter or cursor option." in normalized
+    assert "Use --json for structured data." in help_text

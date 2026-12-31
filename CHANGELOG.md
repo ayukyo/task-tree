@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.73.1] - 2027-01-01
+
+### Fixed
+
+- **`leaves --include-ancestor-path` 帮助与当前终端输出一致。** 帮助文本明确：启用投影时，每个返回叶的人读 `path:` 行为从根主干到直接父分支的 UTF-8 JSON 字符串数组，列出各分支当前标题，并提示需要结构化数据时使用 `--json`。仅同步帮助文案并新增真实 CLI `--help` 回归；输出格式、领域、`--json`、MCP、参数、筛选、排序、计数、分页、游标、只读边界与写入不变，仍为 29 个 MCP 工具、schema v3。
+- 验证见 [v0.73.1 发布验证记录](evidence/v0.73.1-release-verification.md)。
+
 ## [0.73.0] - 2026-12-31
 
 ### Changed

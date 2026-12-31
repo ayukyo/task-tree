@@ -292,8 +292,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Add each returned leaf's ordered ancestors from trunk through direct parent "
-            "as id and current title pairs. Human output joins titles with ' / '. "
-            "This is a current-page projection, not a filter or cursor option."
+            "as id and current title pairs. Human output prints a 'path:' line containing "
+            "a JSON array of current ancestor titles. Quotes, backslashes, and control "
+            "characters are escaped as standard JSON; non-ASCII titles remain readable. "
+            "This is a current-page projection, not a filter or cursor option. "
+            "Use --json for structured data."
         ),
     )
     leaves.add_argument(

@@ -82,7 +82,7 @@
 74. [v0.56.0 发布验证记录](evidence/v0.56.0-release-verification.md) —— 叶子工作队列最早更新优先排序；领域/CLI/MCP、全量回归、分发安装、宿主边界、真实树回填与后续有效认领边界回归。
 75. [v0.57.0 发布验证记录](evidence/v0.57.0-release-verification.md) —— 叶子工作队列更新时间窗筛选；领域/CLI/MCP、全量回归、分发安装、宿主边界与真实树回填。
 76. [v0.70.0 发布验证记录](evidence/v0.70.0-release-verification.md)：按直接父分支当前标题连续片段筛选叶子的契约、作者验证、独立复核与分发证据。
-77. [v0.74.0 发布验证记录](evidence/v0.74.0-release-verification.md) —— 叶子队列按存储创建时间半开窗筛选；作者本地跨入口回归结果、独立复核结论及待回填的发布与真实树边界。
+77. [v0.74.0 发布验证记录](evidence/v0.74.0-release-verification.md) —— 叶子队列按存储创建时间半开窗筛选；跨入口回归、独立复核、三平台发布与真实树回填。
 78. [v0.73.1 发布验证记录](evidence/v0.73.1-release-verification.md) —— CLI `leaves --include-ancestor-path` 帮助说明与当前 JSON 数组人读行一致；真实 `--help` 回归、独立复核、分发与真实树回填。
 79. [v0.73.0 发布验证记录](evidence/v0.73.0-release-verification.md) —— CLI 人读 `path:` 改为 UTF-8 JSON 字符串数组，覆盖含斜杠、引号与反斜杠标题的边界；领域、JSON、MCP 与只读性不变。
 80. [v0.72.0 发布验证记录](evidence/v0.72.0-release-verification.md) —— 叶子工作队列当前页祖先分支路径投影 `include_ancestor_path`；领域/CLI/MCP、严格布尔值、分页切换、只读性、发布安装、宿主边界与真实树回填。
@@ -186,7 +186,7 @@
 | [v0.56.0-release-verification.md](evidence/v0.56.0-release-verification.md) | 发布验证记录 | 2026-12-21 `v0.56.0` 为叶子工作队列增加最早更新优先排序 `sort=updated_asc`；记录领域/CLI/MCP、回归、分发安装、宿主边界、真实树回填与后续有效认领边界回归。 |
 | [v0.56.0-docs-index-alignment.md](evidence/v0.56.0-docs-index-alignment.md) | 文档与契约测试维护记录 | 2026-12-22 对齐贡献者文档索引：补齐阅读顺序与九份既有证据、修正重复编号与旧状态，并增加覆盖与当前版本契约；不改运行时、包版本、标签、制品或宿主安装。 |
 | [v0.57.0-release-verification.md](evidence/v0.57.0-release-verification.md) | 发布验证记录 | 2026-12-22 `v0.57.0` 为叶子工作队列增加更新时间窗筛选 `updated_since`/`updated_before`；记录领域/CLI/MCP、半开区间与游标边界、全量回归、分发安装、宿主边界与真实树回填。 |
-| [v0.74.0 发布验证记录](evidence/v0.74.0-release-verification.md) | 叶子队列按存储创建时间半开窗筛选；作者本地回归、独立复核结论及待回填的发布与真实树边界 | 当前候选发布证据 |
+| [v0.74.0 发布验证记录](evidence/v0.74.0-release-verification.md) | 叶子队列按存储创建时间半开窗筛选；跨入口回归、独立复核、发布安装与真实树回填 | 当前发布证据 |
 | [v0.73.1 发布验证记录](evidence/v0.73.1-release-verification.md) | CLI 祖先路径帮助与当前 JSON 数组人读行一致；真实帮助回归、独立复核、发布安装与真实树回填 | 历史发布证据 |
 | [v0.73.0 发布验证记录](evidence/v0.73.0-release-verification.md) | CLI 祖先分支路径人读 JSON 字符串数组、含分隔符标题的无歧义解析及既有投影边界保持 | 历史发布证据 |
 | [v0.72.0 发布验证记录](evidence/v0.72.0-release-verification.md) | 只读叶队列当前页祖先分支路径投影 `include_ancestor_path`、严格布尔值、分页切换与只读性 | 历史发布证据 |

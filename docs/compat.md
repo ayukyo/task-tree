@@ -311,6 +311,10 @@ args = ["--cd", "/mnt/d/work/task-tree", "-e", "/opt/task-tree-venv/bin/python",
 
 `v0.45.0` 在既有 `TaskTree.doc_outline`、MCP `doc_outline` 与 CLI `outline` 的每个 ATX/单行 Setext 标题项增加可空的只读整数 `parent_line_no`，是向后兼容的响应字段增量。该值指向全篇结构上最近的先前更低级标题源行（无更低级祖先为 `null`），由完整标题栈在计数分页前计算，不受起点、级别筛选和预算影响；父项被隐藏时子项仍指向真实源行。它与向后的 `section_end_line` 独立；CLI JSON 透传，人读显示 `(parent none; lines a-b)` 或 `(parent N; lines a-b)`。仍为 29 工具、schema v3，无新参数、表、迁移、事件或写入路径；保守 ATX/单行 Setext 识别边界和旧响应字段保持。领域、CLI、真实 MCP/stdio、技能与文档契约见[v0.45.0 发布验证记录](evidence/v0.45.0-release-verification.md)。
 
+### v0.75.0 叶子队列最新创建优先排序（2027-01-02）
+
+只读 `TaskTree.leaf_list`、CLI `leaves --sort` 与 MCP `leaf_list` 的 `sort` 新增 `created_desc`：先按既有条件 AND 筛选，再把匹配叶按其自身存储的 `created_at` 降序排列，最新创建的叶先；相等创建时间保持稳定创建正序而非反转并列，不按 `updated_at`、完成时间或子树活动代替。默认 `created` 仍按创建顺序从旧到新，其他排序、筛选、字段、匹配集计数、分页与投影不变。排序值绑定续页游标；它不改写任何时间、认领租约或写路径，仍只读、**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入。 已验证范围与分发记录详见 [v0.75.0 发布验证记录](evidence/v0.75.0-release-verification.md)。
+
 ### v0.74.0 叶子队列创建时间半开窗筛选（2027-01-02）
 
 只读 `TaskTree.leaf_list`、CLI `leaves` 与 MCP `leaf_list` 新增可选 `created_since` / `created_before`（CLI `--created-since` / `--created-before`），按叶节点存储的 `created_at` 以半开窗 `created_since <= created_at < created_before` 筛选；任一侧可省略，相等为空，下界晚于上界拒绝。边界须为带显式 UTC 偏移或 `Z` 的 ISO 8601 并截断至毫秒、规范化为 UTC，`filters` 回显 UTC 或 `null`，规范化边界绑定游标；与其他筛选为 AND，先筛选后计数分页，可与既有排序、投影组合。它不改写创建、更新或完成时间，不汇总父分支活动，也不读取或改变认领租约。仍只读、**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入。 作者与独立复核的已验证范围、三平台分发安装及真实树回填记录详见 [v0.74.0 发布验证记录](evidence/v0.74.0-release-verification.md)。

@@ -3090,3 +3090,92 @@ def test_leaves_help_describes_current_ancestor_path_rendering(capsys):
     normalized = help_text.replace("current- page", "current-page")
     assert "This is a current-page projection, not a filter or cursor option." in normalized
     assert "Use --json for structured data." in help_text
+
+
+def test_leaves_created_desc_json_human_cursor_and_read_only_command(
+    workspace, db_path, clock, capsys
+):
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Created descending leaves CLI", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Creation review CLI")
+        oldest = tree.leaf_add(branch["id"], title="Zeta oldest")
+        old_tie = tree.leaf_add(branch["id"], title="Alpha same old time")
+        clock.advance(seconds=10)
+        middle = tree.leaf_add(branch["id"], title="Middle created")
+        clock.advance(seconds=10)
+        newest = tree.leaf_add(branch["id"], title="Newest created")
+        new_tie = tree.leaf_add(branch["id"], title="Beta same new time")
+        tree.leaf_edit(oldest["id"], revision=oldest["revision"], title="Edited oldest zeta")
+    before = list(db_path.read_bytes())
+
+    assert main(["leaves", str(workspace), "--json"]) == 0
+    default_payload = _json(capsys)
+    assert default_payload["sort"] == "created"
+    assert [leaf["id"] for leaf in default_payload["leaves"]] == [
+        oldest["id"],
+        old_tie["id"],
+        middle["id"],
+        newest["id"],
+        new_tie["id"],
+    ]
+
+    assert main(["leaves", str(workspace), "--sort", "created_desc", "--json"]) == 0
+    newest_payload = _json(capsys)
+    expected = [
+        newest["id"],
+        new_tie["id"],
+        middle["id"],
+        oldest["id"],
+        old_tie["id"],
+    ]
+    assert newest_payload["sort"] == "created_desc"
+    assert [leaf["id"] for leaf in newest_payload["leaves"]] == expected
+    assert newest_payload["total_matches"] == 5
+    assert newest_payload["truncated"] is False
+    by_id = {leaf["id"]: leaf for leaf in newest_payload["leaves"]}
+    assert by_id[newest["id"]]["created_at"] == by_id[new_tie["id"]]["created_at"]
+    assert by_id[newest["id"]]["created_at"] > by_id[middle["id"]]["created_at"]
+    assert by_id[oldest["id"]]["updated_at"] > by_id[oldest["id"]]["created_at"]
+
+    assert main(["leaves", str(workspace), "--sort", "created_desc"]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert "Filters: sort=created_desc" in human
+    positions = [human.index(f"  {by_id[leaf_id]['title']}\n") for leaf_id in expected]
+    assert positions == sorted(positions)
+    assert f"  created: {by_id[newest['id']]['created_at']}\n" in human
+
+    assert main(["leaves", str(workspace), "--sort", "created_desc", "--limit", "2", "--json"]) == 0
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == expected[:2]
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert main(["leaves", str(workspace), "--limit", "2", "--cursor", cursor, "--json"]) == 1
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--sort",
+                "created_desc",
+                "--limit",
+                "3",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second_page = _json(capsys)
+    assert [leaf["id"] for leaf in second_page["leaves"]] == expected[2:]
+    assert second_page["sort"] == "created_desc"
+    assert second_page["total_matches"] == 5
+    assert second_page["next_cursor"] is None
+    assert list(db_path.read_bytes()) == before

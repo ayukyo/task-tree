@@ -412,6 +412,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--sort",
         choices=(
             "created",
+            "created_desc",
             "updated",
             "updated_asc",
             "title",
@@ -422,7 +423,9 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         default="created",
         help=(
-            "Leaf order: created keeps stable creation order (default); updated shows "
+            "Leaf order: created keeps stable creation order (default); created_desc shows "
+            "the newest created leaves first by their stored creation time, preserving "
+            "creation order for equal timestamps; updated shows "
             "the most recently updated leaves first; updated_asc shows the least recently "
             "updated leaves first using the same own-update timestamp, without implying "
             "open, unclaimed or actionable status; title orders ascending by the "

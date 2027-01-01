@@ -438,7 +438,9 @@ class TaskTreeMCPServer(MCPServer):
                 "plus parent_title with the direct parent branch's current title for queue context, "
                 "and created_at verbatim as the leaf's immutable stored creation timestamp, "
                 "independent of updates, claims or finish receipts; "
-                "with stable creation-order pagination by default; sort='updated' orders filtered "
+                "with stable creation-order pagination by default; sort='created_desc' orders "
+                "filtered leaves by their own stored created_at descending, preserving creation "
+                "order for equal timestamps rather than reversing ties; sort='updated' orders filtered "
                 "leaves by their latest update, descending, preserving creation order for ties. "
                 "sort='updated_asc' orders the same own-update timestamp ascending so the least "
                 "recently updated leaves come first, with creation order for ties; it does not "
@@ -697,6 +699,7 @@ class TaskTreeMCPServer(MCPServer):
             sort: Annotated[
                 Literal[
                     "created",
+                    "created_desc",
                     "updated",
                     "updated_asc",
                     "title",
@@ -707,7 +710,9 @@ class TaskTreeMCPServer(MCPServer):
                 ],
                 Field(
                     description=(
-                        "Leaf order: created keeps stable creation order (default); updated sorts "
+                        "Leaf order: created keeps stable creation order (default); created_desc shows "
+                        "the newest created leaves first by stored creation time, preserving creation "
+                        "order for equal timestamps rather than reversing ties; updated sorts "
                         "filtered leaves by latest leaf update, descending, with creation order for ties; "
                         "updated_asc sorts the same own-update timestamp ascending so the least "
                         "recently updated leaves come first, with creation order for ties, without "

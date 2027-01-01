@@ -1358,7 +1358,10 @@ class TaskTree:
         leaf_claim without reserving or claiming them. It excludes archived leaves
         even with include_archived=True, while false disables this filter and
         does not require an open status. Results keep stable creation order by default;
-        sort="updated" orders the filtered leaves by their own latest
+        sort="created_desc" orders filtered leaves by their own stored created_at
+        descending so the newest leaves come first, while equal timestamps
+        preserve creation order rather than reversing ties. sort="updated" orders
+        the filtered leaves by their own latest
         update, descending, preserving creation order for ties. sort="updated_asc"
         uses the same own-update timestamp ascending so the least recently updated
         filtered leaves come first; equal timestamps preserve creation order, and
@@ -1574,6 +1577,7 @@ class TaskTree:
             "sort",
             (
                 "created",
+                "created_desc",
                 "updated",
                 "updated_asc",
                 "title",
@@ -1770,7 +1774,9 @@ class TaskTree:
                 }
                 matches.append(item)
 
-            if sort_value == "title":
+            if sort_value == "created_desc":
+                matches.sort(key=lambda item: item["created_at"], reverse=True)
+            elif sort_value == "title":
                 matches.sort(key=lambda item: _fold_title_filter(item["title"]))
             elif sort_value == "parent_title":
                 matches.sort(key=lambda item: _fold_title_filter(by_id[item["parent_id"]]["title"]))

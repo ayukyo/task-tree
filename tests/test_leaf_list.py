@@ -229,6 +229,116 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
 
 
+def test_leaf_list_created_desc_orders_newest_first_preserves_ties_and_binds_cursor(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    first_branch = tree.branch_add(root_id, title="Creation review first parent")
+    second_branch = tree.branch_add(root_id, title="Creation review second parent")
+    retired_branch = tree.branch_add(root_id, title="Creation review archived parent")
+    oldest = tree.leaf_add(first_branch["id"], title="Zeta oldest original")
+    old_tie = tree.leaf_add(second_branch["id"], title="Alpha same old time")
+    clock.advance(seconds=10)
+    archived = tree.leaf_add(retired_branch["id"], title="Archived middle time")
+    tree.branch_archive(retired_branch["id"])
+    clock.advance(seconds=10)
+    finished = tree.leaf_add(first_branch["id"], title="Finished middle time")
+    claim = tree.leaf_claim(finished["id"])
+    tree.leaf_finish(
+        finished["id"],
+        claim_id=claim["claim_id"],
+        fence=claim["fence"],
+        outcome="done",
+    )
+    clock.advance(seconds=10)
+    newest = tree.leaf_add(first_branch["id"], title="Omega newest")
+    new_tie = tree.leaf_add(second_branch["id"], title="Beta same new time")
+    tree.leaf_edit(oldest["id"], revision=oldest["revision"], title="Edited oldest zeta")
+    with sqlite3.connect(db_path) as conn:
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    all_order = [
+        newest["id"],
+        new_tie["id"],
+        finished["id"],
+        archived["id"],
+        oldest["id"],
+        old_tie["id"],
+    ]
+    listed = tree.leaf_list(sort="created_desc", include_archived=True)
+    assert listed["sort"] == "created_desc"
+    assert _ids(listed) == all_order
+    assert listed["total_matches"] == 6
+    by_id = {item["id"]: item for item in listed["leaves"]}
+    created_times = [by_id[leaf_id]["created_at"] for leaf_id in all_order]
+    assert created_times[:2] == [created_times[1]] * 2
+    assert created_times[0] > created_times[2] > created_times[3] > created_times[4]
+    assert created_times[4:] == [created_times[4]] * 2
+    assert by_id[oldest["id"]]["updated_at"] > by_id[oldest["id"]]["created_at"]
+    assert by_id[finished["id"]]["effective_status"] == "done"
+    assert by_id[finished["id"]]["closed_at"] is not None
+    assert by_id[archived["id"]]["archived"] is True
+    assert "claim_id" not in json.dumps(listed)
+    assert '"fence"' not in json.dumps(listed)
+
+    # created remains the old-to-new default; created_desc does not reverse ties.
+    assert _ids(tree.leaf_list()) == [
+        oldest["id"],
+        old_tie["id"],
+        finished["id"],
+        newest["id"],
+        new_tie["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="created_desc")) == [
+        newest["id"],
+        new_tie["id"],
+        finished["id"],
+        oldest["id"],
+        old_tie["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="created_desc", branch_id=second_branch["id"])) == [
+        new_tie["id"],
+        old_tie["id"],
+    ]
+    assert _ids(tree.leaf_list(sort="created_desc", status="done")) == [finished["id"]]
+    assert _ids(tree.leaf_list(sort="created_desc", title_contains="edited oldest")) == [
+        oldest["id"]
+    ]
+
+    first_page = tree.leaf_list(sort="created_desc", limit=2)
+    assert _ids(first_page) == [newest["id"], new_tie["id"]]
+    assert first_page["sort"] == "created_desc"
+    assert first_page["total_matches"] == 5
+    assert first_page["truncated"] is True
+    second_page = tree.leaf_list(sort="created_desc", limit=2, cursor=first_page["next_cursor"])
+    assert _ids(second_page) == [finished["id"], oldest["id"]]
+    assert second_page["sort"] == "created_desc"
+    assert second_page["total_matches"] == 5
+    third_page = tree.leaf_list(sort="created_desc", limit=2, cursor=second_page["next_cursor"])
+    assert _ids(third_page) == [old_tie["id"]]
+    assert third_page["truncated"] is False
+    assert third_page["next_cursor"] is None
+
+    for other_sort in ("created", "updated", "title", "lease_expires_asc"):
+        mismatch = _expect_error(
+            lambda selected=other_sort: tree.leaf_list(
+                sort=selected, cursor=first_page["next_cursor"]
+            ),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+    filtered_mismatch = _expect_error(
+        lambda: tree.leaf_list(
+            sort="created_desc",
+            branch_id=first_branch["id"],
+            cursor=first_page["next_cursor"],
+        ),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert filtered_mismatch.details == {"field": "cursor"}
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+
+
 def test_leaf_list_include_ancestor_path_projects_current_page_only(
     tree: TaskTree, root_id: str, db_path
 ) -> None:

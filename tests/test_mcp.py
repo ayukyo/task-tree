@@ -368,6 +368,7 @@ def test_tools_list_exposes_a_compact_annotated_contract(tmp_path: Path) -> None
     leaf_sort_schema = leaf_schema["properties"]["sort"]
     assert leaf_sort_schema["enum"] == [
         "created",
+        "created_desc",
         "updated",
         "updated_asc",
         "title",
@@ -5079,6 +5080,133 @@ def test_leaf_list_lease_expiry_sort_through_mcp(tmp_path: Path) -> None:
                 "FROM claims ORDER BY id"
             ).fetchall()
             == claims_before
+        )
+
+
+def test_leaf_list_created_desc_sorts_filters_pages_and_stays_read_only_through_mcp(
+    tmp_path: Path,
+) -> None:
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(
+                seconds=100
+            )
+
+        def advance(self, seconds: int) -> None:
+            self.current += timedelta(seconds=seconds)
+
+        def now(self) -> datetime:
+            return self.current
+
+    clock = SeedClock()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Created descending leaves MCP", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Creation review MCP")
+        oldest = tree.leaf_add(branch["id"], title="Zeta oldest")
+        old_tie = tree.leaf_add(branch["id"], title="Alpha same old time")
+        clock.advance(seconds=10)
+        middle = tree.leaf_add(branch["id"], title="Middle created")
+        clock.advance(seconds=10)
+        newest = tree.leaf_add(branch["id"], title="Newest created")
+        new_tie = tree.leaf_add(branch["id"], title="Beta same new time")
+        tree.leaf_edit(oldest["id"], revision=oldest["revision"], title="Edited oldest zeta")
+    expected = [newest["id"], new_tie["id"], middle["id"], oldest["id"], old_tie["id"]]
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+        nodes_before = conn.execute(
+            "SELECT id, parent_id, title, brief, updated_at FROM nodes ORDER BY id"
+        ).fetchall()
+
+    server = build_server(workspace=workspace, actor="mcp-creation-reader")
+    tools = _run(server.list_tools())
+    leaf_list_tool = next(tool for tool in tools if tool.name == "leaf_list")
+    sort_schema = leaf_list_tool.input_schema["properties"]["sort"]
+    assert "created_desc" in sort_schema["enum"]
+    assert "newest created leaves first" in sort_schema["description"]
+    assert "created_desc" in leaf_list_tool.description
+    assert "sort='created_desc' orders filtered" in leaf_list_tool.description
+
+    async def scenario() -> None:
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        default = _success(await call("leaf_list"))["data"]
+        assert default["sort"] == "created"
+        assert [item["id"] for item in default["leaves"]] == [
+            oldest["id"],
+            old_tie["id"],
+            middle["id"],
+            newest["id"],
+            new_tie["id"],
+        ]
+        newest_first = _success(await call("leaf_list", sort="created_desc"))["data"]
+        assert newest_first["sort"] == "created_desc"
+        assert [item["id"] for item in newest_first["leaves"]] == expected
+        by_id = {item["id"]: item for item in newest_first["leaves"]}
+        assert by_id[newest["id"]]["created_at"] == by_id[new_tie["id"]]["created_at"]
+        assert by_id[newest["id"]]["created_at"] > by_id[middle["id"]]["created_at"]
+        assert by_id[oldest["id"]]["updated_at"] > by_id[oldest["id"]]["created_at"]
+        assert newest_first["total_matches"] == 5
+        assert newest_first["status_counts"] == default["status_counts"]
+
+        filtered = _success(
+            await call(
+                "leaf_list",
+                sort="created_desc",
+                branch_id=branch["id"],
+                title_contains="oldest",
+            )
+        )["data"]
+        assert [item["id"] for item in filtered["leaves"]] == [oldest["id"]]
+        assert filtered["total_matches"] == 1
+        first_page = _success(await call("leaf_list", sort="created_desc", limit=2))["data"]
+        assert [item["id"] for item in first_page["leaves"]] == expected[:2]
+        cursor = first_page["next_cursor"]
+        assert cursor
+        resumed = _success(await call("leaf_list", sort="created_desc", limit=3, cursor=cursor))[
+            "data"
+        ]
+        assert [item["id"] for item in resumed["leaves"]] == expected[2:]
+        assert resumed["sort"] == "created_desc"
+        assert resumed["total_matches"] == 5
+        assert resumed["next_cursor"] is None
+        for other_sort in ("created", "updated", "title", "lease_expires_asc"):
+            mismatch = _error(
+                await call("leaf_list", sort=other_sort, limit=2, cursor=cursor),
+                "INVALID_ARGUMENT",
+            )
+            assert mismatch["error"]["details"] == {"field": "cursor"}
+        filtered_mismatch = _error(
+            await call(
+                "leaf_list",
+                sort="created_desc",
+                title_contains="oldest",
+                limit=2,
+                cursor=cursor,
+            ),
+            "INVALID_ARGUMENT",
+        )
+        assert filtered_mismatch["error"]["details"] == {"field": "cursor"}
+
+    _run(scenario(), timeout=30.0)
+    with sqlite3.connect(db_path) as conn:
+        assert {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in counts
+        } == counts
+        assert (
+            conn.execute(
+                "SELECT id, parent_id, title, brief, updated_at FROM nodes ORDER BY id"
+            ).fetchall()
+            == nodes_before
         )
 
 

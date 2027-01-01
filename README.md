@@ -50,16 +50,16 @@ A task-tree **branch is not a Git branch**, and sediment is not a code merge. ta
 
 **Requirements:** [uv](https://docs.astral.sh/uv/) and an operating system supported by the project (Linux, macOS, or Windows). `uv` can provision a suitable Python automatically.
 
-> **Preview distribution:** task-tree is not yet published to PyPI. Install it from a Git tag as shown below; the `v0.74.0` commands require that release tag to exist. `uvx --from task-tree` will not work yet.
+> **Preview distribution:** task-tree is not yet published to PyPI. Install it from a Git tag as shown below; the `v0.75.0` commands require that release tag to exist. `uvx --from task-tree` will not work yet.
 
 ### 1. Install the CLI
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.74.0" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.75.0" task-tree
 task-tree --version
 ```
 
-The version command should print `task-tree 0.74.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.74.0" task-tree`.
+The version command should print `task-tree 0.75.0`. If `task-tree` is not on your `PATH`, run `uv tool update-shell`, reopen the terminal, or locate it with `uv tool dir --bin`. To try one command without installing permanently, prefix it with `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.75.0" task-tree`.
 
 ### 2. Create your first workspace
 
@@ -162,7 +162,7 @@ Run `task-tree <command> --help` for exact flags and limits. Most read commands 
 
 ## Current status
 
-**v0.74.0 (current stable).** Read-only leaf queues add optional `created_since` / `created_before` (`--created-since` / `--created-before`) over each leaf's stored `created_at`. The window is half-open (`created_since <= created_at < created_before`); either side is optional, equal bounds are empty and inverted bounds are rejected. Explicit-offset ISO 8601 bounds normalize to UTC milliseconds and bind continuation cursors; other filters, existing sorts and projections combine with the window. It does not change timestamps, leases or write paths; read-only, **29 MCP tools**, schema v3.
+**v0.75.0 (current stable).** Read-only `TaskTree.leaf_list`, CLI `leaves --sort`, and MCP `leaf_list` add `sort=created_desc`: after all existing filters, matching leaves are ordered by their own stored `created_at` descending, newest first. Equal creation timestamps retain creation order rather than reversing ties; `updated_at`, completion time, and subtree activity are not substituted. Default `created` still runs oldest to newest, and other sorts, filters, fields, match counts, paging, and projections are unchanged. The sort value binds continuation cursors; no timestamp, claim lease, or write path is changed. Still read-only, **29 MCP tools**, schema v3.
 
 
 Recent work includes the read-only MCP audit timeline, MCP document revision metadata, ordered audit replay, incremental audit bounds and time windows, entity filters, branch-scoped search, multi-value `history` filters, typed `search` results, and multi-state `leaves` filtering. See the [changelog](CHANGELOG.md) for every release and the [verification records](docs/evidence/) for commands, artifacts, failures, and limits. This README intentionally links to those sources instead of carrying a release-by-release log on the landing page.

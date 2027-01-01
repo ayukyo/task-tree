@@ -93,6 +93,8 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "branch_id": None,
         "title_contains": None,
         "parent_title_contains": None,
+        "created_since": None,
+        "created_before": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -130,6 +132,8 @@ def test_leaves_json_filters_pagination_and_preserves_state(workspace, db_path, 
         "branch_id": None,
         "title_contains": None,
         "parent_title_contains": None,
+        "created_since": None,
+        "created_before": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -830,6 +834,8 @@ def test_leaves_unclaimed_json_human_cursor_and_read_only(workspace, db_path, ca
         "branch_id": None,
         "title_contains": None,
         "parent_title_contains": None,
+        "created_since": None,
+        "created_before": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -964,6 +970,8 @@ def test_leaves_claimable_json_human_cursor_and_read_only(workspace, db_path, ca
         "branch_id": None,
         "title_contains": None,
         "parent_title_contains": None,
+        "created_since": None,
+        "created_before": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -1245,6 +1253,156 @@ def test_leaves_updated_asc_json_human_filters_errors_and_cursor(workspace, db_p
     with pytest.raises(SystemExit) as caught:
         main(["leaves", str(workspace), "--sort", "oldest"])
     assert caught.value.code == 2
+
+
+def test_leaves_created_window_json_human_errors_cursor_and_read_only(
+    workspace, db_path, clock, capsys
+):
+    initialized = TaskTree.initialize(
+        workspace, actor="owner", project_name="Created window CLI", clock=clock
+    )
+    root_id = initialized["project"]["root_node_id"]
+    with TaskTree.open(db_path, actor="owner", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Creation review")
+        old = tree.leaf_add(branch["id"], title="Old open leaf")
+        clock.advance(seconds=10)
+        fresh = tree.leaf_add(branch["id"], title="Fresh open leaf")
+        clock.advance(seconds=10)
+        later = tree.leaf_add(branch["id"], title="Later claimed leaf")
+        clock.advance(seconds=5)
+        tree.leaf_claim(later["id"])
+        before_counts = _database_counts(db_path)
+
+    window_args = [
+        "--created-since",
+        "2026-01-01T08:00:10+08:00",
+        "--created-before",
+        "2026-01-01T08:00:20+08:00",
+    ]
+    assert main(["leaves", str(workspace), *window_args, "--json"]) == 0
+    payload = _json(capsys)
+    assert [leaf["id"] for leaf in payload["leaves"]] == [fresh["id"]]
+    assert payload["filters"]["created_since"] == "2026-01-01T00:00:10.000Z"
+    assert payload["filters"]["created_before"] == "2026-01-01T00:00:20.000Z"
+    assert payload["filters"]["updated_since"] is None
+    assert payload["total_matches"] == 1
+    assert payload["status_counts"]["open"] == 1
+    output = json.dumps(payload)
+    assert "claim_id" not in output
+    assert '"fence"' not in output
+
+    assert main(["leaves", str(workspace), *window_args]) == 0
+    human = capsys.readouterr().out
+    assert f"task-tree leaves {__version__}" in human
+    assert (
+        "Filters: created_since=2026-01-01T00:00:10.000Z, created_before=2026-01-01T00:00:20.000Z"
+    ) in human
+    assert "Fresh open leaf" in human
+    assert "Old open leaf" not in human
+    assert "Later claimed leaf" not in human
+
+    assert (
+        main(["leaves", str(workspace), "--created-before", "2026-01-01T00:00:20Z", "--json"]) == 0
+    )
+    upper_only = _json(capsys)
+    assert [leaf["id"] for leaf in upper_only["leaves"]] == [old["id"], fresh["id"]]
+    assert upper_only["filters"]["created_since"] is None
+    assert (
+        main(["leaves", str(workspace), "--created-since", "2026-01-01T00:00:10Z", "--json"]) == 0
+    )
+    lower_only = _json(capsys)
+    assert [leaf["id"] for leaf in lower_only["leaves"]] == [fresh["id"], later["id"]]
+    assert lower_only["filters"]["created_before"] is None
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--created-since",
+                "2026-01-01T00:00:10Z",
+                "--limit",
+                "1",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    first_page = _json(capsys)
+    assert [leaf["id"] for leaf in first_page["leaves"]] == [fresh["id"]]
+    assert first_page["total_matches"] == 2
+    assert first_page["truncated"] is True
+    cursor = first_page["next_cursor"]
+    assert cursor
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--created-since",
+                "2026-01-01T08:00:10+08:00",
+                "--limit",
+                "1",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 0
+    )
+    second_page = _json(capsys)
+    assert [leaf["id"] for leaf in second_page["leaves"]] == [later["id"]]
+    assert second_page["total_matches"] == 2
+    assert second_page["next_cursor"] is None
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--created-since",
+                "2026-01-01T00:00:00Z",
+                "--limit",
+                "1",
+                "--cursor",
+                cursor,
+                "--json",
+            ]
+        )
+        == 1
+    )
+    mismatch = _json(capsys)
+    assert mismatch["error"]["code"] == "INVALID_ARGUMENT"
+    assert mismatch["error"]["details"] == {"field": "cursor"}
+
+    assert (
+        main(
+            [
+                "leaves",
+                str(workspace),
+                "--created-since",
+                "2026-01-01T00:00:20Z",
+                "--created-before",
+                "2026-01-01T00:00:10Z",
+                "--json",
+            ]
+        )
+        == 1
+    )
+    reverse = _json(capsys)
+    assert reverse["error"]["code"] == "INVALID_ARGUMENT"
+    assert reverse["error"]["details"] == {"field": "created_before"}
+
+    for option, value in (
+        ("--created-since", "2026-01-01T00:00:10"),
+        ("--created-before", "9999-12-31T23:59:59-08:00"),
+        ("--created-since", "2026-W01-4T00:00:10Z"),
+    ):
+        assert main(["leaves", str(workspace), option, value, "--json"]) == 1
+        invalid = _json(capsys)
+        assert invalid["error"]["code"] == "INVALID_ARGUMENT"
+        assert invalid["error"]["details"] == {"field": option.removeprefix("--").replace("-", "_")}
+    assert _database_counts(db_path) == before_counts
 
 
 def test_leaves_updated_window_json_human_filters_errors_and_cursor(

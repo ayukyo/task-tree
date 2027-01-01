@@ -107,6 +107,8 @@ EXPECTED_PARAMETERS = {
         "branch_id",
         "title_contains",
         "parent_title_contains",
+        "created_since",
+        "created_before",
         "updated_since",
         "updated_before",
         "closed_since",
@@ -1316,6 +1318,8 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "branch_id": None,
             "title_contains": None,
             "parent_title_contains": None,
+            "created_since": None,
+            "created_before": None,
             "updated_since": None,
             "updated_before": None,
             "closed_since": None,
@@ -1348,6 +1352,8 @@ def test_leaf_list_work_queue_through_mcp(tmp_path: Path) -> None:
             "branch_id": None,
             "title_contains": None,
             "parent_title_contains": None,
+            "created_since": None,
+            "created_before": None,
             "updated_since": None,
             "updated_before": None,
             "closed_since": None,
@@ -4032,6 +4038,170 @@ def test_leaf_list_claimable_through_mcp(tmp_path: Path) -> None:
         assert "brief" in resumed["leaves"][0]
         assert "done_criteria" in resumed["leaves"][0]
         assert resumed["next_cursor"] is None
+
+    _run(scenario())
+    with sqlite3.connect(db_path) as conn:
+        after = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+    assert after == counts
+
+
+def test_leaf_list_created_window_through_mcp(tmp_path: Path) -> None:
+    workspace, root_id = _init_workspace(tmp_path)
+
+    class SeedClock:
+        def __init__(self) -> None:
+            self.current = datetime.now(timezone.utc)
+
+        def now(self) -> datetime:
+            return self.current
+
+        def advance(self, **delta: float) -> None:
+            self.current += timedelta(**delta)
+
+    clock = SeedClock()
+    db_path = workspace / ".task-tree" / "tree.db"
+    with TaskTree.open(db_path, actor="seed", clock=clock) as tree:
+        branch = tree.branch_add(root_id, title="Creation window")
+        old = tree.leaf_add(branch["id"], title="Old open")
+        clock.advance(minutes=1)
+        fresh = tree.leaf_add(branch["id"], title="Fresh open")
+        clock.advance(minutes=1)
+        done = tree.leaf_add(branch["id"], title="Done after creation")
+        claim = tree.leaf_claim(done["id"])
+        tree.leaf_finish(
+            done["id"], claim_id=claim["claim_id"], fence=claim["fence"], outcome="done"
+        )
+        clock.advance(minutes=1)
+        later = tree.leaf_add(branch["id"], title="Claimed later")
+        clock.advance(seconds=10)
+        tree.leaf_claim(later["id"])
+    with sqlite3.connect(db_path) as conn:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("nodes", "claims", "outputs", "sediments", "events")
+        }
+
+    async def scenario() -> None:
+        server = build_server(workspace=workspace, actor="mcp-created-reader")
+
+        async def call(name: str, **arguments: Any) -> Any:
+            return await server.call_tool(name, arguments)
+
+        baseline = _success(await call("leaf_list", sort="created"))["data"]
+        by_id = {item["id"]: item for item in baseline["leaves"]}
+        t0 = by_id[old["id"]]["created_at"]
+        t1 = by_id[fresh["id"]]["created_at"]
+        t2 = by_id[done["id"]]["created_at"]
+        t3 = by_id[later["id"]]["created_at"]
+        assert t0 < t1 < t2 < t3
+        assert baseline["filters"]["created_since"] is None
+        assert baseline["filters"]["created_before"] is None
+        assert baseline["filters"]["updated_since"] is None
+
+        def plus_eight(timestamp: str) -> str:
+            parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            return parsed.astimezone(timezone(timedelta(hours=8))).isoformat(
+                timespec="milliseconds"
+            )
+
+        window = _success(
+            await call(
+                "leaf_list",
+                created_since=plus_eight(t1),
+                created_before=plus_eight(t3),
+                sort="created",
+            )
+        )["data"]
+        assert window["filters"]["created_since"] == t1
+        assert window["filters"]["created_before"] == t3
+        assert window["filters"]["updated_since"] is None
+        assert [item["id"] for item in window["leaves"]] == [fresh["id"], done["id"]]
+        assert window["total_matches"] == 2
+        assert window["status_counts"]["open"] == 1
+        assert window["status_counts"]["done"] == 1
+        assert "claim_id" not in json.dumps(window)
+        assert '"fence"' not in json.dumps(window)
+
+        done_only = _success(
+            await call(
+                "leaf_list",
+                created_since=t1,
+                created_before=t3,
+                status="done",
+            )
+        )["data"]
+        assert [item["id"] for item in done_only["leaves"]] == [done["id"]]
+        assert done_only["total_matches"] == 1
+        upper_only = _success(await call("leaf_list", created_before=t2))["data"]
+        assert [item["id"] for item in upper_only["leaves"]] == [old["id"], fresh["id"]]
+        assert upper_only["filters"]["created_since"] is None
+        lower_only = _success(await call("leaf_list", created_since=t1))["data"]
+        assert [item["id"] for item in lower_only["leaves"]] == [
+            fresh["id"],
+            done["id"],
+            later["id"],
+        ]
+        assert lower_only["filters"]["created_before"] is None
+        assert [by_id[leaf["id"]]["created_at"] for leaf in lower_only["leaves"]] == [t1, t2, t3]
+        assert by_id[later["id"]]["created_at"] < by_id[later["id"]]["updated_at"]
+        empty = _success(await call("leaf_list", created_since=t2, created_before=t2))["data"]
+        assert empty["leaves"] == []
+
+        first_page = _success(
+            await call(
+                "leaf_list",
+                created_since=t0,
+                created_before=t3,
+                sort="created",
+                limit=1,
+            )
+        )["data"]
+        assert [item["id"] for item in first_page["leaves"]] == [old["id"]]
+        assert first_page["total_matches"] == 3
+        assert first_page["truncated"] is True
+        resumed = _success(
+            await call(
+                "leaf_list",
+                created_since=plus_eight(t0),
+                created_before=plus_eight(t3),
+                sort="created",
+                limit=2,
+                cursor=first_page["next_cursor"],
+            )
+        )["data"]
+        assert [item["id"] for item in resumed["leaves"]] == [fresh["id"], done["id"]]
+        assert resumed["filters"]["created_before"] == t3
+        assert resumed["next_cursor"] is None
+        mismatch = _error(
+            await call(
+                "leaf_list",
+                created_since=t1,
+                created_before=t3,
+                sort="created",
+                limit=1,
+                cursor=first_page["next_cursor"],
+            ),
+            "INVALID_ARGUMENT",
+        )
+        assert mismatch["error"]["details"] == {"field": "cursor"}
+
+        reverse = _error(
+            await call("leaf_list", created_since=t3, created_before=t1), "INVALID_ARGUMENT"
+        )
+        assert reverse["error"]["details"] == {"field": "created_before"}
+        for field, invalid_value in (
+            ("created_since", "2026-01-01T00:00:00"),
+            ("created_since", "20260101T000010Z"),
+            ("created_before", "9999-12-31T23:59:59-08:00"),
+            ("created_before", "2026-W01-4T00:00:10Z"),
+        ):
+            robust = _error(await call("leaf_list", **{field: invalid_value}), "INVALID_ARGUMENT")
+            assert robust["error"]["details"] == {"field": field}
+
+        await call("leaf_list", created_since=t0, created_before=t3)
 
     _run(scenario())
     with sqlite3.connect(db_path) as conn:

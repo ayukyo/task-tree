@@ -1331,6 +1331,8 @@ class TaskTree:
         branch_id: str | None = None,
         title_contains: str | None = None,
         parent_title_contains: str | None = None,
+        created_since: str | None = None,
+        created_before: str | None = None,
         updated_since: str | None = None,
         updated_before: str | None = None,
         closed_since: str | None = None,
@@ -1414,6 +1416,17 @@ class TaskTree:
         filter, including title_contains and branch_id, before sorting,
         pagination and status_counts. Renaming the direct parent changes which
         leaves a subsequent read matches; the cursor binds only this query.
+        Optional created_since (inclusive) and created_before (exclusive) restrict
+        each leaf's own stored created_at to a half-open UTC window. Both bounds must
+        be ISO 8601 timestamps with explicit UTC offsets. Inputs are truncated to
+        milliseconds before comparison and echoed normalized to UTC at millisecond
+        precision. Equal bounds select no leaves; a lower bound later than the upper
+        bound is rejected. Either bound alone excludes every leaf outside its bound
+        and may combine with every other filter. The bounds use the immutable stored
+        creation timestamp, not the read clock, updates, claim activity or finish
+        receipts, and never alter stored times. The query is read-only and does not
+        change creation-order sorting or pagination except by selecting the matching
+        leaves before sorting, counting and paging.
         Cursors are bound to this list view and its normalized filters; reuse them
         only with the same effective filters, final title substring folds,
         unclaimed, claimable, include-archived option and sort.
@@ -1516,6 +1529,18 @@ class TaskTree:
         parent_title_fold = (
             _fold_title_filter(parent_title_value) if parent_title_value is not None else None
         )
+        created_since_value = _normalize_time_bound(created_since, "created_since")
+        created_before_value = _normalize_time_bound(created_before, "created_before")
+        if (
+            created_since_value is not None
+            and created_before_value is not None
+            and created_since_value > created_before_value
+        ):
+            raise TaskTreeError(
+                ErrorCode.INVALID_ARGUMENT,
+                "created_since must not be later than created_before.",
+                details={"field": "created_before"},
+            )
         updated_since_value = _normalize_time_bound(updated_since, "updated_since")
         updated_before_value = _normalize_time_bound(updated_before, "updated_before")
         if (
@@ -1573,6 +1598,8 @@ class TaskTree:
             "branch_id": branch_key,
             "title_contains": title_fold,
             "parent_title_contains": parent_title_fold,
+            "created_since": created_since_value,
+            "created_before": created_before_value,
             "updated_since": updated_since_value,
             "updated_before": updated_before_value,
             "closed_since": closed_since_value,
@@ -1703,6 +1730,10 @@ class TaskTree:
                     by_id[row["parent_id"]]["title"]
                 ):
                     continue
+                if created_since_value is not None and row["created_at"] < created_since_value:
+                    continue
+                if created_before_value is not None and row["created_at"] >= created_before_value:
+                    continue
                 if updated_since_value is not None and row["updated_at"] < updated_since_value:
                     continue
                 if updated_before_value is not None and row["updated_at"] >= updated_before_value:
@@ -1799,6 +1830,8 @@ class TaskTree:
                     "branch_id": branch_key,
                     "title_contains": title_value,
                     "parent_title_contains": parent_title_value,
+                    "created_since": created_since_value,
+                    "created_before": created_before_value,
                     "updated_since": updated_since_value,
                     "updated_before": updated_before_value,
                     "closed_since": closed_since_value,

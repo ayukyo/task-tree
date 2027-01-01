@@ -86,6 +86,8 @@ def test_leaf_list_filters_effective_status_claimant_and_branch_scope(
         "branch_id": None,
         "title_contains": None,
         "parent_title_contains": None,
+        "created_since": None,
+        "created_before": None,
         "updated_since": None,
         "updated_before": None,
         "closed_since": None,
@@ -1872,6 +1874,201 @@ def test_leaf_list_updated_window_is_half_open_combines_paginates_and_binds_curs
             conn.execute("SELECT updated_at FROM nodes WHERE id = ?", (fresh["id"],)).fetchone()[0]
             == t10
         )
+
+
+def test_leaf_list_created_window_is_half_open_combines_paginates_and_binds_cursor(
+    tree: TaskTree, root_id: str, clock, db_path
+) -> None:
+    branch = tree.branch_add(root_id, title="Recently created review")
+    old = tree.leaf_add(branch["id"], title="Old open")
+    tie = tree.leaf_add(branch["id"], title="SAME-TIME open")
+    clock.advance(seconds=10)
+    fresh = tree.leaf_add(branch["id"], title="Fresh open")
+    clock.advance(seconds=10)
+    claimed_later = tree.leaf_add(branch["id"], title="Claimed later")
+    clock.advance(seconds=10)
+    done = tree.leaf_add(branch["id"], title="Done later")
+    clock.advance(seconds=5)
+    done_claim = tree.leaf_claim(done["id"])
+    tree.leaf_finish(
+        done["id"],
+        claim_id=done_claim["claim_id"],
+        fence=done_claim["fence"],
+        outcome="done",
+    )
+    clock.advance(seconds=5)
+    tree.leaf_claim(claimed_later["id"])
+    tree.leaf_edit(fresh["id"], revision=fresh["revision"], brief="Edited after creation")
+    with sqlite3.connect(db_path) as conn:
+        event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+
+    baseline = tree.leaf_list()
+    by_id = {item["id"]: item for item in baseline["leaves"]}
+    t0 = by_id[old["id"]]["created_at"]
+    t10 = by_id[fresh["id"]]["created_at"]
+    t20 = by_id[claimed_later["id"]]["created_at"]
+    t30 = by_id[done["id"]]["created_at"]
+    assert t0 == by_id[tie["id"]]["created_at"] < t10 < t20 < t30
+    assert t10 < by_id[fresh["id"]]["updated_at"]
+    assert t20 < by_id[claimed_later["id"]]["updated_at"]
+    assert t30 < by_id[done["id"]]["updated_at"]
+    assert baseline["filters"]["created_since"] is None
+    assert baseline["filters"]["created_before"] is None
+
+    # Explicit +08:00 spellings select the same half-open UTC creation window.
+    since = "2026-01-01T08:00:10+08:00"
+    before = "2026-01-01T08:00:20+08:00"
+    window = tree.leaf_list(created_since=since, created_before=before)
+    assert _ids(window) == [fresh["id"]]
+    assert window["filters"]["created_since"] == t10
+    assert window["filters"]["created_before"] == t20
+    assert window["filters"]["created_before"] == "2026-01-01T00:00:20.000Z"
+
+    # Lower bound inclusive, upper bound exclusive; bounds AND with other filters.
+    assert _ids(tree.leaf_list(created_since=t10)) == [
+        fresh["id"],
+        claimed_later["id"],
+        done["id"],
+    ]
+    assert _ids(tree.leaf_list(created_before=t30)) == [
+        old["id"],
+        tie["id"],
+        fresh["id"],
+        claimed_later["id"],
+    ]
+    assert _ids(tree.leaf_list(created_since="2026-01-01T00:00:10.0009Z")) == [
+        fresh["id"],
+        claimed_later["id"],
+        done["id"],
+    ]
+    assert _ids(tree.leaf_list(created_before="2026-01-01T00:00:30.0009Z")) == [
+        old["id"],
+        tie["id"],
+        fresh["id"],
+        claimed_later["id"],
+    ]
+    assert _ids(tree.leaf_list(created_since=t10, created_before="2026-01-02T00:00:00Z")) == [
+        fresh["id"],
+        claimed_later["id"],
+        done["id"],
+    ]
+    assert _ids(
+        tree.leaf_list(created_since=t10, created_before="2026-01-02T00:00:00Z", status="open")
+    ) == [fresh["id"]]
+    assert _ids(
+        tree.leaf_list(created_since=t10, created_before="2026-01-02T00:00:00Z", unclaimed=True)
+    ) == [
+        fresh["id"],
+        done["id"],
+    ]
+    assert _ids(
+        tree.leaf_list(created_since=t10, created_before="2026-01-02T00:00:00Z", claimed_by="owner")
+    ) == [claimed_later["id"]]
+    assert _ids(
+        tree.leaf_list(created_since=t0, created_before=t30, title_contains="same-time")
+    ) == [tie["id"]]
+    assert _ids(
+        tree.leaf_list(created_since=t10, created_before="2026-01-02T00:00:00Z", branch_id=root_id)
+    ) == [
+        fresh["id"],
+        claimed_later["id"],
+        done["id"],
+    ]
+    equal = tree.leaf_list(created_since=t30, created_before=t30)
+    assert equal["leaves"] == []
+    assert equal["total_matches"] == 0
+    assert equal["status_counts"] == {
+        status: 0 for status in ("open", "in_progress", "blocked", "done", "dropped")
+    }
+    assert _ids(
+        tree.leaf_list(created_since=t10, created_before="2026-01-02T00:00:00Z", sort="updated_asc")
+    ) == [
+        done["id"],
+        fresh["id"],
+        claimed_later["id"],
+    ]
+
+    first_page = tree.leaf_list(created_since=t10, created_before="2026-01-02T00:00:00Z", limit=1)
+    assert _ids(first_page) == [fresh["id"]]
+    assert first_page["total_matches"] == 3
+    assert first_page["status_counts"]["done"] == 1
+    assert first_page["truncated"] is True
+    second_page = tree.leaf_list(
+        created_since=since,
+        created_before="2026-01-02T08:00:00+08:00",
+        limit=2,
+        cursor=first_page["next_cursor"],
+    )
+    assert _ids(second_page) == [claimed_later["id"], done["id"]]
+    assert second_page["total_matches"] == 3
+    assert second_page["truncated"] is False
+    cursor = first_page["next_cursor"]
+    cursor_filters = {
+        "created_since": t10,
+        "created_before": "2026-01-02T00:00:00Z",
+        "limit": 1,
+    }
+    for changed in (
+        {"created_since": t0},
+        {"created_since": None},
+        {"created_before": t30},
+        {"created_before": None},
+        {"sort": "title"},
+    ):
+        changed_filters = {**cursor_filters, **changed}
+        mismatch = _expect_error(
+            lambda values=changed_filters: tree.leaf_list(cursor=cursor, **values),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert mismatch.details == {"field": "cursor"}
+
+    reverse = _expect_error(
+        lambda: tree.leaf_list(created_since=t30, created_before=t10),
+        ErrorCode.INVALID_ARGUMENT,
+    )
+    assert reverse.details == {"field": "created_before"}
+    for field, invalid in (
+        ("created_since", "2026-01-01T00:00:10"),
+        ("created_before", "2026-01-01"),
+        ("created_since", "20260101T000010Z"),
+        ("created_before", "2026-W01-4T00:00:10Z"),
+        ("created_since", "2026-01-01T00:00:10+08:00:00.123456"),
+        ("created_before", "0001-01-01T00:00:00+08:00"),
+        ("created_since", "9999-12-31T23:59:59-08:00"),
+        ("created_since", ""),
+        ("created_before", "2026-01-01T00:00:10Z\nextra"),
+        ("created_since", True),
+        ("created_before", 123),
+    ):
+        bad = _expect_error(
+            lambda name=field, value=invalid: tree.leaf_list(**{name: value}),
+            ErrorCode.INVALID_ARGUMENT,
+        )
+        assert bad.details == {"field": field}
+
+    # Later claim/read clocks change neither stored creation times nor the window.
+    old_rows = {
+        item["id"]: item["created_at"]
+        for item in tree.leaf_list(created_since=t10, created_before="2026-01-02T00:00:00Z")[
+            "leaves"
+        ]
+    }
+    clock.advance(hours=24)
+    after_expiry = tree.leaf_list(created_since=t10, created_before="2026-01-02T00:00:00Z")
+    assert _ids(after_expiry) == [fresh["id"], claimed_later["id"], done["id"]]
+    assert {item["id"]: item["created_at"] for item in after_expiry["leaves"]} == old_rows
+    assert after_expiry["leaves"][1]["effective_status"] == "open"
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == event_count
+        assert dict(conn.execute("SELECT id, created_at FROM nodes").fetchall()) == {
+            root_id: t0,
+            branch["id"]: t0,
+            old["id"]: t0,
+            tie["id"]: t0,
+            fresh["id"]: t10,
+            claimed_later["id"]: t20,
+            done["id"]: t30,
+        }
 
 
 def test_leaf_list_archive_visibility_and_branch_scope(tree: TaskTree, root_id: str) -> None:

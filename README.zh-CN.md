@@ -50,16 +50,16 @@ task-tree 的**分支不是 Git 分支**，沉淀也不是代码合并。task-tr
 
 **环境要求：** [uv](https://docs.astral.sh/uv/) 和项目支持的操作系统（Linux、macOS 或 Windows）。`uv` 会自动准备合适的 Python 版本。
 
-> **分发状态：** task-tree 目前尚未发布到 PyPI。请按下面的方式从 Git 标签安装；下列 `v0.73.1` 命令要求对应发布标签已存在；现在还不能直接运行 `uvx --from task-tree`。
+> **分发状态：** task-tree 目前尚未发布到 PyPI。请按下面的方式从 Git 标签安装；下列 `v0.74.0` 命令要求对应发布标签已存在；现在还不能直接运行 `uvx --from task-tree`。
 
 ### 1. 安装命令行工具
 
 ```bash
-uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.73.1" task-tree
+uv tool install --from "git+https://github.com/ayukyo/task-tree.git@v0.74.0" task-tree
 task-tree --version
 ```
 
-版本命令应输出 `task-tree 0.73.1`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.73.1" task-tree`。
+版本命令应输出 `task-tree 0.74.0`。如果终端提示找不到 `task-tree`，执行 `uv tool update-shell` 后重开终端，或用 `uv tool dir --bin` 查看安装位置。若只想临时试用一次、不长期安装，可在命令前加 `uvx --from "git+https://github.com/ayukyo/task-tree.git@v0.74.0" task-tree`。
 
 ### 2. 创建第一个工作区
 
@@ -162,7 +162,7 @@ Windows 上命令通常是某个以 `task-tree.exe` 结尾的绝对路径。如�
 
 ## 当前状态
 
-**v0.73.1（当前稳定版）。** CLI `leaves --include-ancestor-path` 的帮助文本现明确说明：启用该选项时，每个返回叶的人读 `path:` 行展示 UTF-8 JSON 字符串数组，按从根主干到直接父分支的顺序列出当前标题；采用纯 ASCII 帮助措辞并由 argparse 按终端宽度换行，同时引导需要结构化的调用者使用 `--json`。这是帮助文案与回归补丁，不改变领域 `leaf_list`、`--json`、MCP、参数、筛选、排序、计数、分页、游标、输出本身或写入。依赖旧 ` / ` 人读拼接的脚本仍应使用 `--json` 或解码 `path:` 后的 JSON 数组。仍只读、**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入。
+**v0.74.0（当前稳定版）。** 只读叶子队列新增可选 `created_since` / `created_before`（CLI `--created-since` / `--created-before`），按每个叶自身存储的 `created_at` 做半开区间筛选：`created_since <= created_at < created_before`。两侧均可省略，边界相等为空，倒置边界被拒绝；带显式偏移的 ISO 8601 边界规范化为 UTC 毫秒并绑定续页游标，可与其他筛选、既有排序和投影组合。它不改写时间戳、租约或写路径；仍只读、**29 个 MCP 工具**、schema v3。
 
 
 近期已完成只读 MCP 审计时间线、MCP 文档修订元数据、审计有序回放、增量下界与时间窗、实体过滤、搜索的分支范围过滤、历史 `history` 的多值筛选、`search` 的类型分面与 `leaves` 的多状态筛选。每个版本的改动见[变更记录](CHANGELOG.md)，实际运行过的命令、产物、失败与边界见[验证记录](docs/evidence/)。这份 README 有意只保留入门必需的信息，不把逐版本发布日志堆在首页。

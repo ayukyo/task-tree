@@ -464,6 +464,12 @@ class TaskTreeMCPServer(MCPServer):
                 "claims, follow in creation order. Ties and the trailing group preserve "
                 "creation order rather than reversing it. It only reads the claim active "
                 "at the read instant and never renews, extends or releases a claim. "
+                "created_since/created_before bound the leaf's immutable stored "
+                "created_at as a half-open UTC window; either bound may be omitted, "
+                "equal bounds select no leaves, and a lower bound later than the upper "
+                "bound is rejected. They use explicit-offset ISO 8601 inputs truncated "
+                "to milliseconds and echoed normalized to UTC. They never inspect "
+                "updates, claims or finish times. "
                 "updated_since/updated_before bound the leaf's own updated_at; "
                 "closed_since/closed_before bound its current derived closed_at as a "
                 "half-open UTC window and keep only currently done or dropped leaves "
@@ -580,6 +586,31 @@ class TaskTreeMCPServer(MCPServer):
                     )
                 ),
             ] = None,
+            created_since: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only leaves whose own stored created_at is at or after this ISO 8601 "
+                        "timestamp with an explicit UTC offset. Input is truncated to "
+                        "milliseconds before comparison and echoed normalized to UTC; "
+                        "used with created_before as a half-open [since, before) window. "
+                        "Creation time is immutable; this read-only filter does not inspect "
+                        "updates, claims or finish times."
+                    )
+                ),
+            ] = None,
+            created_before: Annotated[
+                str | None,
+                Field(
+                    description=(
+                        "Only leaves whose own stored created_at is strictly before this ISO 8601 "
+                        "timestamp with an explicit UTC offset. Input is truncated to "
+                        "milliseconds before comparison and echoed normalized to UTC. "
+                        "Does not inspect updates, claim expiry or finish times or alter any "
+                        "stored time."
+                    )
+                ),
+            ] = None,
             updated_since: Annotated[
                 str | None,
                 Field(
@@ -653,7 +684,7 @@ class TaskTreeMCPServer(MCPServer):
                         "Opaque next_cursor from this leaf_list view. Repeat the same "
                         "normalized filters (title_contains and parent_title_contains allow "
                         "query spellings with the same final NFKC→casefold→NFKC fold; update bounds allow "
-                        "offsets resolving to the same UTC instant; closed bounds likewise "
+                        "offsets resolving to the same UTC instant; created and closed bounds likewise "
                         "allow equivalent offsets; lease_expires_before has the same "
                         "normalization and must also stay the same), unclaimed, claimed, "
                         "claimable, include_archived and sort; changed context is rejected."
@@ -730,6 +761,8 @@ class TaskTreeMCPServer(MCPServer):
                     branch_id=branch_id,
                     title_contains=title_contains,
                     parent_title_contains=parent_title_contains,
+                    created_since=created_since,
+                    created_before=created_before,
                     updated_since=updated_since,
                     updated_before=updated_before,
                     closed_since=closed_since,

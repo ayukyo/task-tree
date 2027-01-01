@@ -2,6 +2,14 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式；版本号遵循语义化版本。当前项目以 Git 标签发布，尚未发布到 PyPI 等包索引；`0.1.0rc1` 是未单独发布的候选版本。
 
+## [0.74.0] - 2027-01-02
+
+### Added
+
+- **叶子队列创建时间半开窗筛选。** 只读 `TaskTree.leaf_list`、CLI `leaves` 与 MCP `leaf_list` 新增可选 `created_since` / `created_before`（CLI `--created-since` / `--created-before`），按叶节点存储的 `created_at` 以半开窗 `created_since <= created_at < created_before` 筛选；任一侧可省略，相等为空，下界晚于上界拒绝。边界须为带显式 UTC 偏移或 `Z` 的 ISO 8601 并截断至毫秒、规范化为 UTC，`filters` 回显 UTC 或 `null`，规范化边界绑定游标；与其他筛选为 AND，先筛选后计数分页，可与既有排序、投影组合。它不改写创建、更新或完成时间，不汇总父分支活动，也不读取或改变认领租约。仍只读、**29 个 MCP 工具**、schema v3，无新表、迁移、事件或写入。
+- 领域、CLI、MCP 回归覆盖半开边界、偏移时间与毫秒规范化、等值空窗、倒置/非法边界、组合筛选、稳定排序、分页与游标绑定、真实终态生命周期和逐表只读；同步祖先路径、技能契约与发布文档。
+- 本地验证、发布制品与真实树回填事实见 [v0.74.0 发布验证记录](evidence/v0.74.0-release-verification.md)。
+
 ## [0.73.1] - 2027-01-01
 
 ### Fixed

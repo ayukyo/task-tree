@@ -330,6 +330,29 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     leaves.add_argument(
+        "--created-since",
+        default=None,
+        metavar="TIMESTAMP",
+        help=(
+            "Keep leaves whose own stored created_at is at or after this ISO 8601 "
+            "timestamp with an explicit UTC offset; input is truncated to milliseconds "
+            "before comparison. Combines with --created-before as a half-open "
+            "[created_since, created_before) window. Creation time is immutable; "
+            "this read-only filter does not inspect updates, claims or finish times."
+        ),
+    )
+    leaves.add_argument(
+        "--created-before",
+        default=None,
+        metavar="TIMESTAMP",
+        help=(
+            "Keep leaves whose own stored created_at is strictly before this ISO 8601 "
+            "timestamp with an explicit UTC offset; input is truncated to milliseconds "
+            "before comparison. It does not inspect updates, claim expiry or finish "
+            "times and does not change stored times."
+        ),
+    )
+    leaves.add_argument(
         "--updated-since",
         default=None,
         metavar="TIMESTAMP",
@@ -1099,6 +1122,10 @@ def _print_leaves(payload: dict[str, object]) -> None:
         selected.append(f"title_contains={filters['title_contains']}")
     if filters["parent_title_contains"] is not None:
         selected.append(f"parent_title_contains={filters['parent_title_contains']}")
+    if filters["created_since"] is not None:
+        selected.append(f"created_since={filters['created_since']}")
+    if filters["created_before"] is not None:
+        selected.append(f"created_before={filters['created_before']}")
     if filters["updated_since"] is not None:
         selected.append(f"updated_since={filters['updated_since']}")
     if filters["updated_before"] is not None:
@@ -1791,6 +1818,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     branch_id=args.branch_id,
                     title_contains=args.title_contains,
                     parent_title_contains=args.parent_title_contains,
+                    created_since=args.created_since,
+                    created_before=args.created_before,
                     updated_since=args.updated_since,
                     updated_before=args.updated_before,
                     closed_since=args.closed_since,
